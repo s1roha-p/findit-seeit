@@ -77,7 +77,7 @@ must be self-contained because a child has no parent history):
 |---|---|---|
 | Claude | the session the user started, or `providerInstanceId: claudeAgent` | Agent tool, `stage-runner` (`.claude/agents/stage-runner.md`) |
 | Gemini | `providerInstanceId: antigravity`, model `gemini-pro-orchestrator-neon`, `thought_level: high` | `delegate_task` to `antigravity` / `gemini-4-neon`, `thought_level: medium` |
-| Codex | `providerInstanceId: codex`, model and effort from `orchestrator_capabilities` (not yet tried) | its native `spawn_agent`, or `delegate_task` to `codex` |
+| Codex | `providerInstanceId: codex`, model `gpt-6.2-sol`, `reasoningEffort: high` (via `t3_thread_launch` `options: [{"id": "reasoningEffort", "value": "high"}]`; verified 2026-11-26 in `C-20261126T0530Z-codex-7c2d`) | `delegate_task` to `codex` / `gpt-6.2-sol`, `options: {"reasoningEffort": "medium"}` |
 
 **Child or own thread.** A non-lead orchestrator runs either as a `delegate_task` child (its completion wakes the
 lead) or, when the user wants to watch and steer it directly, as its own top-level T3 thread (`t3_thread_launch` with
@@ -85,9 +85,11 @@ lead) or, when the user wants to watch and steer it directly, as its own top-lev
 thread does not wake the lead: it writes its hand-back to `work/<agent>-main/<session>/HANDBACK.md` as well as its
 final message, and the lead waits with `t3_thread_wait` / reads it with `t3_thread_read`. To move a running child to
 its own thread, cancel the child (`task_cancel`, which also stops its runners), check what it wrote, and launch the
-thread with the same session ID and an instruction to resume from its session folder.
+thread with the same session ID and an instruction to resume from its session folder. To avoid multiplying top-level
+threads across rounds, reuse an existing idle peer orchestrator thread with `t3_thread_send` (pass `freshContext: true`
+when starting an independent or blind-room round so earlier context does not leak into the new contract).
 
-The model names are the ones offered on 2026-11-22; check `orchestrator_capabilities` again before reuse. A child or
+The model names are the ones offered on 2026-11-22 (Codex checked 2026-11-26); check `orchestrator_capabilities` again before reuse. A child or
 thread cannot get a `runtimeMode` above the lead's own (T3 refuses with `runtime_mode_escalation_denied`); for
 `full-access` orchestrators the user first switches the lead thread to full access. Antigravity has no `auto` mode: a
 Gemini thread launched from an `auto` lead inherits `auto-accept-edits`. A non-Claude orchestrator is not seen by the guard: its task text repeats the

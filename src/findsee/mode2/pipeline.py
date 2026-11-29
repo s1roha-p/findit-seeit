@@ -196,9 +196,10 @@ def _clahe_lab_l(img: np.ndarray, clip: float, tile: int) -> np.ndarray:
         BGR ``uint8`` array of the same shape.
 
     Note:
-        The effective grid is ``min(tile, h, w)`` per side, so a heavily zoomed small crop (e.g. a 3 x 3 pixel crop
-        of an 8 x 8 input at zoom 3) never asks OpenCV for tiles smaller than one pixel. For every crop at least
-        ``tile`` pixels on each side this equals the requested ``tile``.
+        Each axis is clamped independently: ``grid_h = min(tile, h)`` and ``grid_w = min(tile, w)``
+        (passed as ``tileGridSize=(grid_w, grid_h)``), which can be rectangular when only one side of a
+        small crop is smaller than ``tile`` and ensures OpenCV is never asked for tiles smaller than one
+        pixel. For every crop at least ``tile`` pixels on each side this equals ``(tile, tile)``.
     """
     # Crop height and width in pixels.
     h, w = img.shape[:2]
@@ -307,13 +308,18 @@ def _display_color_precomp(img: np.ndarray, blue_gain: float) -> np.ndarray:
         blue_gain: gain ``>= 1.0``.
 
     Returns:
-        A new BGR ``uint8`` array: channel 0 = ``clip(rint(float32(img[..., 0]) * blue_gain), 0, 255)``; channels 1
-        and 2 identical to ``img``. Because ``blue_gain >= 1``, ``out[..., 0] >= img[..., 0]`` elementwise.
+        A new BGR ``uint8`` array: channel 0 = ``clip(rint(float32(img[..., 0]) * min(blue_gain, 255.0)), 0, 255)``;
+        channels 1 and 2 identical to ``img``. Because ``blue_gain >= 1``, ``out[..., 0] >= img[..., 0]``
+        elementwise. Capping extreme finite gains at ``255.0`` preserves exact uint8 saturation (``0 -> 0``,
+        ``>= 1 -> 255``) without float32 overflow warnings.
     """
     # Copy so channels 1 and 2 stay byte-identical to the plain result and the plain array is not altered.
     out = img.copy()
-    # Blue channel as float32 (H, W), scaled by the gain.
-    blue = img[..., 0].astype(np.float32) * np.float32(blue_gain)
+    # Cap effective gain at 255.0: for uint8 inputs, 0 stays 0 and any pixel >= 1 saturates to 255,
+    # avoiding float32 overflow/warnings at extreme finite gains (e.g. 1e40).
+    effective_gain = float(min(blue_gain, 255.0))
+    # Blue channel as float32 (H, W), scaled by the capped effective gain.
+    blue = img[..., 0].astype(np.float32) * np.float32(effective_gain)
     # Round half to even (np.rint), clip to the uint8 range, convert back to uint8.
     out[..., 0] = np.clip(np.rint(blue), 0, 255).astype(np.uint8)
     return out

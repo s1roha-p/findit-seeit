@@ -269,6 +269,80 @@ def _status_text(label: str, fps: float | None) -> str:
     return f"{label} | {fps:.1f} fps"
 
 
+def _log_live_summary(
+    total_frames: int,
+    effective_width: int,
+    effective_height: int,
+    mode_order: list[str],
+    mode_frames: dict[str, int],
+    mode_loop_ms: dict[str, list[float]],
+    mode_enhance_ms: dict[str, list[float]],
+) -> None:
+    """Log an in-memory ASCII INFO summary of per-mode live-loop timing on exit.
+
+    Args:
+        total_frames: total number of rendered frames displayed during the session (``> 0``).
+        effective_width: effective capture width in pixels reported by ``open_camera``.
+        effective_height: effective capture height in pixels reported by ``open_camera``.
+        mode_order: list of mode keys (``"raw"`` or preset names) in first-visited order.
+        mode_frames: mapping from mode key to total frames displayed in that mode.
+        mode_loop_ms: mapping from mode key to same-mode inter-frame loop durations in ms.
+        mode_enhance_ms: mapping from mode key to ``enhance()`` durations in ms (omitted/empty for ``"raw"``).
+
+    Returns:
+        None. Writes only ASCII ``logging.INFO`` lines; performs zero disk I/O.
+    """
+    # Log the session-wide frame count and effective capture resolution first.
+    logger.info(
+        "live summary total_frames=%d effective_size=%dx%d",
+        total_frames,
+        effective_width,
+        effective_height,
+    )
+    # Emit one deterministic ASCII INFO line per visited mode in first-seen order.
+    for mode_key in mode_order:
+        # Total rendered frames shown while this mode was active.
+        frames = mode_frames[mode_key]
+        # Same-mode inter-frame loop intervals in milliseconds (empty if only 1 consecutive frame was shown).
+        loop_samples = mode_loop_ms.get(mode_key, [])
+        # Number of valid same-mode inter-frame intervals recorded.
+        loop_n = len(loop_samples)
+        if loop_samples:
+            # Median inter-frame loop latency in ms (robust to occasional OS/HighGUI spikes).
+            loop_median = float(np.median(loop_samples))
+            # 90th-percentile inter-frame loop latency in ms for tail-latency visibility.
+            loop_p90 = float(np.percentile(loop_samples, 90))
+            # Format measured loop latencies to two decimal places.
+            loop_median_str = f"{loop_median:.2f}"
+            loop_p90_str = f"{loop_p90:.2f}"
+            # Convert median loop latency (ms) to implied steady-state FPS; guard against zero span.
+            loop_fps_str = f"{1000.0 / loop_median:.2f}" if loop_median > 0.0 else "none"
+        else:
+            # Unmeasured loop statistics are reported as "none", never 0.
+            loop_median_str = "none"
+            loop_p90_str = "none"
+            loop_fps_str = "none"
+        # enhance() call durations in milliseconds (empty for "raw" mode where enhance is skipped).
+        enhance_samples = mode_enhance_ms.get(mode_key, [])
+        if enhance_samples:
+            # Median enhance() compute time in ms across all frames rendered in this mode.
+            enhance_median_str = f"{float(np.median(enhance_samples)):.2f}"
+        else:
+            # Raw mode (or unmeasured enhance): report "none", never 0.
+            enhance_median_str = "none"
+        # Emit the ASCII summary line; _ascii_label ensures custom preset names stay ASCII-safe.
+        logger.info(
+            "live summary mode=%s frames=%d loop_n=%d loop_median_ms=%s loop_p90_ms=%s loop_fps=%s enhance_median_ms=%s",
+            _ascii_label(mode_key),
+            frames,
+            loop_n,
+            loop_median_str,
+            loop_p90_str,
+            loop_fps_str,
+            enhance_median_str,
+        )
+
+
 def run_live(
     camera_index: int = 0, preset: Preset | str = "cataract", width: int = 1280, height: int = 720
 ) -> None:
@@ -279,7 +353,8 @@ def run_live(
     The status line shows the active preset name (or ``"raw"``) and the display rate from ``FpsMeter``.
 
     Needs a real camera and a display; not unit-tested. Frames stay in memory and are never written to disk.
-    Logs the requested and the effective capture size at INFO. A failed ``read()`` logs a WARNING and ends the loop
+    Logs the requested and the effective capture size at INFO, and logs an in-memory per-mode timing summary at
+    INFO on exit when at least one frame was displayed. A failed ``read()`` logs a WARNING and ends the loop
     (no silent retry). The capture is always released and all OpenCV windows destroyed on exit, also on an error.
 
     Args:
@@ -317,6 +392,20 @@ def run_live(
     meter = FpsMeter()
     # True while the raw (unenhanced) frame is shown (key 0); a preset key sets it back to False.
     show_raw = False
+    # In-memory session counters and timing lists (milliseconds); never written to disk.
+    total_frames: int = 0
+    # Total frames displayed per mode key ("raw" or active.name).
+    mode_frames: dict[str, int] = {}
+    # Same-mode inter-frame loop intervals in milliseconds per mode key.
+    mode_loop_ms: dict[str, list[float]] = {}
+    # enhance() call durations in milliseconds per enhanced mode key (omitted for "raw").
+    mode_enhance_ms: dict[str, list[float]] = {}
+    # First-seen order of visited mode keys for deterministic summary logging.
+    mode_order: list[str] = []
+    # Mode key of the immediately preceding rendered frame (None before the first frame).
+    prev_mode_key: str | None = None
+    # Monotonic timestamp (seconds, time.perf_counter) when the previous frame finished rendering.
+    prev_frame_time: float | None = None
     try:
         while True:
             # Grab one frame: ok is a bool, frame a BGR uint8 (H, W, 3) array or None.
@@ -328,18 +417,44 @@ def run_live(
             # Count this frame for the display rate.
             meter.tick()
             if show_raw:
+                # Raw mode key used for per-mode counters and summary logging.
+                mode_key = RAW_LABEL
                 # Raw mode: show the camera frame as captured (draw_status copies it, so it is never altered).
                 shown = frame
                 label = RAW_LABEL
             else:
+                # Enhanced mode key is the active preset's name.
+                mode_key = active.name
+                # Time enhance() in isolation using the monotonic high-resolution clock (seconds -> ms).
+                enhance_start = time.perf_counter()
                 # Enhanced mode: a new uint8 array of the frame's shape.
                 shown = enhance(frame, active)
+                # Record elapsed enhance() time in milliseconds for this preset.
+                enhance_ms = (time.perf_counter() - enhance_start) * 1000.0
+                mode_enhance_ms.setdefault(mode_key, []).append(enhance_ms)
                 # Overlay label: the preset name restricted to printable ASCII.
                 label = _ascii_label(active.name)
             # Draw "label | fps" top-left on a black box (a new array; frames stay in memory only).
             shown = draw_status(shown, _status_text(label, meter.fps()))
             # Show the frame in the HighGUI window (created on first use).
             cv2.imshow(WINDOW_NAME, shown)
+            # Timestamp immediately after the frame is submitted for display (seconds).
+            now = time.perf_counter()
+            # Increment total displayed frame counter.
+            total_frames += 1
+            # Register mode on first visit so summary lines follow visit order.
+            if mode_key not in mode_frames:
+                mode_order.append(mode_key)
+                mode_frames[mode_key] = 0
+            # Increment displayed frame count for the active mode.
+            mode_frames[mode_key] += 1
+            # Record inter-frame loop interval only when staying in the same mode (skip cross-mode transitions).
+            if prev_mode_key == mode_key and prev_frame_time is not None:
+                loop_ms = (now - prev_frame_time) * 1000.0
+                mode_loop_ms.setdefault(mode_key, []).append(loop_ms)
+            # Advance previous-frame state for the next iteration.
+            prev_mode_key = mode_key
+            prev_frame_time = now
             # Wait 1 ms for a key (this also lets HighGUI repaint); keep the low byte of the key code.
             key = cv2.waitKey(1) & 0xFF
             if key in (KEY_QUIT, KEY_ESC):
@@ -364,3 +479,14 @@ def run_live(
         # Always free the camera and close the windows, also after an exception (e.g. a malformed frame).
         capture.release()
         cv2.destroyAllWindows()
+        # Log in-memory per-mode timing summary when at least one frame was displayed.
+        if total_frames > 0:
+            _log_live_summary(
+                total_frames=total_frames,
+                effective_width=effective_width,
+                effective_height=effective_height,
+                mode_order=mode_order,
+                mode_frames=mode_frames,
+                mode_loop_ms=mode_loop_ms,
+                mode_enhance_ms=mode_enhance_ms,
+            )

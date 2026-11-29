@@ -31,17 +31,23 @@ def _is_real_number(value: object) -> bool:
         value: any object taken from a ``Preset`` field.
 
     Returns:
-        True for finite ``int`` / ``float`` values; False for ``bool`` (a subclass of int that would silently mean
-        0 or 1), strings, None, NaN and +/- infinity.
+        True for finite ``int`` / ``float`` values (including ``np.float64``); False for ``bool`` (a subclass of
+        int that would silently mean 0 or 1), strings, None, NaN, +/- infinity, and huge Python ``int`` values
+        that overflow IEEE-754 float conversion.
     """
     # bool is a subclass of int; reject it explicitly so Preset(zoom=True) is not read as zoom 1.
     if isinstance(value, bool):
         return False
-    # Accept plain ints and floats only; numpy scalars of float type subclass float and are accepted too.
+    # isinstance(value, (int, float)) accepts Python int/float and np.float64 (which subclasses float);
+    # np.float32 and NumPy integer scalars (np.int64, etc.) do not subclass Python int/float and are rejected.
     if not isinstance(value, (int, float)):
         return False
     # NaN compares False with every bound and inf is never a meaningful parameter, so both are invalid.
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        # Python ints larger than IEEE-754 float max (~1.8e308) raise OverflowError in math.isfinite.
+        return False
 
 
 @dataclass(frozen=True)

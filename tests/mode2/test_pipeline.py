@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import dataclasses
 import logging
+import warnings
 
 import numpy as np
 import pytest
@@ -390,3 +391,59 @@ def test_enhance_emits_no_logging_above_debug(
         record for record in caplog.records if record.levelno > logging.DEBUG
     ]
     assert above_debug == []
+
+
+def test_color_precomp_extreme_blue_gain_no_warning_and_exact_saturation() -> None:
+    """Extreme finite blue_gain=1e40 emits no RuntimeWarning and maps 0->0, >=1->255 cleanly."""
+    # Small deterministic 16x16 BGR uint8 image: bright white background with a 4x4 saturated orange-gold patch.
+    image: np.ndarray = np.full((16, 16, 3), (255, 255, 255), dtype=np.uint8)
+    # 4x4 minority patch (B=0, G=200, R=255) keeps B=0 after Lab CLAHE while the white background keeps B > 0.
+    image[:4, :4, :] = (0, 200, 255)
+
+    # Extreme finite gain well above float32 max (~3.4e38) to exercise the saturation cap.
+    extreme_gain: float = 1e40
+    # Plain preset with identical pre-display steps so we can compare channel-by-channel against precomp.
+    plain_preset: Preset = Preset(
+        name="extreme_plain",
+        zoom=1.0,
+        denoise="none",
+        clahe_clip=1.0,
+        clahe_tile=1,
+        sharpen_amount=0.0,
+        display="plain",
+        blue_gain=extreme_gain,
+    )
+    # Matching color_precomp preset differing only in display mode.
+    precomp_preset: Preset = dataclasses.replace(
+        plain_preset,
+        name="extreme_precomp",
+        display="color_precomp",
+    )
+
+    # Compute the plain baseline output.
+    out_plain: np.ndarray = enhance(image, plain_preset)
+
+    # Run color_precomp while recording all warnings to verify no float32 overflow RuntimeWarning occurs.
+    with warnings.catch_warnings(record=True) as caught_warnings:
+        warnings.simplefilter("always")
+        out_precomp: np.ndarray = enhance(image, precomp_preset)
+
+    # Filter recorded warnings for RuntimeWarning (e.g. overflow encountered in cast/multiply).
+    runtime_warnings: list[warnings.WarningMessage] = [
+        item for item in caught_warnings if issubclass(item.category, RuntimeWarning)
+    ]
+    assert runtime_warnings == []
+
+    # Build masks for zero-blue and positive-blue pixels in the plain baseline.
+    zero_blue_mask: np.ndarray = out_plain[..., 0] == 0
+    pos_blue_mask: np.ndarray = out_plain[..., 0] >= 1
+    # Ensure both pixel populations are present so neither saturation check is vacuous.
+    assert np.any(zero_blue_mask)
+    assert np.any(pos_blue_mask)
+
+    # Verify exact uint8 saturation semantics in channel 0: 0 stays 0 and >= 1 saturates to 255.
+    assert np.all(out_precomp[..., 0][zero_blue_mask] == 0)
+    assert np.all(out_precomp[..., 0][pos_blue_mask] == 255)
+    # Channels 1 (green) and 2 (red) must remain byte-identical to the plain output.
+    assert np.array_equal(out_precomp[..., 1], out_plain[..., 1])
+    assert np.array_equal(out_precomp[..., 2], out_plain[..., 2])

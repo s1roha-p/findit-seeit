@@ -1,24 +1,35 @@
-# FindSee Python requirements (recorded 2026-11-26 from conda env `findsee`).
+# FindSee Python requirements (recorded 2026-11-29 from conda env `findsee`).
 #
 # Provenance:
 # - Recorded on Windows 10 Home (10.0.19045, AMD64), Python 3.11.18, conda env `findsee`.
-# - Scope: Part C (Mode 2 low-vision enhancement and live camera helpers) plus pytest.
+# - Scope: Part C (Mode 2 low-vision enhancement and live camera helpers), Part D `eval/`
+#   (simulation, benchmarks, PP-OCR accuracy evaluation), `pillow`, and `pytest`.
 # - Trimmed from `python -m pip freeze` to direct top-level dependencies per `docs/project/ENVIRONMENT.md`
-#   so cross-platform rebuilds do not pin OS-specific transitive packages (on Windows, pip freeze also
-#   recorded colorama==0.4.6, iniconfig==2.3.1, packaging==26.3, pluggy==1.7.0, Pygments==2.21.0).
-# - Not yet installed / omitted: `pillow` and Part A / B / D packages (ultralytics, torch, torchvision,
-#   ASR, VLM, TTS, gradio / streamlit, OCR); add their pins here as those parts are provisioned.
+#   so cross-platform rebuilds do not pin OS-specific transitive packages.
+# - `opencv-python` was replaced by `opencv-contrib-python` (required by `paddleocr` / `paddlex`) so only
+#   one package owns the `cv2/` namespace cleanly without file-overwrite collisions.
+# - Not yet installed / omitted: Part A (`ultralytics`, `torch`, `torchvision`), Part B (ASR, VLM, TTS),
+#   and Part D UI (`gradio` / `streamlit`); add their pins here as those parts are provisioned.
 #
 # Rebuild commands (user-run, from repo root):
 #   conda create -n findsee python=3.11.18
 #   conda activate findsee
 #   pip install -r requirements.txt
 
-# N-dimensional uint8 and float image array operations used by `findsee.mode2` and `tests/mode2`.
-numpy==2.4.6
+# N-dimensional uint8 and float image array operations used by `findsee.mode2` and `eval/`.
+numpy==2.3.5
 
-# OpenCV (`cv2` 5.1.0) for crop/resize, Lab CLAHE, median/bilateral/NLM denoise, adaptive threshold, and camera I/O.
-opencv-python==5.1.0.95
+# OpenCV with contrib modules (`cv2` 4.10.0) for Mode 2 filters, camera I/O, and PaddleOCR/PaddleX dependencies.
+opencv-contrib-python==4.10.0.84
+
+# Image loading/saving helpers and EXIF/synthetic fixture support across shared pipeline and eval tools.
+pillow==13.0.0
 
 # Unit and contract test runner for `tests/`.
 pytest==9.2.0
+
+# Deep-learning runtime backing PaddleOCR (`eval/ocr.py`); pinned to CPU/Windows-verified build from 2026-11-29.
+paddlepaddle==3.3.1
+
+# PP-OCR engine used by `eval/ocr.py` (with Traditional Chinese `chinese_cht` support) for Part C/D CER metrics.
+paddleocr==3.7.0

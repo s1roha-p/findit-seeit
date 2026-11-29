@@ -21,3 +21,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-26T05:45Z - Part C env recorded; LANES gaps closed (Gemini MAIN lead + Codex MAIN, part C)
 - (gemini) Added `requirements.txt` (`numpy==2.4.6`, `opencv-python==5.1.0.95`, `pytest==9.2.0`; `pillow` absent) & laptop row in `docs/project/ENVIRONMENT.md`; 182/182 `tests/mode2` pass, E0, conda `findsee` (`change_log/2026-11-26_05-30_part-c-env-and-lanes-gaps.md`).
 - (codex) Added `Unspecified (do not assert)` lists to `LANES.md` §1 & §2R using two `gpt-6.2-sol` medium runners (`work/codex-main/C-20261126T0530Z-codex-7c2d/HANDBACK.md`).
+
+## 2026-11-29T17:12Z - Eval harness, Part C fixes, B-10 & PP-OCR E0 (Gemini + Codex, C/D)
+- (gemini) Fixed Mode 2 bugs, recorded B-10 webcam E1 (1080p: 12.49/12.40/31.57 fps, 20261129T165300Z_C_mode2-live-webcam), E0-verified PP-OCR (enable_mkldnn=False, CER=0.0), pinned requirements.txt.
+- (codex) Built eval/eval_mode2_ocr.py & blind tests/eval/ (128 cases); 317/317 pass in findsee (change_log/2026-11-29_15-35_part-cd-eval-harness-and-mode2-fixes.md).

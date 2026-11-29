@@ -173,3 +173,15 @@ def test_preset_invalid_field_raises_value_error(
     # Replacing a single field with an invalid value must raise ValueError.
     with pytest.raises(ValueError):
         dataclasses.replace(base, **{field_name: bad_value})
+
+
+@pytest.mark.parametrize("field_name", ["zoom", "clahe_clip", "sharpen_amount", "blue_gain"])
+def test_preset_huge_int_raises_value_error_not_overflow(field_name: str) -> None:
+    """Huge Python ints exceeding IEEE-754 float max raise ValueError, not OverflowError."""
+    # 10**400 exceeds IEEE-754 float max (~1.8e308) and would raise OverflowError in math.isfinite if uncaught.
+    huge_int: int = 10**400
+    # Start from a valid base preset so only the parametrized float field is replaced.
+    base: Preset = _make_valid_preset()
+    # Preset.__post_init__ must catch the overflow inside _is_real_number and raise ValueError cleanly.
+    with pytest.raises(ValueError):
+        dataclasses.replace(base, **{field_name: huge_int})
