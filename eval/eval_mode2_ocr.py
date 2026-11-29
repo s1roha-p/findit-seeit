@@ -138,6 +138,83 @@ def _summarize(items: Sequence[dict[str, object]]) -> dict[str, object]:
     return summary  # Overall and per-band summaries share the same fields.
 
 
+def _evaluate_presets(
+    rows: Sequence[dict[str, str]],  # Selected manifest rows with resolved image paths.
+    variants: dict[str, Preset],  # Ordered result keys and their effective settings.
+    *,
+    condition: str,  # Vision condition to simulate for both degraded arms.
+    simulate_version: str,  # Version held fixed across arms and variants.
+    ocr_lang: str,  # Language held fixed across arms and variants.
+    ocr_backend: Callable[[np.ndarray], str] | None,  # Optional fake OCR for tests.
+) -> dict[str, dict[str, object]]:
+    """Share two baseline CERs per row and score one enhanced arm per variant."""
+    # Report the OCR engine and language even for an empty selection.
+    engine = get_ocr_engine_spec(ocr_lang)
+    # Keep metric lists in variant order without retaining decoded images between rows.
+    items_by_variant: dict[str, list[dict[str, object]]] = {method: [] for method in variants}
+    # Decode and score both shared baseline arms before trying each variant on this row.
+    for row in rows:
+        original = _decode_image(row["resolved_path"])  # Shared input, BGR uint8.
+        reference = row["ground_truth"]  # Used locally for CER calculation.
+        # Measure unmodified image legibility as the first arm.
+        original_cer = compute_cer(reference, read_text(original, lang=ocr_lang, backend=ocr_backend))
+        # Simulate the original as the degraded baseline.
+        original_sim = simulate(original, condition, simulate_version)
+        # Score that baseline with the same OCR settings as the original.
+        original_sim_cer = compute_cer(reference, read_text(original_sim, lang=ocr_lang, backend=ocr_backend))
+        # Only the enhanced arm varies with the preset. Append in manifest order for each variant.
+        for method, chosen in variants.items():
+            # Enhance the original before simulating the vision condition.
+            enhanced_sim = simulate(enhance(original, chosen), condition, simulate_version)
+            # Score the degraded enhancement under the paired condition and version.
+            enhanced_sim_cer = compute_cer(reference, read_text(enhanced_sim, lang=ocr_lang, backend=ocr_backend))
+            # A tie counts as a paired result without an improvement.
+            improved = None
+            if enhanced_sim_cer is not None and original_sim_cer is not None:
+                improved = enhanced_sim_cer < original_sim_cer
+            # Use the manifest label in output and keep ground truth and OCR text local.
+            items_by_variant[method].append({
+                "file": row["file"],  # Original manifest file label.
+                "size_band": row["size_band"],  # Labeled font-size group.
+                "cer_original": original_cer,  # Cached CER for the original frame.
+                "cer_original_sim": original_sim_cer,  # Cached CER for the degraded original.
+                "cer_enhanced_sim": enhanced_sim_cer,  # CER specific to this variant.
+                "improved": improved,  # Strict gain or undefined pair.
+            })
+    # Preserve variant keys and the standalone result layout, including empty selections.
+    return {
+        method: _preset_result(items, variants[method].name, condition, simulate_version, engine)
+        for method, items in items_by_variant.items()
+    }
+
+
+def _preset_result(
+    items: list[dict[str, object]],  # Per-row CERs and labels for one variant.
+    preset_name: str,  # Standard name or the custom preset's own label.
+    condition: str,  # Simulated vision condition.
+    simulate_version: str,  # Frozen simulation parameter version.
+    engine: str,  # OCR engine and language identifier.
+) -> dict[str, object]:
+    """Package the overall and per-band CERs in the public result schema."""
+    # Allocate one summary slot per labeled text-size group.
+    by_size_band = {}
+    for band in SIZE_BANDS:
+        # Select all matching items, even when a CER was undefined.
+        group = [item for item in items if item["size_band"] == band]
+        # A group without input rows is null. Populated groups retain n.
+        by_size_band[band] = _summarize(group) if group else None
+    # Return the run identity alongside the aggregate and per-photo outcomes.
+    return {
+        "preset": preset_name,  # Standard name or the custom preset's own label.
+        "condition": condition,  # Simulated vision condition.
+        "simulate_version": simulate_version,  # Frozen simulation parameter version.
+        "ocr_engine": engine,  # Engine and language identifier.
+        **_summarize(items),  # Overall sample size, medians and paired share.
+        "by_size_band": by_size_band,  # Fixed set of font-size groups.
+        "per_item": items,  # Per-photo metrics, in manifest order.
+    }
+
+
 def evaluate_preset(
     rows: Sequence[dict[str, str]],  # Selected manifest rows with resolved image paths.
     *,
@@ -150,53 +227,15 @@ def evaluate_preset(
     """Evaluate the three OCR arms in order and return per-item and grouped CERs."""
     # Resolve the frozen preset once before processing the image rows.
     chosen = get_preset(preset) if isinstance(preset, str) else preset
-    # Report the OCR engine and language even for an empty selection.
-    engine = get_ocr_engine_spec(ocr_lang)
-    items: list[dict[str, object]] = []  # Retain metrics and labels only.
-    # Issue exactly three ordered OCR calls per selected image.
-    for row in rows:
-        original = _decode_image(row["resolved_path"])  # Shared input, BGR uint8.
-        reference = row["ground_truth"]  # Used locally for CER calculation.
-        # Measure unmodified image legibility as the first arm.
-        original_cer = compute_cer(reference, read_text(original, lang=ocr_lang, backend=ocr_backend))
-        # Simulate the original as the degraded baseline.
-        original_sim = simulate(original, condition, simulate_version)
-        # Score that baseline with the same OCR settings as the original.
-        original_sim_cer = compute_cer(reference, read_text(original_sim, lang=ocr_lang, backend=ocr_backend))
-        # Enhance the original before simulating the vision condition.
-        enhanced_sim = simulate(enhance(original, chosen), condition, simulate_version)
-        # Score the degraded enhancement under the paired condition and version.
-        enhanced_sim_cer = compute_cer(reference, read_text(enhanced_sim, lang=ocr_lang, backend=ocr_backend))
-        # A tie counts as a paired result without an improvement.
-        improved = None
-        if enhanced_sim_cer is not None and original_sim_cer is not None:
-            improved = enhanced_sim_cer < original_sim_cer
-        # Use the manifest label in output and keep the ground truth and OCR text local.
-        items.append({
-            "file": row["file"],  # Original manifest file label.
-            "size_band": row["size_band"],  # Labeled font-size group.
-            "cer_original": original_cer,  # CER for the original frame.
-            "cer_original_sim": original_sim_cer,  # CER for the degraded original.
-            "cer_enhanced_sim": enhanced_sim_cer,  # CER for the degraded enhancement.
-            "improved": improved,  # Strict gain or undefined pair.
-        })
-    # Allocate one summary slot per labeled text-size group.
-    by_size_band = {}
-    for band in SIZE_BANDS:
-        # Select all matching items, even when a CER was undefined.
-        group = [item for item in items if item["size_band"] == band]
-        # A group without input rows is null. Populated groups retain n.
-        by_size_band[band] = _summarize(group) if group else None
-    # Return the run identity alongside the aggregate and per-photo outcomes.
-    return {
-        "preset": chosen.name,  # Standard name or the custom preset's own label.
-        "condition": condition,  # Simulated vision condition.
-        "simulate_version": simulate_version,  # Frozen simulation parameter version.
-        "ocr_engine": engine,  # Engine and language identifier.
-        **_summarize(items),  # Overall sample size, medians and paired share.
-        "by_size_band": by_size_band,  # Fixed set of font-size groups.
-        "per_item": items,  # Per-photo metrics, in manifest order.
-    }
+    # A single variant preserves the original, simulated, enhanced-simulated call order.
+    return _evaluate_presets(
+        rows,  # Keep manifest ordering.
+        {"standalone": chosen},  # Private result key avoids depending on the preset label.
+        condition=condition,  # Simulate the same condition in both degraded arms.
+        simulate_version=simulate_version,  # Apply the same parameters to both simulations.
+        ocr_lang=ocr_lang,  # Use one language setting for all three arms.
+        ocr_backend=ocr_backend,  # Pass through the optional injected backend.
+    )["standalone"]
 
 
 def compare_denoisers(
@@ -209,7 +248,7 @@ def compare_denoisers(
     ocr_lang: str = DEFAULT_OCR_LANG,  # Shared recognition language.
     ocr_backend: Callable[[np.ndarray], str] | None = None,  # Shared optional OCR backend.
 ) -> dict[str, dict[str, object]]:
-    """Validate all variants, then evaluate each by changing only denoise."""
+    """Compare denoisers with shared baseline OCR scores for each manifest row."""
     # A comparison must specify at least one candidate.
     if not denoisers:
         raise ValueError("Specify at least one denoiser")
@@ -217,18 +256,15 @@ def compare_denoisers(
     base = get_preset(base_preset) if isinstance(base_preset, str) else base_preset
     # Validate every replacement before starting any OCR calls.
     variants = {method: replace(base, denoise=method) for method in denoisers}
-    # Use the same three-arm evaluator and fixed options for every candidate.
-    return {
-        method: evaluate_preset(
-            rows,  # Common photo rows and labels.
-            condition=condition,  # Common vision condition.
-            preset=variant,  # One frozen preset copy for this denoiser.
-            simulate_version=simulate_version,  # Common version.
-            ocr_lang=ocr_lang,  # Common language.
-            ocr_backend=ocr_backend,  # Common optional OCR backend.
-        )
-        for method, variant in variants.items()
-    }
+    # Reuse the baseline scores within each row, independent of the denoiser.
+    return _evaluate_presets(
+        rows,  # Common photo rows and labels.
+        variants,  # Frozen preset copies keyed by denoiser.
+        condition=condition,  # Common vision condition.
+        simulate_version=simulate_version,  # Common version.
+        ocr_lang=ocr_lang,  # Common language.
+        ocr_backend=ocr_backend,  # Common optional OCR backend.
+    )
 
 
 def _git_revision() -> str:

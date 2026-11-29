@@ -6,6 +6,7 @@ import json  # Inspect CLI output and saved records without relying on formattin
 from dataclasses import asdict, replace  # Compare frozen preset fields across variants.
 from datetime import datetime, timezone  # Freeze the test record ID across two invocations.
 from pathlib import Path  # Compare resolved fixture and record paths.
+from unittest.mock import Mock  # Count real decodes and fake OCR calls.
 
 import cv2  # Encode synthetic cards in two lossless formats.
 import numpy as np  # Create BGR pixel arrays and verify decoded images.
@@ -250,6 +251,55 @@ def test_compare_denoisers_replaces_only_denoise(tmp_path, monkeypatch):
     assert asdict(base) == base_fields  # The shared frozen base was preserved.
 
 
+def test_compare_denoisers_reuses_each_rows_baselines(tmp_path, monkeypatch):
+    """Decode and score each baseline once while preserving serialized results per variant."""
+    first = tmp_path / "first.png"  # Small-card observation with a defined CER.
+    second = tmp_path / "second.png"  # Distinct pixels and a missing reference.
+    _card(first, level=30)
+    _card(second, level=50)
+    rows = evaluator.load_manifest(
+        _manifest(tmp_path, [_entry(first), _entry(second, band="medium", reference="")]),
+        split="dev",
+    )
+    methods = ("median", "bilateral", "nlm")  # Preserve requested variant order.
+    increments = dict(zip(methods, (10, 20, 30)))  # Distinct uint8 markers for enhanced arms.
+
+    def simulate_marker(image, condition, version):
+        """Mark simulation without overflowing the fixture's uint8 channels."""
+        return image + 1  # Distinguish even unchanged images from original input to OCR.
+
+    def enhance_marker(image, preset):
+        """Mark the first pixel so each denoiser receives a distinct OCR response."""
+        marked = image.copy()  # Preserve the original for the remaining variants.
+        marked[0, 0, 0] += increments[preset.denoise]  # Adjust a dark fixture pixel only.
+        return marked
+
+    def recognize(image):
+        """Map each arm's first-pixel marker to a stable two-character transcript."""
+        return {30: "AB", 31: "XX", 41: "AX", 51: "AB", 61: "XX"}.get(int(image[0, 0, 0]), "AB")
+
+    decode = Mock(wraps=evaluator._decode_image)  # Observe actual PNG decoding.
+    simulate = Mock(side_effect=simulate_marker)  # Inspect which inputs enter simulation.
+    backend = Mock(side_effect=recognize)  # Keep the real OCR adapter and CER computation.
+    monkeypatch.setattr(evaluator, "_decode_image", decode)
+    monkeypatch.setattr(evaluator, "simulate", simulate)
+    monkeypatch.setattr(evaluator, "enhance", enhance_marker)
+    options = {"condition": "cataract", "ocr_backend": backend}  # Hold paired settings fixed.
+
+    actual = evaluator.compare_denoisers(rows, base_preset="cataract", denoisers=methods, **options)
+    assert backend.call_count == (2 + len(methods)) * len(rows)  # Two baseline arms and K enhanced arms.
+    assert decode.call_count == len(rows)  # Each original is decoded once across variants.
+    assert simulate.call_count == (1 + len(methods)) * len(rows)  # Share only the baseline simulation.
+    # Build the reference output through independent standalone evaluations with stable fake OCR.
+    expected = {
+        method: evaluator.evaluate_preset(
+            rows, preset=replace(get_preset("cataract"), denoise=method), **options
+        )
+        for method in methods
+    }
+    assert json.dumps(actual) == json.dumps(expected)  # Preserve values, nulls, schemas, and key order.
+
+
 @pytest.mark.parametrize("denoisers", [(), ("invalid-filter",)])
 def test_compare_denoisers_rejects_empty_and_invalid_choices(denoisers):
     """Invalid comparison options fail even when there are no photos to score."""
@@ -272,7 +322,7 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
     """Unicode paths decode losslessly and stdout contains JSON metrics without a saved record."""
     # Use a Unicode path in both the single-preset and comparison CLI routes.
     photo = tmp_path / ("card_\u6e2c\u8a66" + suffix)
-    original = _card(photo)  # Reference pixels expected in each variant's first arm.
+    original = _card(photo)  # Reference pixels expected in the shared original arm.
     manifest = _manifest(tmp_path, [_entry(photo, reference="private-reference")])
     seen = []
 
@@ -290,7 +340,7 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
     output = json.loads(raw)
     assert output["record_id"] is None  # Persistence requires explicit opt-in.
     assert "private-reference" not in raw and "private-hypothesis" not in raw
-    assert len(seen) == (6 if extra else 3)  # One or two variants, three OCR calls each.
+    assert len(seen) == (4 if extra else 3)  # Two baselines plus one call per requested variant.
     assert any(np.array_equal(frame, original) for frame in seen)  # An original arm decodes losslessly.
     assert set(tmp_path.iterdir()) == set(before)  # No new files or directories.
     assert all(path.read_bytes() == content for path, content in before.items())  # No overwrites.

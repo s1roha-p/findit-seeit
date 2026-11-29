@@ -1,0 +1,842 @@
+"""Human legibility eye-chart generator and score aggregator for Mode 2 (Part D, B-14).
+
+Interface (frozen): ``work/gemini-main/C-20261129T1830Z-gemini-4c2a/LANES.md`` section 1.3.
+Protocol reference: ``docs/project/EVALUATION_PROTOCOL.md`` lines 36-37 and ``docs/project/DATA_POLICY.md``.
+
+Provides:
+- ``DEFAULT_FONT_SIZES``: canonical descending 6-line eye-chart font-size ladder in points.
+- ``DEFAULT_FORM_A_LINES`` and ``DEFAULT_FORM_B_LINES``: two disjoint 6-line sets of synthetic
+  Traditional Chinese phrases (stored as ASCII ``\\uXXXX`` escapes, zero personal information)
+  so readers never see the same text twice across the simulated-only and enhanced+simulated arms.
+- ``make_reader_schedule``: counterbalanced reader presentation schedule alternating arm order and
+  form assignment across consecutive readers.
+- ``render_legibility_chart``: deterministic BGR ``uint8`` eye-chart renderer that places descending
+  text lines inside a central ``margin_ratio`` safe box with optional seeded Gaussian noise.
+- ``summarize_legibility_scores``: strict validator and statistical aggregator reporting overall and
+  per-condition medians, gains, improvement share, and unreadable counts (never substituting ``0``
+  for missing numeric medians).
+- ``main``: CLI tool with ``generate`` (writes Form A/B simulated PNG charts plus ``answer_key.json``)
+  and ``score`` (summarizes a UTF-8 JSON array of reader observations and optionally writes an
+  immutable Part D evaluation record via ``eval.records.write_record``).
+"""
+
+from __future__ import annotations
+
+import argparse  # CLI subcommand parsing for generate and score workflows
+from collections.abc import Mapping, Sequence  # abstract container checks for public API validation
+import json  # strict ASCII JSON serialization and UTF-8 JSON loading
+import math  # math.floor for proportional font-size downscaling inside the safe box
+import pathlib  # cross-platform filesystem paths
+import platform  # host OS, CPU architecture, and Python version for immutable result records
+import shlex  # shell-quoted command string recorded in evaluation records
+import statistics  # exact median computation over numeric legibility thresholds
+import subprocess  # read-only git HEAD revision query when --write-record is requested
+import sys  # standalone sys.path bootstrap and CLI argv fallback
+
+import cv2  # OpenCV RGB -> BGR conversion and PNG encoding
+import numpy as np  # array buffers, deterministic Gaussian noise, and rounding/clipping
+from PIL import Image, ImageDraw, ImageFont  # Pillow canvas drawing and TrueType font rendering
+
+# Repository root inferred from this file's location (<repo_root>/eval/legibility.py).
+_REPO_ROOT: pathlib.Path = pathlib.Path(__file__).resolve().parent.parent
+# Register src/ and repo root ahead of third-party site-packages for standalone script execution.
+for _search_path in (str(_REPO_ROOT / "src"), str(_REPO_ROOT)):
+    if _search_path not in sys.path:
+        sys.path.insert(0, _search_path)
+
+from eval.mode2_visuals import (  # shared CJK TrueType font candidates and loader helper
+    DEFAULT_CJK_FONT_CANDIDATES,
+    _load_font,
+)
+from eval.records import (  # immutable evaluation record helpers and file SHA-256 digest
+    file_sha256,
+    make_record_id,
+    write_record,
+)
+from eval.simulate import (  # versioned low-vision degradation filters and condition list
+    DEFAULT_PARAMS_VERSION,
+    SUPPORTED_CONDITIONS,
+    get_simulation_params,
+    simulate,
+)
+from findsee.mode2.pipeline import enhance  # Mode 2 enhancement pipeline
+from findsee.mode2.presets import get_preset  # named Mode 2 preset lookup
+from findsee.types import _is_real_number  # finite real-number check (bool excluded)
+
+# Public API exported by ``from eval.legibility import *``.
+__all__ = [
+    "DEFAULT_FONT_SIZES",
+    "DEFAULT_FORM_A_LINES",
+    "DEFAULT_FORM_B_LINES",
+    "make_reader_schedule",
+    "main",
+    "render_legibility_chart",
+    "summarize_legibility_scores",
+]
+
+# Canonical 6-row descending eye-chart font-size ladder in points/pixels (strictly non-increasing, >= 8).
+DEFAULT_FONT_SIZES: tuple[int, ...] = (28, 24, 20, 16, 13, 10)
+
+# Form A synthetic Traditional Chinese eye-chart phrases (6 distinct lines, zero personal info, ASCII \uXXXX):
+# 1: take after breakfast; 2: three times daily with warm water; 3: 9 AM clinic visit;
+# 4: clinic room number two; 5: hot tea 50 NTD; 6: sunny south mountain white clouds.
+DEFAULT_FORM_A_LINES: tuple[str, ...] = (
+    "\u65e9\u9910\u5f8c\u670d\u7528",
+    "\u6bcf\u65e5\u4e09\u6b21\u6eab\u6c34",
+    "\u4e0a\u5348\u4e5d\u6642\u9580\u8a3a",
+    "\u4e8c\u865f\u9580\u8a3a\u5ba4",
+    "\u71b1\u8336\u4e94\u5341\u5143",
+    "\u6674\u5929\u5357\u5c71\u767d\u96f2",
+)
+
+# Form B synthetic Traditional Chinese eye-chart phrases (6 distinct lines, zero overlap with Form A, zero personal info):
+# 1: take before dinner; 2: twice daily after meals; 3: 4 PM clinic visit;
+# 4: hospital room number eight; 5: hot noodles 60 NTD; 6: rainy east sea north wind.
+DEFAULT_FORM_B_LINES: tuple[str, ...] = (
+    "\u665a\u9910\u524d\u670d\u7528",
+    "\u6bcf\u65e5\u4e8c\u6b21\u98ef\u5f8c",
+    "\u4e0b\u5348\u56db\u6642\u9580\u8a3a",
+    "\u516b\u865f\u91ab\u9662\u8a3a\u5ba4",
+    "\u71b1\u9eb5\u516d\u5341\u5143",
+    "\u96e8\u5929\u6771\u6d77\u5317\u98a8",
+)
+
+# Allowed arm-presentation orders for counterbalanced human legibility testing.
+_VALID_ORDERS: tuple[str, ...] = ("sim_first", "enhanced_first")
+
+# Minimum allowed chart width and height in pixels (matches mode2_visuals card floor).
+_MIN_CHART_SIDE: int = 64
+
+# Minimum allowed eye-chart font size in points/pixels.
+_MIN_FONT_SIZE: int = 8
+
+# Exclusive upper bound on margin_ratio so the central box retains > 10% of each axis.
+_MAX_MARGIN_RATIO: float = 0.45
+
+# Safe central margin ratio used by CLI generate so 3.0x AMD zoom keeps all chart lines unclipped.
+_GENERATE_MARGIN_RATIO: float = 0.34
+
+# Light neutral RGB background color for eye charts (avoids harsh pure-white saturation).
+_CHART_BG_RGB: tuple[int, int, int] = (235, 235, 235)
+
+# Dark neutral RGB foreground color for eye-chart text glyphs.
+_CHART_TEXT_RGB: tuple[int, int, int] = (20, 20, 20)
+
+# Maximum iterative downscaling passes when a requested TrueType font ladder overflows the safe box.
+_MAX_FIT_PASSES: int = 3
+
+
+def make_reader_schedule(
+    reader_ids: Sequence[str],
+    *,
+    conditions: Sequence[str] = ("cataract", "amd"),
+) -> list[dict[str, object]]:
+    """Build a counterbalanced human legibility test schedule across readers and conditions.
+
+    Consecutive readers alternate presentation order and Form A/B assignment so learning effects
+    and form difficulty balance across the reader cohort:
+    - even reader index (0, 2, ...): ``order="sim_first"``, ``sim_form="A"``, ``enhanced_form="B"``
+    - odd reader index (1, 3, ...): ``order="enhanced_first"``, ``sim_form="B"``, ``enhanced_form="A"``
+
+    Args:
+        reader_ids: non-empty sequence of unique, non-empty stripped reader identifier strings.
+        conditions: non-empty sequence of simulation conditions from ``SUPPORTED_CONDITIONS``.
+
+    Returns:
+        List of schedule entry dicts (length ``len(reader_ids) * len(conditions)``), each with keys
+        ``"reader_id"``, ``"condition"``, ``"order"``, ``"sim_form"``, and ``"enhanced_form"``.
+
+    Raises:
+        ValueError: ``reader_ids`` or ``conditions`` is not a non-empty sequence, is a bare
+            ``str``/``bytes``/``bytearray``, contains blank/duplicate reader IDs, or contains an
+            unsupported condition name.
+    """
+    # Reject bare string/bytes/bytearray or non-Sequence reader_ids.
+    if isinstance(reader_ids, (str, bytes, bytearray)) or not isinstance(reader_ids, Sequence):
+        raise ValueError(
+            f"reader_ids must be a non-empty Sequence of str; got {type(reader_ids).__name__}"
+        )
+    if len(reader_ids) == 0:
+        raise ValueError("reader_ids must not be empty")
+
+    # Validate each reader_id is a non-empty stripped string with no duplicates.
+    normalized_readers: list[str] = []
+    seen_readers: set[str] = set()
+    for idx, raw_reader in enumerate(reader_ids):
+        if not isinstance(raw_reader, str) or not raw_reader.strip():
+            raise ValueError(
+                f"reader_ids[{idx}] must be a non-empty stripped str; got {raw_reader!r}"
+            )
+        reader_id = raw_reader.strip()
+        if reader_id in seen_readers:
+            raise ValueError(f"duplicate reader_id {reader_id!r} in reader_ids")
+        seen_readers.add(reader_id)
+        normalized_readers.append(reader_id)
+
+    # Reject bare string/bytes/bytearray or non-Sequence conditions.
+    if isinstance(conditions, (str, bytes, bytearray)) or not isinstance(conditions, Sequence):
+        raise ValueError(
+            f"conditions must be a non-empty Sequence of str; got {type(conditions).__name__}"
+        )
+    if len(conditions) == 0:
+        raise ValueError("conditions must not be empty")
+
+    # Validate every requested condition against SUPPORTED_CONDITIONS.
+    validated_conditions: list[str] = []
+    for idx, cond in enumerate(conditions):
+        if not isinstance(cond, str) or cond not in SUPPORTED_CONDITIONS:
+            raise ValueError(
+                f"conditions[{idx}] must be one of {SUPPORTED_CONDITIONS}; got {cond!r}"
+            )
+        validated_conditions.append(cond)
+
+    # Assemble counterbalanced schedule rows in reader-major, condition-minor order.
+    schedule: list[dict[str, object]] = []
+    for idx, reader_id in enumerate(normalized_readers):
+        if idx % 2 == 0:
+            # Even reader index starts with simulated-only Form A, then enhanced Form B.
+            order = "sim_first"
+            sim_form = "A"
+            enhanced_form = "B"
+        else:
+            # Odd reader index starts with enhanced Form A, then simulated-only Form B.
+            order = "enhanced_first"
+            sim_form = "B"
+            enhanced_form = "A"
+        for condition in validated_conditions:
+            schedule.append(
+                {
+                    "reader_id": reader_id,
+                    "condition": condition,
+                    "order": order,
+                    "sim_form": sim_form,
+                    "enhanced_form": enhanced_form,
+                }
+            )
+    return schedule
+
+
+def _measure_chart_rows(
+    draw: ImageDraw.ImageDraw,
+    lines: Sequence[str],
+    fonts: Sequence[ImageFont.FreeTypeFont | ImageFont.ImageFont],
+    sizes: Sequence[int],
+) -> tuple[list[tuple[str, ImageFont.FreeTypeFont | ImageFont.ImageFont, int, int, int, int, int]], int, int]:
+    """Measure pixel bounding boxes and inter-line gaps for every row of an eye chart.
+
+    Args:
+        draw: Pillow ``ImageDraw`` context bound to the chart canvas.
+        lines: validated non-empty text lines.
+        fonts: Pillow font object loaded for each line (same length as ``lines``).
+        sizes: effective integer font size in points/pixels for each line (same length as ``lines``).
+
+    Returns:
+        Tuple ``(row_metrics, max_width, total_height)`` where each item of ``row_metrics`` is
+        ``(text, font, bbox_left, bbox_top, width_px, height_px, gap_after_px)``.
+    """
+    # Collect per-row ink geometry in top-to-bottom chart order.
+    row_metrics: list[
+        tuple[str, ImageFont.FreeTypeFont | ImageFont.ImageFont, int, int, int, int, int]
+    ] = []
+    max_width = 0
+    total_height = 0
+    last_idx = len(lines) - 1
+
+    for idx, (line, font, size) in enumerate(zip(lines, fonts, sizes)):
+        # Compute exact ink bounding box relative to (0, 0) in pixels.
+        x0, y0, x1, y1 = draw.textbbox((0, 0), line, font=font)
+        line_w = max(0, int(x1 - x0))
+        line_h = max(1, int(y1 - y0))
+        # Proportional gap below each line except the final row (at least 2 px for separation).
+        gap_after = max(2, int(round(size * 0.2))) if idx < last_idx else 0
+        row_metrics.append((line, font, int(x0), int(y0), line_w, line_h, gap_after))
+        if line_w > max_width:
+            max_width = line_w
+        total_height += line_h + gap_after
+
+    return row_metrics, max_width, total_height
+
+
+def render_legibility_chart(
+    lines: Sequence[str],
+    *,
+    font_sizes: Sequence[int] = DEFAULT_FONT_SIZES,
+    width: int = 960,
+    height: int = 540,
+    noise_sigma: float = 4.0,
+    seed: int = 0,
+    font_name: str | None = None,
+    margin_ratio: float = 0.25,
+) -> np.ndarray:
+    """Render a deterministic descending eye-chart image as a contiguous BGR ``uint8`` array.
+
+    Each line is drawn in dark neutral ink ``(20, 20, 20)`` at its paired size from ``font_sizes``
+    on a light ``(235, 235, 235)`` background, centered horizontally and vertically within the
+    central safe rectangle defined by ``margin_ratio``, with optional seeded Gaussian noise.
+
+    Args:
+        lines: non-empty sequence of non-empty stripped strings (same length as ``font_sizes``).
+        font_sizes: non-empty non-increasing sequence of integers ``>= 8`` (``bool`` excluded).
+        width: output image width in pixels (``int >= 64``, not ``bool``).
+        height: output image height in pixels (``int >= 64``, not ``bool``).
+        noise_sigma: standard deviation of additive Gaussian noise in 8-bit intensity units
+            (finite real ``>= 0.0``, not ``bool``).
+        seed: integer PRNG seed for ``np.random.default_rng(seed)`` (not ``bool``).
+        font_name: explicit TrueType font filename/path, or ``None`` to probe
+            ``DEFAULT_CJK_FONT_CANDIDATES`` with fallback to ``ImageFont.load_default()``.
+        margin_ratio: fractional margin kept clear on all four sides (finite real in ``[0.0, 0.45)``).
+
+    Returns:
+        Contiguous BGR ``uint8`` NumPy array of shape ``(height, width, 3)``.
+
+    Raises:
+        ValueError: any argument fails type, emptiness, length, monotonicity, or range validation.
+        OSError: an explicitly supplied ``font_name`` cannot be opened by Pillow.
+    """
+    # Validate lines is a non-empty Sequence of non-empty stripped strings.
+    if isinstance(lines, (str, bytes, bytearray)) or not isinstance(lines, Sequence):
+        raise ValueError(f"lines must be a non-empty Sequence of str; got {type(lines).__name__}")
+    if len(lines) == 0:
+        raise ValueError("lines must not be empty")
+    for idx, line in enumerate(lines):
+        if not isinstance(line, str) or not line.strip():
+            raise ValueError(f"lines[{idx}] must be a non-empty stripped str; got {line!r}")
+
+    # Validate font_sizes is a non-empty Sequence of ints >= 8 in non-increasing order.
+    if isinstance(font_sizes, (str, bytes, bytearray)) or not isinstance(font_sizes, Sequence):
+        raise ValueError(
+            f"font_sizes must be a non-empty Sequence of int; got {type(font_sizes).__name__}"
+        )
+    if len(font_sizes) == 0:
+        raise ValueError("font_sizes must not be empty")
+    if len(lines) != len(font_sizes):
+        raise ValueError(
+            f"lines and font_sizes must have equal length; got {len(lines)} and {len(font_sizes)}"
+        )
+
+    validated_sizes: list[int] = []
+    for idx, raw_size in enumerate(font_sizes):
+        if isinstance(raw_size, bool) or not isinstance(raw_size, int) or raw_size < _MIN_FONT_SIZE:
+            raise ValueError(
+                f"font_sizes[{idx}] must be an int >= {_MIN_FONT_SIZE} (not bool); got {raw_size!r}"
+            )
+        if idx > 0 and raw_size > validated_sizes[idx - 1]:
+            raise ValueError(
+                f"font_sizes must be non-increasing; font_sizes[{idx - 1}]={validated_sizes[idx - 1]} "
+                f"< font_sizes[{idx}]={raw_size}"
+            )
+        validated_sizes.append(int(raw_size))
+
+    # Validate output geometry (integers >= _MIN_CHART_SIDE, excluding bool).
+    if isinstance(width, bool) or not isinstance(width, int) or width < _MIN_CHART_SIDE:
+        raise ValueError(f"width must be an int >= {_MIN_CHART_SIDE} (not bool); got {width!r}")
+    if isinstance(height, bool) or not isinstance(height, int) or height < _MIN_CHART_SIDE:
+        raise ValueError(f"height must be an int >= {_MIN_CHART_SIDE} (not bool); got {height!r}")
+
+    # Validate noise_sigma (finite real >= 0.0), seed (int, not bool), and margin_ratio in [0.0, 0.45).
+    if not _is_real_number(noise_sigma) or float(noise_sigma) < 0.0:
+        raise ValueError(f"noise_sigma must be a finite real >= 0.0; got {noise_sigma!r}")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError(f"seed must be an int (not bool); got {seed!r}")
+    if not _is_real_number(margin_ratio) or not (0.0 <= float(margin_ratio) < _MAX_MARGIN_RATIO):
+        raise ValueError(
+            f"margin_ratio must be a finite real in [0.0, {_MAX_MARGIN_RATIO}); got {margin_ratio!r}"
+        )
+
+    # Resolve the requested or probed TrueType font once using the top row's size.
+    # Explicit missing/invalid font_name raises OSError/ValueError here via _load_font.
+    first_font, truetype_name = _load_font(font_name, validated_sizes[0])
+    # Reference DEFAULT_CJK_FONT_CANDIDATES explicitly so the shared probe table stays documented.
+    _ = DEFAULT_CJK_FONT_CANDIDATES
+
+    # Allocate per-row font handles matching the requested descending size ladder.
+    effective_sizes: list[int] = list(validated_sizes)
+    if truetype_name is not None:
+        fonts: list[ImageFont.FreeTypeFont | ImageFont.ImageFont] = [
+            first_font if idx == 0 else ImageFont.truetype(truetype_name, sz)
+            for idx, sz in enumerate(effective_sizes)
+        ]
+    else:
+        # Bitmap fallback font has fixed glyph metrics; reuse it for every row.
+        fonts = [first_font for _ in effective_sizes]
+
+    # Allocate light neutral RGB canvas and Pillow drawing handle.
+    canvas = Image.new("RGB", (width, height), _CHART_BG_RGB)
+    draw = ImageDraw.Draw(canvas)
+
+    # Compute central safe rectangle [inner_left..inner_right] x [inner_top..inner_bottom].
+    inner_left = int(round(width * float(margin_ratio)))
+    inner_top = int(round(height * float(margin_ratio)))
+    inner_right = width - inner_left
+    inner_bottom = height - inner_top
+    inner_w = max(1, inner_right - inner_left)
+    inner_h = max(1, inner_bottom - inner_top)
+
+    # Measure initial chart layout and proportionally downscale TrueType sizes if needed to fit.
+    row_metrics, max_w, total_h = _measure_chart_rows(draw, lines, fonts, effective_sizes)
+    if truetype_name is not None and (max_w > inner_w or total_h > inner_h):
+        for _ in range(_MAX_FIT_PASSES):
+            if max_w <= inner_w and total_h <= inner_h:
+                break
+            # Uniform scale factor preserves relative point-size ratios across all rows.
+            scale = min(inner_w / max(1, max_w), inner_h / max(1, total_h))
+            next_sizes: list[int] = []
+            for idx, sz in enumerate(effective_sizes):
+                scaled = max(_MIN_FONT_SIZE, int(math.floor(sz * scale)))
+                # Guarantee strict non-increasing monotonicity after flooring.
+                if idx > 0 and scaled > next_sizes[idx - 1]:
+                    scaled = next_sizes[idx - 1]
+                next_sizes.append(scaled)
+            if next_sizes == effective_sizes:
+                break
+            effective_sizes = next_sizes
+            fonts = [ImageFont.truetype(truetype_name, sz) for sz in effective_sizes]
+            row_metrics, max_w, total_h = _measure_chart_rows(draw, lines, fonts, effective_sizes)
+
+    # Center the measured eye-chart block vertically and each line horizontally inside the safe box.
+    cursor_y = inner_top + max(0, (inner_h - total_h) // 2)
+    for line_text, font, x0, y0, line_w, line_h, gap_after in row_metrics:
+        draw_x = inner_left + max(0, (inner_w - line_w) // 2) - x0
+        draw_y = cursor_y - y0
+        draw.text((draw_x, draw_y), line_text, fill=_CHART_TEXT_RGB, font=font)
+        cursor_y += line_h + gap_after
+
+    # Convert Pillow RGB canvas to float32 (height, width, 3) for optional seeded Gaussian noise.
+    rgb_work = np.asarray(canvas, dtype=np.float32)
+    if float(noise_sigma) > 0.0:
+        # Local seeded Generator guarantees byte-identical output for identical inputs and font.
+        rng = np.random.default_rng(seed)
+        noise = rng.normal(loc=0.0, scale=float(noise_sigma), size=rgb_work.shape).astype(np.float32)
+        rgb_work = rgb_work + noise
+
+    # Round to nearest integer, clip to valid uint8 range [0, 255], and convert RGB -> BGR.
+    rgb_u8 = np.clip(np.rint(rgb_work), 0.0, 255.0).astype(np.uint8)
+    bgr_u8 = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2BGR)
+    return np.ascontiguousarray(bgr_u8)
+
+
+def _validate_optional_pt(value: object, field_name: str, entry_idx: int) -> float | None:
+    """Validate an optional positive finite point-size threshold (``None`` means unreadable).
+
+    Args:
+        value: raw value from a legibility score entry.
+        field_name: key name for diagnostic error messages.
+        entry_idx: zero-based entry index for diagnostic error messages.
+
+    Returns:
+        ``None`` when ``value is None``, otherwise ``float(value)`` strictly greater than ``0.0``.
+
+    Raises:
+        ValueError: ``value`` is neither ``None`` nor a finite real number ``> 0`` (``bool`` excluded).
+    """
+    if value is None:
+        return None
+    if not _is_real_number(value) or float(value) <= 0.0:
+        raise ValueError(
+            f"entries[{entry_idx}][{field_name!r}] must be None or a finite real > 0; got {value!r}"
+        )
+    return float(value)
+
+
+def _summarize_slice(
+    rows: Sequence[tuple[float | None, float | None]],
+) -> dict[str, object]:
+    """Compute legibility summary statistics for a validated slice of ``(sim_pt, enhanced_pt)`` pairs.
+
+    Args:
+        rows: sequence of ``(smallest_sim_pt, smallest_enhanced_pt)`` tuples where ``None`` marks
+            an unreadable chart arm.
+
+    Returns:
+        Summary dictionary with keys ``n``, ``n_paired``, ``median_sim_pt``, ``median_enhanced_pt``,
+        ``median_gain_pt``, ``improved_share``, ``unreadable_sim``, and ``unreadable_enhanced``.
+        Missing numeric aggregates are always ``None``, never ``0``.
+    """
+    # Collect numeric observations per arm and paired differences (sim_pt - enhanced_pt).
+    sim_vals: list[float] = []
+    enh_vals: list[float] = []
+    paired_gains: list[float] = []
+    improved_count = 0
+    unreadable_sim = 0
+    unreadable_enhanced = 0
+
+    for sim_pt, enh_pt in rows:
+        if sim_pt is None:
+            unreadable_sim += 1
+        else:
+            sim_vals.append(sim_pt)
+
+        if enh_pt is None:
+            unreadable_enhanced += 1
+        else:
+            enh_vals.append(enh_pt)
+
+        # Paired gain and improvement require numeric readings on both arms.
+        if sim_pt is not None and enh_pt is not None:
+            paired_gains.append(sim_pt - enh_pt)
+            if enh_pt < sim_pt:
+                improved_count += 1
+
+    # Number of paired observations with numeric thresholds on both arms.
+    n_paired = len(paired_gains)
+
+    return {
+        "n": len(rows),
+        "n_paired": n_paired,
+        "median_sim_pt": float(statistics.median(sim_vals)) if sim_vals else None,
+        "median_enhanced_pt": float(statistics.median(enh_vals)) if enh_vals else None,
+        "median_gain_pt": float(statistics.median(paired_gains)) if paired_gains else None,
+        "improved_share": (improved_count / n_paired) if n_paired > 0 else None,
+        "unreadable_sim": unreadable_sim,
+        "unreadable_enhanced": unreadable_enhanced,
+    }
+
+
+def summarize_legibility_scores(
+    entries: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Validate and aggregate human legibility score observations overall and per condition.
+
+    Each observation records the smallest point size a reader read correctly through the simulation
+    without enhancement (``smallest_sim_pt``) and with Mode 2 enhancement (``smallest_enhanced_pt``).
+    A value of ``None`` indicates the reader could not read even the largest line on that chart.
+    Gain is ``smallest_sim_pt - smallest_enhanced_pt`` (positive means the reader read smaller text
+    with enhancement); an observation counts as improved iff ``smallest_enhanced_pt < smallest_sim_pt``.
+
+    Args:
+        entries: sequence of mapping entries (may be empty), each containing ``reader_id``,
+            ``condition``, ``order``, ``smallest_sim_pt``, and ``smallest_enhanced_pt``.
+
+    Returns:
+        Dictionary ``{"overall": summary_block, "by_condition": {cond: block_or_none, ...}}``
+        where ``by_condition[cond]`` is ``None`` if zero entries match ``cond``.
+
+    Raises:
+        ValueError: ``entries`` is not a sequence (or is a bare ``str``/``bytes``/``bytearray``),
+            or any entry fails schema, type, enum, or positive-number validation.
+    """
+    # Reject bare string/bytes/bytearray or non-Sequence containers.
+    if isinstance(entries, (str, bytes, bytearray)) or not isinstance(entries, Sequence):
+        raise ValueError(
+            f"entries must be a Sequence of Mapping; got {type(entries).__name__}"
+        )
+
+    # Validate every entry upfront and bucket (sim_pt, enhanced_pt) pairs by condition.
+    all_pairs: list[tuple[float | None, float | None]] = []
+    by_cond_pairs: dict[str, list[tuple[float | None, float | None]]] = {
+        cond: [] for cond in SUPPORTED_CONDITIONS
+    }
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"entries[{idx}] must be a Mapping; got {type(entry).__name__}")
+
+        # Validate non-empty stripped reader_id string.
+        if "reader_id" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'reader_id'")
+        reader_id = entry["reader_id"]
+        if not isinstance(reader_id, str) or not reader_id.strip():
+            raise ValueError(
+                f"entries[{idx}]['reader_id'] must be a non-empty stripped str; got {reader_id!r}"
+            )
+
+        # Validate condition against SUPPORTED_CONDITIONS.
+        if "condition" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'condition'")
+        condition = entry["condition"]
+        if not isinstance(condition, str) or condition not in SUPPORTED_CONDITIONS:
+            raise ValueError(
+                f"entries[{idx}]['condition'] must be one of {SUPPORTED_CONDITIONS}; got {condition!r}"
+            )
+
+        # Validate counterbalanced arm order.
+        if "order" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'order'")
+        order = entry["order"]
+        if not isinstance(order, str) or order not in _VALID_ORDERS:
+            raise ValueError(
+                f"entries[{idx}]['order'] must be one of {_VALID_ORDERS}; got {order!r}"
+            )
+
+        # Validate required threshold keys (None for unreadable, or finite real > 0).
+        if "smallest_sim_pt" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'smallest_sim_pt'")
+        if "smallest_enhanced_pt" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'smallest_enhanced_pt'")
+        sim_pt = _validate_optional_pt(entry["smallest_sim_pt"], "smallest_sim_pt", idx)
+        enh_pt = _validate_optional_pt(entry["smallest_enhanced_pt"], "smallest_enhanced_pt", idx)
+
+        pair = (sim_pt, enh_pt)
+        all_pairs.append(pair)
+        by_cond_pairs[condition].append(pair)
+
+    # Summarize overall cohort (always a dict, even when empty) and each supported condition.
+    overall_summary = _summarize_slice(all_pairs)
+    by_condition_summary: dict[str, dict[str, object] | None] = {
+        cond: (_summarize_slice(cond_pairs) if cond_pairs else None)
+        for cond, cond_pairs in by_cond_pairs.items()
+    }
+    return {
+        "overall": overall_summary,
+        "by_condition": by_condition_summary,
+    }
+
+
+def _git_revision() -> str:
+    """Return the checked-out Git HEAD commit SHA, or ``"unknown"`` if unavailable."""
+    try:
+        revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=_REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return revision or "unknown"
+
+
+def _write_png(image: np.ndarray, out_path: pathlib.Path) -> None:
+    """Encode a BGR ``uint8`` image to PNG bytes in memory and write via ``pathlib``."""
+    ok, encoded = cv2.imencode(".png", image)
+    if not ok:
+        raise RuntimeError(f"cv2.imencode('.png', ...) failed for {out_path}")
+    out_path.write_bytes(encoded.tobytes())
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Construct the CLI argument parser for ``eval/legibility.py``."""
+    parser = argparse.ArgumentParser(
+        prog="eval.legibility",
+        description="Generate Mode 2 human legibility eye-chart test sheets or aggregate reader scores.",
+    )
+    subparsers = parser.add_subparsers(dest="subcommand", required=True)
+
+    # Subcommand 1: generate paired simulated-only (Form A) and enhanced+simulated (Form B) eye charts.
+    gen_parser = subparsers.add_parser(
+        "generate",
+        help="Generate Form A simulated and Form B enhanced+simulated eye-chart PNGs plus answer_key.json.",
+    )
+    gen_parser.add_argument(
+        "--condition",
+        required=True,
+        choices=SUPPORTED_CONDITIONS,
+        help="Low-vision simulation condition (cataract or amd).",
+    )
+    gen_parser.add_argument(
+        "--preset",
+        required=True,
+        help="Registered Mode 2 preset name (e.g. cataract or amd).",
+    )
+    gen_parser.add_argument(
+        "--out-dir",
+        required=True,
+        help="Destination directory for form_a_sim.png, form_b_enhanced_sim.png, and answer_key.json.",
+    )
+    gen_parser.add_argument(
+        "--simulate-version",
+        default=DEFAULT_PARAMS_VERSION,
+        help=f"Simulation parameter version (default: {DEFAULT_PARAMS_VERSION}).",
+    )
+    gen_parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="Deterministic PRNG seed for chart Gaussian noise (default: 0).",
+    )
+
+    # Subcommand 2: validate and aggregate a UTF-8 JSON array of human legibility score observations.
+    score_parser = subparsers.add_parser(
+        "score",
+        help="Summarize a UTF-8 JSON array of legibility scores and optionally write an evaluation record.",
+    )
+    score_parser.add_argument(
+        "--input",
+        required=True,
+        help="Path to a UTF-8 JSON file containing an array of reader legibility score objects.",
+    )
+    score_parser.add_argument(
+        "--tier",
+        choices=("E0", "E1", "E2"),
+        default="E1",
+        help="Evaluation evidence tier for --write-record (default: E1).",
+    )
+    score_parser.add_argument(
+        "--write-record",
+        action="store_true",
+        default=False,
+        help="Write an immutable Part D evaluation record via eval.records.write_record.",
+    )
+
+    return parser
+
+
+def _run_generate(args: argparse.Namespace) -> int:
+    """Execute the ``generate`` subcommand and print pure-ASCII JSON output metadata."""
+    # Validate preset and simulation version before creating any directories or files.
+    resolved_preset = get_preset(args.preset)
+    get_simulation_params(args.condition, args.simulate_version)
+
+    # Render Form A (simulated directly) and Form B (enhanced then simulated) with 0.34 safe margins.
+    form_a_chart = render_legibility_chart(
+        DEFAULT_FORM_A_LINES,
+        font_sizes=DEFAULT_FONT_SIZES,
+        seed=args.seed,
+        margin_ratio=_GENERATE_MARGIN_RATIO,
+    )
+    form_a_sim = simulate(form_a_chart, args.condition, args.simulate_version)
+
+    form_b_chart = render_legibility_chart(
+        DEFAULT_FORM_B_LINES,
+        font_sizes=DEFAULT_FONT_SIZES,
+        seed=args.seed,
+        margin_ratio=_GENERATE_MARGIN_RATIO,
+    )
+    form_b_enhanced = enhance(form_b_chart, resolved_preset)
+    form_b_enhanced_sim = simulate(form_b_enhanced, args.condition, args.simulate_version)
+
+    # Create output directory and write PNG images plus UTF-8 answer_key.json.
+    out_dir = pathlib.Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    form_a_path = out_dir / "form_a_sim.png"
+    form_b_path = out_dir / "form_b_enhanced_sim.png"
+    answer_key_path = out_dir / "answer_key.json"
+
+    _write_png(form_a_sim, form_a_path)
+    _write_png(form_b_enhanced_sim, form_b_path)
+
+    # Store full ground-truth lines and font sizes in answer_key.json for scoring readers offline.
+    answer_key: dict[str, object] = {
+        "condition": args.condition,
+        "preset": resolved_preset.name,
+        "simulate_version": args.simulate_version,
+        "seed": int(args.seed),
+        "margin_ratio": _GENERATE_MARGIN_RATIO,
+        "font_sizes": list(DEFAULT_FONT_SIZES),
+        "form_a": {
+            "file": form_a_path.name,
+            "arm": "simulated_only",
+            "lines": list(DEFAULT_FORM_A_LINES),
+        },
+        "form_b": {
+            "file": form_b_path.name,
+            "arm": "enhanced_then_simulated",
+            "lines": list(DEFAULT_FORM_B_LINES),
+        },
+    }
+    answer_key_path.write_text(
+        json.dumps(answer_key, indent=2, ensure_ascii=True, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+    # Print pure-ASCII JSON summary to stdout.
+    payload: dict[str, object] = {
+        "condition": args.condition,
+        "preset": resolved_preset.name,
+        "simulate_version": args.simulate_version,
+        "seed": int(args.seed),
+        "out_dir": str(out_dir),
+        "form_a_sim": str(form_a_path),
+        "form_b_enhanced_sim": str(form_b_path),
+        "answer_key": str(answer_key_path),
+    }
+    print(json.dumps(payload, ensure_ascii=True, allow_nan=False))
+    return 0
+
+
+def _run_score(
+    args: argparse.Namespace,
+    raw_argv: list[str],
+    results_dir: pathlib.Path | str | None,
+) -> int:
+    """Execute the ``score`` subcommand, optionally write a Part D record, and print ASCII JSON."""
+    # Read and parse UTF-8 JSON input array.
+    input_path = pathlib.Path(args.input)
+    raw_text = input_path.read_text(encoding="utf-8")
+    loaded = json.loads(raw_text)
+    if not isinstance(loaded, list):
+        raise ValueError(
+            f"legibility score input at {input_path} must be a JSON array; got {type(loaded).__name__}"
+        )
+
+    # Validate entries and compute overall + per-condition summary statistics.
+    summary = summarize_legibility_scores(loaded)
+    output: dict[str, object] = {
+        "summary": summary,
+        "record_id": None,
+    }
+
+    # Write an immutable Part D evaluation record only when explicitly requested via --write-record.
+    if args.write_record:
+        record_id = make_record_id("D", "mode2-legibility")
+        overall = summary["overall"]
+        assert isinstance(overall, dict)
+        record: dict[str, object] = {
+            "id": record_id,
+            "part": "D",
+            "tier": args.tier,
+            "git_commit": _git_revision(),
+            "machine": f"{platform.system()} {platform.machine()}, CPU only",
+            "environment": (
+                f"{pathlib.Path(sys.prefix).name}, Python {platform.python_version()}, "
+                f"NumPy {np.__version__}, OpenCV {cv2.__version__}"
+            ),
+            "dataset": {
+                "input": str(input_path),
+                "input_sha256": file_sha256(input_path),
+                "n": overall["n"],
+                "n_paired": overall["n_paired"],
+            },
+            "config": {
+                "conditions": list(SUPPORTED_CONDITIONS),
+                "font_sizes": list(DEFAULT_FONT_SIZES),
+            },
+            "metrics": summary,
+            "runs": 1,
+            "limitations": (
+                f"Human legibility check under simulated vision; {overall['n']} observations "
+                f"({overall['n_paired']} paired). Unreadable charts are recorded as null and "
+                "excluded from numeric medians."
+            ),
+            "command": shlex.join(["python", "eval/legibility.py", *raw_argv]),
+        }
+        record_path = write_record(record, results_dir=results_dir)
+        output["record_id"] = record_id
+        output["record_path"] = str(record_path)
+
+    # Print pure-ASCII JSON summary to stdout.
+    print(json.dumps(output, ensure_ascii=True, allow_nan=False))
+    return 0
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    results_dir: pathlib.Path | str | None = None,
+) -> int:
+    """CLI entry point for generating legibility eye charts and scoring reader responses.
+
+    Args:
+        argv: optional argument vector excluding the script name (defaults to ``sys.argv[1:]``).
+        results_dir: optional directory override passed to ``eval.records.write_record`` when
+            ``score --write-record`` is used.
+
+    Returns:
+        Exit code ``0`` on success.
+    """
+    # Parse CLI arguments using a fresh parser per invocation.
+    parser = _build_parser()
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
+    args = parser.parse_args(raw_argv)
+
+    # Dispatch to the selected subcommand handler.
+    if args.subcommand == "generate":
+        return _run_generate(args)
+    if args.subcommand == "score":
+        return _run_score(args, raw_argv, results_dir)
+    parser.error(f"unknown subcommand: {args.subcommand!r}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

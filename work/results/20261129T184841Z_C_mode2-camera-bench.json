@@ -1,0 +1,103 @@
+{
+  "id": "20261129T184841Z_C_mode2-camera-bench",
+  "part": "C",
+  "tier": "E1",
+  "git_commit": "de0185240e1b6b9faa1db86be87fc2487ee3a111",
+  "machine": "Windows AMD64, camera_index=0",
+  "environment": "findsee, Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0",
+  "dataset": {
+    "source": "camera_index=0",
+    "requested_size": [
+      1280,
+      720
+    ],
+    "effective_size": [
+      1920,
+      1080
+    ],
+    "capture_size": [
+      1920,
+      1080
+    ],
+    "process_size": [
+      1280,
+      720
+    ],
+    "frames_per_mode": 60,
+    "warmup_per_mode": 10,
+    "total_frames": 180
+  },
+  "config": {
+    "camera_index": 0,
+    "modes": [
+      "raw",
+      "cataract",
+      "amd"
+    ],
+    "frames": 60,
+    "warmup": 10,
+    "max_width": 1280,
+    "max_height": 720,
+    "cap_to_requested": true,
+    "draw_overlay": true
+  },
+  "metrics": {
+    "raw": {
+      "mode": "raw",
+      "frames": 60,
+      "loop_n": 60,
+      "loop_median_ms": 31.210599991027266,
+      "loop_p90_ms": 46.793310006614774,
+      "loop_fps": 32.04039654115877,
+      "enhance_median_ms": null,
+      "enhance_p90_ms": null,
+      "capture_size": [
+        1920,
+        1080
+      ],
+      "process_size": [
+        1280,
+        720
+      ]
+    },
+    "cataract": {
+      "mode": "cataract",
+      "frames": 60,
+      "loop_n": 60,
+      "loop_median_ms": 37.727950082626194,
+      "loop_p90_ms": 44.319369981531054,
+      "loop_fps": 26.505548215843888,
+      "enhance_median_ms": 23.054950055666268,
+      "enhance_p90_ms": 28.8467500009574,
+      "capture_size": [
+        1920,
+        1080
+      ],
+      "process_size": [
+        1280,
+        720
+      ]
+    },
+    "amd": {
+      "mode": "amd",
+      "frames": 60,
+      "loop_n": 60,
+      "loop_median_ms": 42.25479991873726,
+      "loop_p90_ms": 46.41725999535993,
+      "loop_fps": 23.665950422748658,
+      "enhance_median_ms": 25.860950001515448,
+      "enhance_p90_ms": 29.839530028402805,
+      "capture_size": [
+        1920,
+        1080
+      ],
+      "process_size": [
+        1280,
+        720
+      ]
+    }
+  },
+  "runs": 1,
+  "limitations": "In-memory camera stream benchmark without HighGUI imshow/waitKey display overhead; zero frames written to disk.",
+  "command": "python eval/bench_mode2_camera.py --camera-index 0 --width 1280 --height 720 --frames 60 --warmup 10 --modes raw,cataract,amd --tier E1 --write-record"
+}

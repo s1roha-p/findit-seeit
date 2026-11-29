@@ -1,9 +1,9 @@
-# Architecture and interfaces (planned)
+# Architecture and interfaces
 
-**Status: a plan, written 2026-11-20 before any code exists.** It fixes the module layout and the function contracts
-between the four parts of [`WORK_SPLIT.md`](WORK_SPLIT.md) so they can be built in parallel. Verify a path or symbol in
-the source before relying on it; when the code and this file disagree, follow the code and correct this file
-(`CLAUDE.md` rule 5.13).
+**Status.** The Mode 2 pipeline, live camera view, and evaluation tools are implemented. The layout marks the
+additional Round 4 interfaces scheduled for integration. This document records the implemented and planned interfaces
+between the four parts of [`WORK_SPLIT.md`](WORK_SPLIT.md). Verify a path or symbol in the source before relying on it.
+When the code and this file disagree, follow the code and correct this file (`CLAUDE.md` rule 5.13).
 
 ## Data flow
 
@@ -37,15 +37,27 @@ src/findsee/
     describe.py        # describe_location()  (VLM)
     tts.py             # speak()
   mode2/               # Part C
+    __init__.py        # public enhancement, preset, and medication disclaimer exports
+    __main__.py        # python -m findsee.mode2 (Round 4 interface)
+    cli.py             # photo enhancement and live camera commands (Round 4 interface)
+    live.py            # live camera view, size fitting, FPS measurements, and preset controls
     pipeline.py        # enhance()
-    presets.py         # PRESETS, get_preset() (the Preset dataclass is in types.py)
+    presets.py         # PRESETS, get_preset(), and make_custom() (Preset is in types.py)
+    safety.py          # medication disclaimer and OCR output formatting
   app/                 # Part D
     main.py            # Gradio / Streamlit entry point
 eval/                  # Part D (harness) + each part's evaluation script
-  simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  ocr.py               # one named OCR engine
+  __init__.py          # evaluation package
+  bench_mode2_camera.py # webcam throughput and optional records (Round 4 interface)
+  bench_mode2_fps.py    # synthetic-image enhancement throughput and optional records
+  eval_mode2_ocr.py     # manifest-based three-arm CER evaluation and denoiser comparison
+  legibility.py        # paired reader charts, schedules, and score summaries (Round 4 interface)
+  manifest.py          # session splits, consent and hash validation, and manifest writing
+  mode2_visuals.py     # synthetic cards and comparison grids
+  ocr.py               # PaddleOCR adapter and character error rate
   records.py           # result record writer (work/results/)
-  eval_mode1_detect.py, eval_voice.py, eval_mode2_ocr.py
+  simulate.py          # cataract / AMD simulation filters (versioned parameters)
+  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
