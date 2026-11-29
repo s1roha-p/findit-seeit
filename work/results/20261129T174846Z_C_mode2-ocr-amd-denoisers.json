@@ -1,0 +1,293 @@
+{
+  "id": "20261129T174846Z_C_mode2-ocr-amd-denoisers",
+  "part": "C",
+  "tier": "E0",
+  "git_commit": "1cc2da447b82d236a31db872e4e9f8ddbcff3b34",
+  "machine": "Windows AMD64, GPU not probed",
+  "environment": "findsee, Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0, paddleocr 3.7.0",
+  "dataset": {
+    "manifest": "tests\\fixtures\\mode2_zh_synth\\manifest.csv",
+    "manifest_sha256": "a5a8b8c5271072077e5cabfafbc658402936ee14887d6b36c9363f72c65d5a1e",
+    "split": "dev",
+    "n": 6
+  },
+  "config": {
+    "condition": "amd",
+    "preset": "amd",
+    "preset_settings": {
+      "name": "amd",
+      "zoom": 3.0,
+      "denoise": "median",
+      "clahe_clip": 2.0,
+      "clahe_tile": 8,
+      "sharpen_amount": 1.5,
+      "display": "binary_dark",
+      "blue_gain": 1.0
+    },
+    "denoisers": [
+      "median",
+      "bilateral",
+      "nlm"
+    ],
+    "simulate_version": "v1",
+    "ocr_engine": "paddleocr:chinese_cht",
+    "verify_hashes": true
+  },
+  "metrics": {
+    "median": {
+      "preset": "amd",
+      "condition": "amd",
+      "simulate_version": "v1",
+      "ocr_engine": "paddleocr:chinese_cht",
+      "n": 6,
+      "cer_original": 0.0,
+      "cer_original_sim": 0.0,
+      "cer_enhanced_sim": 0.6681818181818182,
+      "improved_share": 0.0,
+      "by_size_band": {
+        "small": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.24166666666666667,
+          "cer_enhanced_sim": 0.85,
+          "improved_share": 0.0
+        },
+        "medium": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.7272727272727273,
+          "improved_share": 0.0
+        },
+        "large": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.38636363636363635,
+          "improved_share": 0.0
+        }
+      },
+      "per_item": [
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.08333333333333333,
+          "cer_enhanced_sim": 1.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.4,
+          "cer_enhanced_sim": 0.7,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.8181818181818182,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.6363636363636364,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.5,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.2727272727272727,
+          "improved": false
+        }
+      ]
+    },
+    "bilateral": {
+      "preset": "amd",
+      "condition": "amd",
+      "simulate_version": "v1",
+      "ocr_engine": "paddleocr:chinese_cht",
+      "n": 6,
+      "cer_original": 0.0,
+      "cer_original_sim": 0.0,
+      "cer_enhanced_sim": 0.0,
+      "improved_share": 0.3333333333333333,
+      "by_size_band": {
+        "small": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.24166666666666667,
+          "cer_enhanced_sim": 0.0,
+          "improved_share": 1.0
+        },
+        "medium": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved_share": 0.0
+        },
+        "large": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved_share": 0.0
+        }
+      },
+      "per_item": [
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.08333333333333333,
+          "cer_enhanced_sim": 0.0,
+          "improved": true
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.4,
+          "cer_enhanced_sim": 0.0,
+          "improved": true
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        }
+      ]
+    },
+    "nlm": {
+      "preset": "amd",
+      "condition": "amd",
+      "simulate_version": "v1",
+      "ocr_engine": "paddleocr:chinese_cht",
+      "n": 6,
+      "cer_original": 0.0,
+      "cer_original_sim": 0.0,
+      "cer_enhanced_sim": 0.0,
+      "improved_share": 0.3333333333333333,
+      "by_size_band": {
+        "small": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.24166666666666667,
+          "cer_enhanced_sim": 0.05,
+          "improved_share": 1.0
+        },
+        "medium": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved_share": 0.0
+        },
+        "large": {
+          "n": 2,
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved_share": 0.0
+        }
+      },
+      "per_item": [
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.08333333333333333,
+          "cer_enhanced_sim": 0.0,
+          "improved": true
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+          "size_band": "small",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.4,
+          "cer_enhanced_sim": 0.1,
+          "improved": true
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+          "size_band": "medium",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        },
+        {
+          "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+          "size_band": "large",
+          "cer_original": 0.0,
+          "cer_original_sim": 0.0,
+          "cer_enhanced_sim": 0.0,
+          "improved": false
+        }
+      ]
+    }
+  },
+  "runs": 1,
+  "limitations": "OCR is a proxy for legibility under simulated vision; 6 photos from 2 sessions. CER is undefined for empty normalized references.",
+  "command": "python eval/eval_mode2_ocr.py --manifest tests/fixtures/mode2_zh_synth/manifest.csv --split dev --condition amd --denoisers median,bilateral,nlm --tier E0 --write-record"
+}

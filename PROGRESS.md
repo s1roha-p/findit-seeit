@@ -25,3 +25,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-29T17:12Z - Eval harness, Part C fixes, B-10 & PP-OCR E0 (Gemini + Codex, C/D)
 - (gemini) Fixed Mode 2 bugs, recorded B-10 webcam E1 (1080p: 12.49/12.40/31.57 fps, 20261129T165300Z_C_mode2-live-webcam), E0-verified PP-OCR (enable_mkldnn=False, CER=0.0), pinned requirements.txt.
 - (codex) Built eval/eval_mode2_ocr.py & blind tests/eval/ (128 cases); 317/317 pass in findsee (change_log/2026-11-29_15-35_part-cd-eval-harness-and-mode2-fixes.md).
+
+## 2026-11-29T17:50Z - Mode 2 safety, 720p cap, manifest tool & zh-TW E0 OCR (Gemini + Codex, C/D)
+- (gemini) Built safety/live-cap/manifest/visuals, 6 zh-TW synth cards & PNGs; E0 PP-OCR (`20261129T174212Z_C_mode2-ocr-cataract-denoisers`, `20261129T174846Z_C_mode2-ocr-amd-denoisers`: bilateral/nlm 0.000 vs median 0.318/0.668).
+- (codex) Added bench `--write-record` (720p `20261129T173429Z_C_mode2-fps-synthetic`: 47.84/41.17 fps) & blind tests; 417/417 pass in `findsee`.

@@ -1,0 +1,13 @@
+file,session,split,sha256,consent,size_band,ground_truth
+tests/fixtures/mode2_zh_synth/small_01.png,synth-e0-dev-01,dev,04306e51358dd70cae6bf4a36f08fa109de76137727489f9181cd63ea20567df,synthetic computer-generated mockup; zero personal data,small,"每日三次飯後
+每次一錠溫水"
+tests/fixtures/mode2_zh_synth/small_02.png,synth-e0-dev-02,dev,10a21f4edf897c10bee32868f3b234dcf5ab18dfa5ac1d489de0ebb302bf46bb,synthetic computer-generated mockup; zero personal data,small,"請置陰涼處
+勿自行停藥"
+tests/fixtures/mode2_zh_synth/medium_01.png,synth-e0-dev-01,dev,9032d4426f1947304795ff04e78d7fec7fc347c18107e653770bd17f3c683838,synthetic computer-generated mockup; zero personal data,medium,"內科門診預約
+第二十八號"
+tests/fixtures/mode2_zh_synth/medium_02.png,synth-e0-dev-02,dev,53bfa860b00d0e292eb81acedea90620751eefae9d9ae98258c8969ab59c1fd9,synthetic computer-generated mockup; zero personal data,medium,"血壓藥早上吃
+注意多喝水"
+tests/fixtures/mode2_zh_synth/large_01.png,synth-e0-dev-01,dev,991c6ee1a58e04a7f47650e18c5497becf0c67ebc98809cb26e48651e1f051a2,synthetic computer-generated mockup; zero personal data,large,"紅燒牛肉麵
+一百五十元"
+tests/fixtures/mode2_zh_synth/large_02.png,synth-e0-dev-02,dev,cbc13a3434013874b74bf3e8c319f7e43f950ecc069b17a488fc21e4dd1d8d1d,synthetic computer-generated mockup; zero personal data,large,"燙青菜四十元
+滷蛋十五元"
