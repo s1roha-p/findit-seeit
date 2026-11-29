@@ -1,19 +1,24 @@
 """Mode 2 live magnifier path (Part C): camera capture, fps meter, status overlay and the interactive loop.
 
-Interface (frozen): ``work/claude-main/C-20261122T1606Z-claude-0984/LANES.md`` section 2R.
+Interface (frozen): ``work/claude-main/C-20261122T1606Z-claude-0984/LANES.md`` section 2R and
+``work/gemini-main/C-20261129T1720Z-gemini-9a4e/LANES.md`` section 1.2.
 
 - ``FpsMeter(window=30, clock=time.perf_counter)``: frames per second over the newest ``window`` ticks.
 - ``draw_status(frame, text)``: a NEW copy of ``frame`` with ASCII ``text`` drawn top-left on a filled black box.
+- ``fit_frame_size(frame, max_width, max_height)``: aspect-preserving downscale cap (``cv2.INTER_AREA``) returning a
+  NEW contiguous BGR ``uint8`` array bounded by ``max_width x max_height``.
 - ``open_camera(index=0, width=1280, height=720)``: open one camera, request a size, return the capture and the
   EFFECTIVE ``(width, height)`` (CLAUDE.md rule 8: report requested and effective; no fallback to another camera).
-- ``run_live(camera_index=0, preset="cataract", width=1280, height=720)``: the interactive loop.
+- ``run_live(camera_index=0, preset="cataract", width=1280, height=720, *, cap_to_requested=True)``: the interactive
+  loop with optional processing-resolution cap when the camera delivers a larger frame than requested.
 
 Privacy (``docs/project/DATA_POLICY.md``): camera frames stay in memory only. Nothing in this module writes a frame,
 a crop or a video to disk, and nothing is uploaded; each frame is dropped once it has been shown.
 
-Hardware: ``run_live`` needs a real camera and a display (an OpenCV HighGUI window), so it is not unit-tested. The
-other three names are testable with fakes (an injected clock; a monkeypatched ``cv2.VideoCapture`` as seen from this
-module). ``findsee.mode2.__init__`` does not import this module, so importing the package needs no GUI backend.
+Hardware: ``run_live`` needs a real camera and a display (an OpenCV HighGUI window), so live hardware runs are
+separate from unit tests. The helpers (``FpsMeter``, ``draw_status``, ``fit_frame_size``, ``open_camera``) and
+``run_live`` with fake capture/GUI hooks are testable without hardware. ``findsee.mode2.__init__`` does not import
+this module, so importing the package needs no GUI backend.
 
 Libraries: ``numpy`` and ``opencv-python`` (``cv2``) only, plus the standard library.
 """
@@ -33,7 +38,7 @@ from findsee.mode2.presets import get_preset  # preset name -> Preset (unknown n
 from findsee.types import Preset  # the validated parameter dataclass
 
 # Names exported by ``from findsee.mode2.live import *``.
-__all__ = ["FpsMeter", "draw_status", "open_camera", "run_live"]
+__all__ = ["FpsMeter", "draw_status", "fit_frame_size", "open_camera", "run_live"]
 
 # Module logger ("findsee.mode2.live"); the application configures handlers and levels.
 logger = logging.getLogger(__name__)
@@ -44,6 +49,9 @@ logger = logging.getLogger(__name__)
 
 # Smallest accepted FpsMeter window in ticks: fps needs at least two timestamps to measure one interval.
 MIN_FPS_WINDOW: int = 2
+
+# Smallest accepted frame side and cap dimension in pixels (matches pipeline.MIN_SIDE / _validate_image).
+MIN_FRAME_SIDE: int = 8
 
 # Printable-ASCII code-point range accepted by draw_status (space 0x20 to tilde 0x7E, inclusive). OpenCV's Hershey
 # fonts cannot draw Chinese or other non-ASCII glyphs; the app shows Chinese text in its UI, not on the frame.
@@ -193,6 +201,71 @@ def draw_status(frame: np.ndarray, text: str) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Frame size capping (Backlog B-10: keep live processing bounded at 720p or caller-requested bounds).
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _validate_dimension(value: object, name: str) -> int:
+    """Validate that a pixel dimension bound is an ``int`` (not ``bool``) and ``>= MIN_FRAME_SIDE``.
+
+    Args:
+        value: caller-provided dimension value to check.
+        name: parameter name reported in the ``ValueError`` message.
+
+    Returns:
+        The validated ``int`` pixel dimension.
+
+    Raises:
+        ValueError: ``value`` is a ``bool``, not an ``int``, or smaller than ``MIN_FRAME_SIDE`` (8).
+    """
+    # Reject bool explicitly (bool subclasses int in Python) and require a positive dimension >= 8 pixels.
+    if isinstance(value, bool) or not isinstance(value, int) or value < MIN_FRAME_SIDE:
+        raise ValueError(f"{name} must be an int >= {MIN_FRAME_SIDE}; got {value!r}")
+    return value
+
+
+def fit_frame_size(frame: np.ndarray, max_width: int, max_height: int) -> np.ndarray:
+    """Return a BGR ``uint8`` frame downscaled (if needed) to fit within ``max_width x max_height``.
+
+    Preserves the aspect ratio when downscaling with ``cv2.INTER_AREA`` and clamps output sides to at least
+    ``MIN_FRAME_SIDE`` (8) and at most ``(max_width, max_height)``. Frames that already fit are not upscaled.
+    The caller's ``frame`` is never mutated.
+
+    Args:
+        frame: BGR ``uint8`` array of shape ``(H, W, 3)`` with ``H, W >= 8`` (validated via ``_validate_image``).
+        max_width: maximum allowed output width in pixels (``int``, not ``bool``, ``>= 8``).
+        max_height: maximum allowed output height in pixels (``int``, not ``bool``, ``>= 8``).
+
+    Returns:
+        A NEW C-contiguous BGR ``uint8`` array of shape ``(new_h, new_w, 3)`` with
+        ``8 <= new_w <= max_width`` and ``8 <= new_h <= max_height``.
+
+    Raises:
+        ValueError: ``frame`` fails ``_validate_image``, or ``max_width`` / ``max_height`` is not an ``int``
+            (``bool`` excluded) ``>= 8``.
+    """
+    # Same frame contract as enhance() and draw_status(): ndarray, uint8, (H, W, 3), H and W >= 8.
+    _validate_image(frame)
+    # Validate both dimension bounds as real ints >= MIN_FRAME_SIDE (8).
+    _validate_dimension(max_width, "max_width")
+    _validate_dimension(max_height, "max_height")
+    # Current frame height and width in pixels.
+    frame_h, frame_w = frame.shape[:2]
+    # Frame already fits inside the requested bounds: return a new C-contiguous copy without upscaling.
+    if frame_w <= max_width and frame_h <= max_height:
+        return frame.copy()
+    # Aspect-preserving downscale factor strictly in (0, 1).
+    scale = min(max_width / frame_w, max_height / frame_h)
+    # Compute rounded target width/height, clamped into [MIN_FRAME_SIDE, max_*] to guard extreme aspect ratios.
+    new_w = max(MIN_FRAME_SIDE, min(max_width, int(round(frame_w * scale))))
+    new_h = max(MIN_FRAME_SIDE, min(max_height, int(round(frame_h * scale))))
+    # Downscale with area resampling (INTER_AREA minimizes aliasing on fine text strokes); input is untouched.
+    resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    # Guarantee a C-contiguous BGR uint8 array for downstream OpenCV / NumPy pipeline steps.
+    return np.ascontiguousarray(resized, dtype=np.uint8)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # Camera.
 # ---------------------------------------------------------------------------------------------------------------
 
@@ -277,6 +350,8 @@ def _log_live_summary(
     mode_frames: dict[str, int],
     mode_loop_ms: dict[str, list[float]],
     mode_enhance_ms: dict[str, list[float]],
+    process_width: int | None = None,
+    process_height: int | None = None,
 ) -> None:
     """Log an in-memory ASCII INFO summary of per-mode live-loop timing on exit.
 
@@ -288,16 +363,23 @@ def _log_live_summary(
         mode_frames: mapping from mode key to total frames displayed in that mode.
         mode_loop_ms: mapping from mode key to same-mode inter-frame loop durations in ms.
         mode_enhance_ms: mapping from mode key to ``enhance()`` durations in ms (omitted/empty for ``"raw"``).
+        process_width: width in pixels actually processed and displayed (defaults to ``effective_width``).
+        process_height: height in pixels actually processed and displayed (defaults to ``effective_height``).
 
     Returns:
         None. Writes only ASCII ``logging.INFO`` lines; performs zero disk I/O.
     """
-    # Log the session-wide frame count and effective capture resolution first.
+    # Fall back to effective capture dimensions when caller omits explicit process_width / process_height.
+    resolved_process_width = effective_width if process_width is None else process_width
+    resolved_process_height = effective_height if process_height is None else process_height
+    # Log the session-wide frame count, effective capture resolution, and processed resolution first.
     logger.info(
-        "live summary total_frames=%d effective_size=%dx%d",
+        "live summary total_frames=%d effective_size=%dx%d process_size=%dx%d",
         total_frames,
         effective_width,
         effective_height,
+        resolved_process_width,
+        resolved_process_height,
     )
     # Emit one deterministic ASCII INFO line per visited mode in first-seen order.
     for mode_key in mode_order:
@@ -344,32 +426,50 @@ def _log_live_summary(
 
 
 def run_live(
-    camera_index: int = 0, preset: Preset | str = "cataract", width: int = 1280, height: int = 720
+    camera_index: int = 0,
+    preset: Preset | str = "cataract",
+    width: int = 1280,
+    height: int = 720,
+    *,
+    cap_to_requested: bool = True,
 ) -> None:
-    """Run the interactive live magnifier: camera -> ``enhance`` -> status overlay -> window, until quit.
+    """Run the interactive live magnifier: camera -> (optional cap) -> ``enhance`` -> status overlay -> window.
 
     Keys (read with ``cv2.waitKey(1) & 0xFF`` once per frame): ``q`` or Esc quit; ``1`` switches to the
     ``"cataract"`` preset; ``2`` to ``"amd"``; ``0`` shows the raw camera frame (any preset key leaves raw mode).
     The status line shows the active preset name (or ``"raw"``) and the display rate from ``FpsMeter``.
 
-    Needs a real camera and a display; not unit-tested. Frames stay in memory and are never written to disk.
-    Logs the requested and the effective capture size at INFO, and logs an in-memory per-mode timing summary at
-    INFO on exit when at least one frame was displayed. A failed ``read()`` logs a WARNING and ends the loop
-    (no silent retry). The capture is always released and all OpenCV windows destroyed on exit, also on an error.
+    Needs a real camera and a display for hardware runs; frames stay in memory and are never written to disk.
+    Logs the requested, effective capture, and processing sizes at INFO, and logs an in-memory per-mode timing
+    summary (including ``process_size``) at INFO on exit when at least one frame was displayed. A failed ``read()``
+    logs a WARNING and ends the loop (no silent retry). The capture is always released and all OpenCV windows
+    destroyed on exit, also on an error.
 
     Args:
         camera_index: OpenCV camera index passed to ``open_camera`` (no fallback to another index).
         preset: the starting preset, a preset name (default ``"cataract"``, resolved with ``get_preset``) or a
             ``Preset`` (e.g. one built by ``make_custom``).
-        width: requested capture width in pixels.
-        height: requested capture height in pixels.
+        width: requested capture width in pixels (``int``, not ``bool``, ``>= 8``).
+        height: requested capture height in pixels (``int``, not ``bool``, ``>= 8``).
+        cap_to_requested: keyword-only ``bool`` (default ``True``). When ``True`` and the camera's effective size
+            exceeds ``width x height``, each frame is downscaled via ``fit_frame_size(frame, width, height)`` before
+            enhancement and display. When ``False``, frames are processed at full captured resolution.
 
     Raises:
         KeyError: ``preset`` is an unknown preset name (raised before the camera is opened).
-        TypeError: ``preset`` is neither a ``Preset`` nor a ``str``.
+        TypeError: ``cap_to_requested`` is not a ``bool``, or ``preset`` is neither a ``Preset`` nor a ``str``
+            (raised before the camera is opened).
+        ValueError: ``width`` or ``height`` is not an ``int`` (``bool`` excluded) ``>= 8`` (raised before the camera
+            is opened), or a camera frame fails ``_validate_image`` (from ``fit_frame_size`` / ``enhance`` /
+            ``draw_status``).
         RuntimeError: the camera could not be opened (from ``open_camera``).
-        ValueError: a camera frame is not BGR ``uint8`` ``(H, W, 3)`` with ``H, W >= 8`` (from ``enhance``).
     """
+    # Validate cap_to_requested strictly as bool BEFORE opening any camera device.
+    if not isinstance(cap_to_requested, bool):
+        raise TypeError(f"cap_to_requested must be a bool; got {type(cap_to_requested).__name__}")
+    # Validate requested width and height as ints >= 8 pixels BEFORE opening any camera device.
+    _validate_dimension(width, "width")
+    _validate_dimension(height, "height")
     # Resolve the starting preset BEFORE touching the camera, so a typo fails fast without opening a device.
     if isinstance(preset, str):
         active = get_preset(preset)
@@ -379,15 +479,45 @@ def run_live(
         raise TypeError(f"preset must be a Preset or a preset name (str); got {type(preset).__name__}")
     # Open the camera (RuntimeError if it cannot be opened; open_camera releases it itself in that case).
     capture, (effective_width, effective_height) = open_camera(camera_index, width, height)
-    # Report requested and effective size (CLAUDE.md rule 8).
-    logger.info(
-        "camera %d opened: requested %dx%d, effective %dx%d",
-        camera_index,
-        width,
-        height,
-        effective_width,
-        effective_height,
-    )
+    # Cap frames only when enabled and the camera's effective capture exceeds the requested width or height.
+    should_cap: bool = cap_to_requested and (effective_width > width or effective_height > height)
+    # Compute expected processing dimensions matching fit_frame_size() for startup logging and summary defaults.
+    if should_cap and effective_width > 0 and effective_height > 0:
+        cap_scale = min(width / effective_width, height / effective_height)
+        process_width: int = max(MIN_FRAME_SIDE, min(width, int(round(effective_width * cap_scale))))
+        process_height: int = max(MIN_FRAME_SIDE, min(height, int(round(effective_height * cap_scale))))
+    elif should_cap:
+        # Degenerate driver metadata (a reported side <= 0): fall back to requested cap bounds until first frame.
+        process_width = width
+        process_height = height
+    else:
+        # No capping active: process at the camera's full effective capture resolution.
+        process_width = effective_width
+        process_height = effective_height
+    # Report requested, effective, and processing sizes at INFO (CLAUDE.md rule 5.8).
+    if should_cap:
+        logger.info(
+            "camera %d opened: requested %dx%d, effective %dx%d, capping to process_size=%dx%d",
+            camera_index,
+            width,
+            height,
+            effective_width,
+            effective_height,
+            process_width,
+            process_height,
+        )
+    else:
+        logger.info(
+            "camera %d opened: requested %dx%d, effective %dx%d, process_size=%dx%d (cap_to_requested=%s)",
+            camera_index,
+            width,
+            height,
+            effective_width,
+            effective_height,
+            process_width,
+            process_height,
+            cap_to_requested,
+        )
     # Display-rate meter over the newest 30 frames (default window).
     meter = FpsMeter()
     # True while the raw (unenhanced) frame is shown (key 0); a preset key sets it back to False.
@@ -414,12 +544,15 @@ def run_live(
             if not ok or frame is None:
                 logger.warning("camera %d: read() failed; stopping the live loop", camera_index)
                 break
+            # Downscale oversized frames before enhance() / raw status overlay when capping is active.
+            if should_cap:
+                frame = fit_frame_size(frame, width, height)
             # Count this frame for the display rate.
             meter.tick()
             if show_raw:
                 # Raw mode key used for per-mode counters and summary logging.
                 mode_key = RAW_LABEL
-                # Raw mode: show the camera frame as captured (draw_status copies it, so it is never altered).
+                # Raw mode: show the camera frame as captured/capped (draw_status copies it, never alters it).
                 shown = frame
                 label = RAW_LABEL
             else:
@@ -436,6 +569,8 @@ def run_live(
                 label = _ascii_label(active.name)
             # Draw "label | fps" top-left on a black box (a new array; frames stay in memory only).
             shown = draw_status(shown, _status_text(label, meter.fps()))
+            # Record the actual processed/displayed frame dimensions for the exit summary log.
+            process_height, process_width = int(shown.shape[0]), int(shown.shape[1])
             # Show the frame in the HighGUI window (created on first use).
             cv2.imshow(WINDOW_NAME, shown)
             # Timestamp immediately after the frame is submitted for display (seconds).
@@ -489,4 +624,6 @@ def run_live(
                 mode_frames=mode_frames,
                 mode_loop_ms=mode_loop_ms,
                 mode_enhance_ms=mode_enhance_ms,
+                process_width=process_width,
+                process_height=process_height,
             )

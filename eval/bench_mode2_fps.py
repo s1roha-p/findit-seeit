@@ -1,19 +1,17 @@
 """Mode 2 synthetic CPU frame-rate (FPS) microbenchmark for FindSee (Part C).
 
-This script implements an E0-tier CPU microbenchmark for backlog item B-10
+This script implements a CPU microbenchmark for backlog item B-10
 (Mode 2 live-path throughput at 1280x720). It synthesizes an in-memory BGR
 uint8 document-like test card with seeded Gaussian noise, runs warm-up and
 timed calls to ``findsee.mode2.pipeline.enhance`` for one or all registered
 presets, and prints an ASCII-safe JSON summary to stdout.
 
 Constraints enforced by this script:
-- Writes zero files to disk at runtime (Part D ``eval/records.py`` does not
-  exist yet, so ``record_id`` is ``null`` with an explicit reason).
+- Writes benchmark records only when ``--write-record`` is passed.
 - Never opens a camera (``cv2.VideoCapture``) and never reads or writes image
   files or personal data.
-- Reports E0 synthetic CPU numbers only; E2 protocol speed numbers require
-  300 timed frames after 30 warm-up frames on the demo machine recorded via
-  ``eval/records.py``.
+- Defaults to E0. E2 enforces 1280x720, at least 300 timed frames and at
+  least 30 warm-up frames. The operator must use the demo machine for E2.
 """
 
 import argparse
@@ -22,6 +20,8 @@ import json
 import os
 import pathlib
 import platform
+import shlex  # Quote arguments for the replay command stored in each record.
+import subprocess  # Read the Git revision only for opted-in records.
 import sys
 import time
 
@@ -31,13 +31,14 @@ import numpy as np
 # Resolve the repository root (parent of eval/) as an absolute pathlib.Path.
 _REPO_ROOT: pathlib.Path = pathlib.Path(__file__).resolve().parent.parent
 
-# Resolve the package source directory (<repo_root>/src) as a string for sys.path.
-_SRC_DIR: str = str(_REPO_ROOT / "src")
+# Expose local findsee and eval packages to direct script invocation.
+for search_path in (str(_REPO_ROOT), str(_REPO_ROOT / "src")):
+    # The test runner or module entry point may already expose this path.
+    if search_path not in sys.path:
+        sys.path.insert(0, search_path)
 
-# Prepend src/ to sys.path when absent so direct invocation
-# (`python eval/bench_mode2_fps.py`) can import findsee without editable install.
-if _SRC_DIR not in sys.path:
-    sys.path.insert(0, _SRC_DIR)
+# Use the shared result schema and immutable writer for opt-in records.
+from eval import records
 
 # Import the frozen Mode 2 interface defined in LANES.md section 1.
 from findsee.mode2.pipeline import enhance
@@ -68,14 +69,13 @@ _CARD_TEXT_LINES: tuple[str, ...] = (
     "0123456789 ABCDEFGH",
 )
 
-# Constant explanation string when no immutable E2 record writer is available yet.
-_RECORD_ID_REASON: str = "no record writer yet (Part D eval/records.py)"
+# Explain the absent identifier in stdout-only runs.
+_RECORD_ID_REASON: str = "--write-record not passed"
 
-# Constant limitations disclosure matching EVALUATION_PROTOCOL.md E0 vs E2 rules.
+# Scope applies to all tiers. E2 eligibility still depends on the demo machine.
 _LIMITATIONS_TEXT: str = (
-    "E0 synthetic CPU microbenchmark only (no camera, no disk record writer); "
-    "E2 protocol requires 300 frames after 30 warmup on the demo machine with "
-    "eval/records.py."
+    "Synthetic CPU enhance() timing only; excludes capture, display, and disk I/O. "
+    "E2 requires a recorded run on the demo machine."
 )
 
 
@@ -89,7 +89,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     Returns:
         Validated ``argparse.Namespace`` containing ``preset`` (str),
         ``frames`` (int >= 1), ``warmup`` (int >= 0), ``width`` (int >= 8),
-        and ``height`` (int >= 8).
+        ``height`` (int >= 8), ``tier`` (E0, E1, or E2), and ``write_record``
+        (bool). E2 applies the protocol's stricter frame counts and size.
 
     Raises:
         SystemExit: Raised by ``parser.error()`` when any argument is invalid.
@@ -100,8 +101,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Create the CLI parser with a concise ASCII description.
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description=(
-            "E0 synthetic CPU FPS benchmark for FindSee Mode 2 enhance() "
-            "(backlog B-10; prints JSON to stdout, writes no files)."
+            "Synthetic CPU FPS benchmark for FindSee Mode 2 enhance() "
+            "(backlog B-10; prints JSON and optionally writes a record)."
         )
     )
 
@@ -145,6 +146,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Synthetic frame height in pixels (default: 720, minimum: 8).",
     )
 
+    # Keep immutable result creation opt-in for routine synthetic runs.
+    parser.add_argument(
+        "--write-record",
+        action="store_true",
+        help="Write an immutable result record in addition to printing JSON.",
+    )
+
+    # Accept only protocol tier labels, with E0 as the smoke-test default.
+    parser.add_argument(
+        "--tier",
+        choices=records.VALID_TIERS,
+        default="E0",
+        help="Evaluation tier (default: E0). E2 requires the protocol frame counts and size.",
+    )
+
     # Parse raw CLI arguments into a Namespace.
     args: argparse.Namespace = parser.parse_args(argv)
 
@@ -163,6 +179,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # Reject heights below the Mode 2 pipeline minimum of 8 pixels.
     if args.height < _MIN_DIM_PX:
         parser.error(f"--height must be >= {_MIN_DIM_PX}, got {args.height}")
+
+    # Enforce the speed protocol before frame creation, even in stdout-only mode.
+    if args.tier == "E2" and (
+        args.frames < 300 or args.warmup < 30 or (args.width, args.height) != (1280, 720)
+    ):
+        parser.error("E2 requires --frames >= 300, --warmup >= 30, --width 1280, --height 720")
 
     # Return the validated CLI arguments.
     return args
@@ -428,24 +450,49 @@ def benchmark_preset(
     }
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the E0 Mode 2 synthetic CPU FPS benchmark and print ASCII JSON.
+def _git_revision() -> str:
+    """Read the checkout revision, with a fallback for source archives."""
+    try:
+        revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],  # Ask only for the checkout's commit ID.
+            cwd=_REPO_ROOT,  # Use the checkout that contains this benchmark.
+            capture_output=True,  # Reserve stdout for the JSON summary.
+            text=True,  # Decode Git's response as text.
+            check=True,  # Handle failed Git queries in the fallback below.
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"  # Git or the repository metadata is unavailable.
+    return revision or "unknown"  # Keep the required metadata string nonempty.
+
+
+def main(
+    argv: list[str] | None = None,  # Arguments excluding the script name.
+    *,
+    results_dir: pathlib.Path | str | None = None,  # Override the writer destination.
+) -> int:
+    """Benchmark Mode 2, optionally save a result record, and print ASCII JSON.
 
     Args:
         argv: Optional CLI argument list for programmatic testing; ``None``
             reads ``sys.argv[1:]``.
+        results_dir: Directory for an opted-in record. ``None`` uses the
+            shared writer's default directory.
 
     Returns:
         Process exit status code ``0`` on success.
     """
-    # Parse and validate command-line options.
-    args: argparse.Namespace = parse_args(argv)
+    # Reuse the same arguments for validation and the record's replay command.
+    arguments = sys.argv[1:] if argv is None else argv
+    args: argparse.Namespace = parse_args(arguments)
+
+    # The documented fixed seed makes the input repeatable across tier selections.
+    seed = 0
 
     # Construct the deterministic in-memory (height, width, 3) BGR uint8 frame.
     frame: np.ndarray = build_synthetic_frame(
         width=args.width,
         height=args.height,
-        seed=0,
+        seed=seed,
     )
 
     # Resolve the ordered list of preset names to benchmark.
@@ -463,12 +510,10 @@ def main(argv: list[str] | None = None) -> int:
             frames=args.frames,
         )
 
-    # Assemble the E0 JSON summary payload with full environment and protocol metadata.
+    # Preserve the stdout summary and report the selected tier.
     summary: dict[str, object] = {
         "backlog_id": "B-10",
-        "tier": "E0",
-        "record_id": None,
-        "record_id_reason": _RECORD_ID_REASON,
+        "tier": args.tier,
         "synthetic": True,
         "frame_shape": [args.height, args.width, 3],
         "frames": args.frames,
@@ -484,10 +529,50 @@ def main(argv: list[str] | None = None) -> int:
         "limitations": _LIMITATIONS_TEXT,
     }
 
+    # Only an explicit opt-in resolves Git metadata and writes a result file.
+    if args.write_record:
+        record_id = records.make_record_id("C", "mode2-fps-synthetic")  # UTC record ID.
+        record = {
+            "id": record_id,  # Also determines the immutable JSON filename.
+            "part": "C",  # Mode 2 owns the reported metrics.
+            "tier": args.tier,  # Tier selected by the operator.
+            "git_commit": _git_revision(),  # Checked-out commit ID.
+            "machine": (
+                f"{summary['platform']}; CPU {summary['machine']}, "
+                f"{summary['cpu_count']} logical CPUs; GPU unused"
+            ),  # Match the CPU execution path without storing a hostname.
+            "environment": (
+                f"{pathlib.Path(sys.prefix).name}; Python {summary['python_version']}, "
+                f"NumPy {summary['numpy_version']}, OpenCV {summary['cv2_version']}"
+            ),  # Identify the environment label and versions without exposing its absolute path.
+            "dataset": {
+                "synthetic": True,  # No collected images or split were used.
+                "width": args.width,  # Input width in pixels.
+                "height": args.height,  # Input height in pixels.
+                "seed": seed,  # NumPy input noise seed.
+            },
+            "config": {
+                "preset": args.preset,  # CLI selection, including the all-presets option.
+                "frames": args.frames,  # Timed calls per preset.
+                "warmup": args.warmup,  # Untimed calls per preset.
+                "cv2_num_threads": summary["cv2_num_threads"],  # OpenCV's configured thread count.
+            },
+            "metrics": results_by_preset,  # Same throughput and timing metrics as stdout.
+            "runs": 1,  # One invocation across the selected presets.
+            "limitations": _LIMITATIONS_TEXT,  # State what the timing covers.
+            "command": shlex.join(["python", "eval/bench_mode2_fps.py", *arguments]),  # Replay CLI.
+        }
+        record_path = records.write_record(record, results_dir=results_dir)  # Validate and save once.
+        summary["record_id"] = record_id  # Link stdout to the saved evidence.
+        summary["record_path"] = str(record_path)  # Report the writer's actual destination.
+    else:
+        summary["record_id"] = None  # Stdout-only runs have no persistent record.
+        summary["record_id_reason"] = _RECORD_ID_REASON  # Explain why the ID is absent.
+
     # Serialize the summary as strictly ASCII JSON and emit it to stdout only.
     print(json.dumps(summary, indent=2, ensure_ascii=True))
 
-    # Return zero exit status without writing any files to disk.
+    # Report success only after any requested write and the summary finish.
     return 0
 
 
