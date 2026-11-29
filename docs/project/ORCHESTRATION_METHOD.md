@@ -87,7 +87,10 @@ final message, and the lead waits with `t3_thread_wait` / reads it with `t3_thre
 its own thread, cancel the child (`task_cancel`, which also stops its runners), check what it wrote, and launch the
 thread with the same session ID and an instruction to resume from its session folder. To avoid multiplying top-level
 threads across rounds, reuse an existing idle peer orchestrator thread with `t3_thread_send` (pass `freshContext: true`
-when starting an independent or blind-room round so earlier context does not leak into the new contract).
+when starting an independent or blind-room round so earlier context does not leak into the new contract). Research
+advisors (Codex Astra RESEARCH ADVISOR and Claude Mythos RESEARCH ADVISOR) are always launched as their own top-level
+parallel T3 threads (`t3_thread_launch` with `workspaceStrategy: root`, reused across commissions via `t3_thread_send`
+with `freshContext: true` for independent passes), not as `delegate_task` subagents.
 
 The model names are the ones offered on 2026-11-22 (Codex checked 2026-11-26); check `orchestrator_capabilities` again before reuse. A child or
 thread cannot get a `runtimeMode` above the lead's own (T3 refuses with `runtime_mode_escalation_denied`); for
