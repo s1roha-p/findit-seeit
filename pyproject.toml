@@ -4,8 +4,8 @@
 # only the pytest configuration table. Add packaging metadata here only after the team decides it.
 
 [tool.pytest.ini_options]
-# Put the src/ layout on sys.path so tests can `import findsee` without installing the package.
-pythonpath = ["src"]
+# Put src/ and the repository root on sys.path so tests can `import findsee` and `import eval` without installing.
+pythonpath = ["src", "."]
 # Collect tests only from the tests/ folder (keeps pytest out of data/, models/, work/ and other large folders).
 testpaths = ["tests"]
 # Print a short summary of every non-passing outcome (skips, xfails, errors) at the end of the run.

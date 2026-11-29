@@ -1,0 +1,336 @@
+"""Exercise the Mode 2 OCR CLI and per-photo metrics with synthetic cards and fake OCR."""
+
+import csv  # Write temporary UTF-8 manifests with the standard CSV dialect.
+import hashlib  # Compute fixture digests independently of the evaluator.
+import json  # Inspect CLI output and saved records without relying on formatting.
+from dataclasses import asdict, replace  # Compare frozen preset fields across variants.
+from datetime import datetime, timezone  # Freeze the test record ID across two invocations.
+from pathlib import Path  # Compare resolved fixture and record paths.
+
+import cv2  # Encode synthetic cards in two lossless formats.
+import numpy as np  # Create BGR pixel arrays and verify decoded images.
+import pytest  # Supply fixtures, exception assertions and parametrized cases.
+
+from eval import eval_mode2_ocr as evaluator  # The module under test.
+from findsee.mode2.presets import get_preset  # Obtain a known frozen baseline.
+
+# Declare the frozen manifest columns independently of the script's constants.
+FIELDS = ("file", "session", "split", "sha256", "size_band", "ground_truth")
+
+
+def _card(path, *, level=30):
+    """Write a small two-tone BGR uint8 card and return its uncompressed pixels."""
+    # Allocate 24 x 32 pixels with a neutral background and a bright rectangle.
+    frame = np.full((24, 32, 3), level, dtype=np.uint8)
+    frame[6:18, 8:24] = 230  # Simple synthetic foreground without personal data.
+    # Encode in memory so the filesystem write supports Unicode names on Windows.
+    ok, data = cv2.imencode(path.suffix, frame)
+    assert ok  # The selected PNG or BMP encoder must be available.
+    path.write_bytes(data.tobytes())  # Save the encoded fixture under tmp_path.
+    return frame  # Lossless formats should decode to these exact pixels.
+
+
+def _entry(path, *, split="dev", band="small", reference="AB"):
+    """Label a fixture with its current encoded hash and synthetic ground truth."""
+    return {
+        "file": path.name,  # Relative to the manifest unless the caller overrides the base.
+        "session": "synthetic-session",  # All default fixtures share one capture session.
+        "split": split,  # Dataset subset the fixture contributes to.
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),  # Digest of encoded bytes.
+        "size_band": band,  # Text-size band used for grouping.
+        "ground_truth": reference,  # Fake text used for CER.
+    }
+
+
+def _manifest(directory, rows, *, fields=FIELDS):
+    """Save a temporary OCR manifest and return the CSV path."""
+    path = directory / "split.csv"  # Use the usual manifest basename under tmp_path.
+    # UTF-8 and explicit newline control preserve quoted content on Windows.
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)  # Use the desired header for this test.
+        writer.writeheader()  # Include headers even when the selected split is empty.
+        writer.writerows(rows)  # Write fixtures in deterministic order.
+    return path  # Used by both the loader and the CLI tests.
+
+
+def _cli_args(manifest, *, split="dev", condition="cataract"):
+    """Build a CLI invocation anchored at a temporary manifest."""
+    return [
+        "--manifest", str(manifest),  # Always use the test fixture path.
+        "--split", split,  # Select the test's chosen subset.
+        "--condition", condition,  # Simulate the requested condition.
+    ]
+
+
+def test_load_manifest_validates_only_selected_split_and_resolves_unicode_path(tmp_path):
+    """An explicit base resolves a Unicode image while unselected errors are ignored."""
+    # Place the image away from the manifest to exercise explicit base resolution.
+    base = tmp_path / "images"
+    base.mkdir()
+    photo = base / "card_\u6e2c\u8a66.png"  # Encode the filename with escapes in source.
+    _card(photo)
+    # Include quoted Unicode multiline text and a malformed row in the other split.
+    selected = _entry(photo, reference="\u6e2c\u8a66,\nAB")
+    excluded = dict(selected, file="absent.png", split="test", size_band="bad")
+    manifest = _manifest(tmp_path, [excluded, selected])
+    rows = evaluator.load_manifest(str(manifest), split="dev", base_dir=str(base))
+    assert len(rows) == 1  # Only the development image is returned.
+    assert all(rows[0][key] == value for key, value in selected.items())  # CSV values survive parsing.
+    assert Path(rows[0]["resolved_path"]) == photo.resolve()  # Absolute Unicode target.
+
+
+def test_load_manifest_uses_repo_fallback(tmp_path, monkeypatch):
+    """A relative path may resolve from the repository when absent beside the CSV."""
+    # Substitute a temporary repository root so the fallback only reads synthetic data.
+    monkeypatch.setattr(evaluator, "REPO_ROOT", tmp_path)
+    manifests = tmp_path / "manifests"  # A distinct location from the image root.
+    manifests.mkdir()
+    photo = tmp_path / "card.bmp"  # This name is absent from the manifest directory.
+    _card(photo)
+    manifest = _manifest(manifests, [_entry(photo)])
+    rows = evaluator.load_manifest(manifest, split="dev")
+    assert Path(rows[0]["resolved_path"]) == photo.resolve()  # Fallback found the right image.
+
+
+def test_load_manifest_checks_hashes_unless_disabled(tmp_path):
+    """A valid-looking stale digest is rejected unless verification is disabled."""
+    photo = tmp_path / "card.bmp"  # Ordinary relative image beside the manifest.
+    _card(photo)
+    manifest = _manifest(tmp_path, [dict(_entry(photo), sha256="0" * 64)])
+    # Check the documented error class without depending on the message.
+    with pytest.raises(ValueError):
+        evaluator.load_manifest(manifest, split="dev")
+    rows = evaluator.load_manifest(manifest, split="dev", verify_hashes=False)
+    assert Path(rows[0]["resolved_path"]) == photo.resolve()  # Optional digest check permits loading.
+
+
+@pytest.mark.parametrize("problem", ["split", "header", "band", "missing_image"])
+def test_load_manifest_rejects_invalid_inputs(tmp_path, monkeypatch, problem):
+    """Enforce split, column, band and file requirements with contract error classes."""
+    # Constrain any repo-relative fallback to the synthetic fixture directory.
+    monkeypatch.setattr(evaluator, "REPO_ROOT", tmp_path)
+    photo = tmp_path / "card.png"  # Valid image used for the malformed label cases.
+    _card(photo)
+    row = _entry(photo)  # Mutate only the targeted field for each case.
+    split = "unknown" if problem == "split" else "dev"
+    fields = FIELDS
+    if problem == "header":
+        # Remove the required OCR label from the header and the fixture row.
+        row.pop("ground_truth")
+        fields = tuple(field for field in FIELDS if field != "ground_truth")
+    if problem == "band":
+        row["size_band"] = "unknown"  # Selected row has an invalid font-size group.
+    if problem == "missing_image":
+        row["file"] = "absent.png"  # Image exists in neither applicable location.
+    manifest = _manifest(tmp_path, [row], fields=fields)
+    expected_error = FileNotFoundError if problem == "missing_image" else ValueError
+    with pytest.raises(expected_error):
+        # Even an unchecked manifest still requires valid labels and existing files.
+        evaluator.load_manifest(manifest, split=split, verify_hashes=False)
+
+
+@pytest.mark.parametrize("contents", [None, b"", b"invalid encoded image"])
+def test_evaluate_preset_reports_bad_image_as_value_error(tmp_path, contents):
+    """A disappeared file, empty encoded buffer, and invalid format are decoding errors."""
+    photo = tmp_path / "card.png"  # Establish a valid manifest before changing image contents.
+    _card(photo)
+    rows = evaluator.load_manifest(_manifest(tmp_path, [_entry(photo)]), split="dev")
+    if contents is None:
+        photo.unlink()  # Simulate a read failure after manifest validation.
+    else:
+        photo.write_bytes(contents)  # Replace the valid encoding with an invalid buffer.
+    with pytest.raises(ValueError):
+        evaluator.evaluate_preset(rows, condition="amd", preset="amd", ocr_backend=lambda image: "AB")
+
+
+def test_evaluate_preset_arms_and_summary(tmp_path, monkeypatch):
+    """OCR sees all three arm inputs, and summaries omit undefined CERs and pairs."""
+    # Background values identify the source photo independently of the reference.
+    entries = []
+    # Allocate disjoint pixel markers to distinguish both source and arm.
+    cases = [
+        (30, "small", "AB", ("XX", "XX", "AX")),  # Enhancement gains.
+        (50, "small", "AB", ("AX", "AB", "AB")),  # Enhancement ties.
+        (70, "small", "AB", ("XX", "AB", "XX")),  # Enhancement regresses.
+        (90, "medium", " \n ", ("", "", "")),  # CER is undefined.
+    ]
+    # Attach the three fake responses to the original and transformed markers.
+    answers = {}
+    for level, band, reference, arm_answers in cases:
+        photo = tmp_path / f"card_{level}.png"  # One lossless fixture per row.
+        _card(photo, level=level)  # Top-left intensity marks the original.
+        entries.append(_entry(photo, band=band, reference=reference))  # Include the reference separately.
+        answers.update(zip((level, level + 1, level + 11), arm_answers))  # Match labels to OCR frames.
+    # Load the selected fixtures as the evaluator's resolved input rows.
+    rows = evaluator.load_manifest(_manifest(tmp_path, entries), split="dev")
+    chosen = get_preset("amd")  # Hold the actual preset constant in the fake enhancement.
+    # Track which frames each operation receives without requiring a call order.
+    events = []
+
+    def fake_simulate(image, condition, params_version):
+        """Mark the supplied BGR frame as simulated and record the original marker."""
+        assert condition == "amd" and params_version == "v1"  # Same options in both arms.
+        events.append(("simulate", int(image[0, 0, 0])))
+        return image + 1  # Mark every channel; all fixture pixels have headroom in uint8.
+
+    def fake_enhance(image, preset):
+        """Mark a frame as enhanced so the simulator and OCR can identify its provenance."""
+        assert preset == chosen  # The original preset reaches enhancement.
+        events.append(("enhance", int(image[0, 0, 0])))
+        return image + 10  # Distinct from the simulation marker.
+
+    def fake_ocr(image):
+        """Identify the input arm and return its controlled OCR response."""
+        marker = int(image[0, 0, 0])  # Unique source-and-arm intensity.
+        events.append(("ocr", marker))  # Record each invocation.
+        return answers[marker]  # An unexpected marker exposes an invalid arm input.
+
+    # Replace only the pixel transforms; use the public OCR adapter with injected recognition.
+    monkeypatch.setattr(evaluator, "simulate", fake_simulate)
+    monkeypatch.setattr(evaluator, "enhance", fake_enhance)
+    # Use a custom-input path through the API by passing the resolved preset directly.
+    outcome = evaluator.evaluate_preset(rows, condition="amd", preset=chosen, ocr_backend=fake_ocr)
+    # Inventory the protocol operations using their input frame markers.
+    expected_events = []
+    for level, _band, _reference, _arm_answers in cases:
+        # The final simulator must receive the enhanced original.
+        expected_events.extend([
+            ("ocr", level),
+            ("simulate", level),
+            ("ocr", level + 1),
+            ("enhance", level),
+            ("simulate", level + 10),
+            ("ocr", level + 11),
+        ])
+    assert sorted(events) == sorted(expected_events)  # Require each specified arm for each image.
+    assert outcome["preset"] == "amd" and outcome["condition"] == "amd"
+    assert outcome["simulate_version"] == "v1"
+    assert outcome["ocr_engine"] == "paddleocr:chinese_cht"
+    assert outcome["n"] == len(outcome["per_item"]) == 4  # Preserve rows with undefined CER.
+    # CERs are in halves for these two-character references.
+    metrics = {
+        "cer_original": 1.0,  # Median of 1, 0.5, and 1.
+        "cer_original_sim": 0.0,  # Median of 1, 0, and 0.
+        "cer_enhanced_sim": 0.5,  # Median of 0.5, 0, and 1.
+        "improved_share": pytest.approx(1 / 3),  # One gain, one tie, and one regression.
+    }
+    assert all(outcome[key] == value for key, value in metrics.items())
+    assert outcome["by_size_band"] == {
+        "small": {"n": 3, **metrics},  # Three defined pairs.
+        "medium": {"n": 1, **dict.fromkeys(metrics)},  # Populated group with undefined CERs.
+        "large": None,  # Empty groups are null.
+    }
+
+
+def test_compare_denoisers_replaces_only_denoise(tmp_path, monkeypatch):
+    """The comparison passes copied settings and common options to each evaluation."""
+    base = replace(get_preset("cataract"), name="custom", zoom=1.5)  # Preserve custom settings too.
+    base_fields = asdict(base)  # Snapshot the values before any replacement.
+    photo = tmp_path / "card.png"  # Shared image fixture for all denoisers.
+    _card(photo)
+    rows = evaluator.load_manifest(_manifest(tmp_path, [_entry(photo)]), split="dev")
+    applied = {}  # Map denoiser names to preset copies passed to enhancement.
+
+    def observe_enhance(image, preset):
+        """Capture the effective settings while leaving the test pixels intact."""
+        applied[preset.denoise] = preset
+        return image.copy()  # Mirror the pure transform's new output.
+
+    # Exercise the comparison route using the public evaluator and fake OCR.
+    monkeypatch.setattr(evaluator, "enhance", observe_enhance)
+    comparisons = evaluator.compare_denoisers(
+        rows, condition="amd", base_preset=base, ocr_lang="en", ocr_backend=lambda image: "AB"
+    )
+    assert set(comparisons) == {"median", "bilateral", "nlm"}  # Default comparison candidates.
+    assert set(applied) == set(comparisons)  # Each candidate passed through enhancement.
+    for method, result in comparisons.items():
+        assert asdict(applied[method]) == {**base_fields, "denoise": method}
+        assert result["preset"] == "custom" and result["condition"] == "amd"
+        assert result["ocr_engine"] == "paddleocr:en"
+    assert asdict(base) == base_fields  # The shared frozen base was preserved.
+
+
+@pytest.mark.parametrize("denoisers", [(), ("invalid-filter",)])
+def test_compare_denoisers_rejects_empty_and_invalid_choices(denoisers):
+    """Invalid comparison options fail even when there are no photos to score."""
+    with pytest.raises(ValueError):
+        evaluator.compare_denoisers([], condition="amd", base_preset="amd", denoisers=denoisers)
+
+
+@pytest.mark.parametrize("split,extra", [("dev", []), ("test", ["--no-verify-hashes"])])
+def test_main_rejects_unverified_or_development_e2(tmp_path, split, extra):
+    """The E2 gate invokes argparse before even opening the missing manifest."""
+    args = _cli_args(tmp_path / "missing.csv", split=split) + ["--tier", "E2", *extra]
+    with pytest.raises(SystemExit) as error:
+        evaluator.main(args, ocr_backend=lambda image: "AB", results_dir=tmp_path)
+    assert error.value.code != 0  # Parser rejection is a nonzero exit.
+    assert list(tmp_path.iterdir()) == []  # No output files appear on this path.
+
+
+@pytest.mark.parametrize("suffix,extra", [(".png", []), (".bmp", ["--denoisers", "median,nlm"])])
+def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
+    """Unicode paths decode losslessly and stdout contains JSON metrics without a saved record."""
+    # Use a Unicode path in both the single-preset and comparison CLI routes.
+    photo = tmp_path / ("card_\u6e2c\u8a66" + suffix)
+    original = _card(photo)  # Reference pixels expected in each variant's first arm.
+    manifest = _manifest(tmp_path, [_entry(photo, reference="private-reference")])
+    seen = []
+
+    def fake_ocr(image):
+        """Capture what the decoder and arm transforms passed to OCR."""
+        seen.append(image)
+        return "private-hypothesis"  # Sentinel to check that transcripts are omitted.
+
+    # Compare file snapshots including existing fixture bytes to detect unexpected writes.
+    before = {path: path.read_bytes() for path in tmp_path.iterdir()}
+    args = _cli_args(manifest, condition="amd") + extra
+    assert evaluator.main(args, ocr_backend=fake_ocr, results_dir=tmp_path / "results") == 0
+    raw = capsys.readouterr().out  # JSON must be ASCII-safe even with the Unicode label.
+    assert raw.isascii()
+    output = json.loads(raw)
+    assert output["record_id"] is None  # Persistence requires explicit opt-in.
+    assert "private-reference" not in raw and "private-hypothesis" not in raw
+    assert len(seen) == (6 if extra else 3)  # One or two variants, three OCR calls each.
+    assert any(np.array_equal(frame, original) for frame in seen)  # An original arm decodes losslessly.
+    assert set(tmp_path.iterdir()) == set(before)  # No new files or directories.
+    assert all(path.read_bytes() == content for path, content in before.items())  # No overwrites.
+
+
+def test_main_opt_in_record_is_immutable(tmp_path, capsys, monkeypatch):
+    """The opted-in run records protocol metadata and rejects a duplicate ID."""
+    photo = tmp_path / "card.png"  # Synthetic held-out fixture.
+    _card(photo)
+    manifest = _manifest(tmp_path, [_entry(photo, split="test", reference="private-reference")])
+    result_dir = tmp_path / "results"  # Write only to a descendant of tmp_path.
+    real_make_id = evaluator.make_record_id  # Public ID helper remains in use.
+
+    def frozen_id(part, slug):
+        """Use a fixed UTC second to exercise collision handling deterministically."""
+        return real_make_id(part, slug, utc_now=datetime(2026, 12, 5, tzinfo=timezone.utc))
+
+    def fake_ocr(image):
+        """Return a sentinel transcript so the record can be checked for leakage."""
+        return "private-hypothesis"
+
+    monkeypatch.setattr(evaluator, "make_record_id", frozen_id)
+    args = _cli_args(manifest, split="test") + ["--tier", "E2", "--write-record"]
+    assert evaluator.main(args, ocr_backend=fake_ocr, results_dir=result_dir) == 0
+    output = json.loads(capsys.readouterr().out)  # Reported record location and ID.
+    record_path = Path(output["record_path"])
+    assert record_path == result_dir / f"{output['record_id']}.json"
+    content = record_path.read_bytes()  # Preserve exact bytes for the repeat invocation.
+    record = json.loads(content)
+    assert record["id"] == output["record_id"]
+    assert record["part"] == "C" and record["tier"] == "E2"
+    assert record["dataset"]["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert record["dataset"]["split"] == "test" and record["dataset"]["n"] == 1
+    assert record["config"]["preset"] == "cataract"  # Default preset follows the condition.
+    assert record["config"]["ocr_engine"] == "paddleocr:chinese_cht"
+    assert record["runs"] == 1
+    for field in ("git_commit", "machine", "environment", "limitations", "command"):
+        assert isinstance(record[field], str) and record[field].strip()  # Required evidence metadata.
+    assert b"private-reference" not in content and b"private-hypothesis" not in content
+    with pytest.raises(FileExistsError):
+        evaluator.main(args, ocr_backend=fake_ocr, results_dir=result_dir)
+    assert list(result_dir.iterdir()) == [record_path]  # One opted-in record survives.
+    assert record_path.read_bytes() == content  # Duplicate ID left the first record byte-identical.
