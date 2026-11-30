@@ -1,6 +1,8 @@
 """Check the frozen camera benchmark contract using synthetic frames and time."""
 
 import json  # Parse CLI JSON and opted-in records.
+from collections import UserDict  # Exercise the Mapping API with a non-dict input.
+from dataclasses import replace  # Build alternate settings without mutating a named preset.
 from pathlib import Path  # Compare record paths without separator assumptions.
 from unittest.mock import Mock  # Emulate capture handles, clock calls, and camera opening.
 
@@ -8,7 +10,9 @@ import numpy as np  # Supply valid synthetic BGR frames.
 import pytest  # Isolate writes and parameterize contract boundaries.
 
 from eval import bench_mode2_camera as bench, records  # Benchmark and shared record API.
-from findsee.mode2 import live  # Public camera opener, including when imported locally by the CLI.
+from findsee import mode2  # Also expose the package-level alias for the enhancement spy.
+from findsee.mode2 import live, pipeline  # Observe public camera and enhancement calls.
+from findsee.mode2.presets import get_preset  # Select baselines for override tests.
 
 # Tiny 4:3 BGR uint8 frame. The requested bounds halve both dimensions exactly.
 FRAME = np.full((48, 64, 3), 128, dtype=np.uint8)
@@ -145,6 +149,107 @@ def test_default_cli_writes_no_files(tmp_path, monkeypatch, capsys, fake_camera)
     capture.read.assert_called_once_with()
     capture.release.assert_called_once_with()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_camera_override_keeps_frozen_export_order():
+    """Preserve the original three public names in their declared order."""
+    assert bench.__all__ == ["DEFAULT_MODES", "benchmark_camera_stream", "main"]
+
+
+# Invalid override entries are rejected even when the requested mode would skip enhancement.
+@pytest.mark.parametrize(
+    "overrides,error",
+    [
+        ([], TypeError), ({"": get_preset("amd")}, ValueError),
+        ({"   ": get_preset("amd")}, ValueError), ({1: get_preset("amd")}, ValueError),
+        ({"raw": get_preset("amd")}, ValueError), ({"amd": "amd"}, TypeError),
+    ],
+)
+def test_camera_rejects_invalid_preset_overrides_before_capture(overrides, error):
+    """Check the whole mapping before reading from the camera or timing a frame."""
+    capture = Mock()  # Any call indicates the benchmark started too early.
+    clock = Mock()  # Invalid input needs no timing sample.
+    with pytest.raises(error):
+        bench.benchmark_camera_stream(capture, modes=("raw",), clock=clock, preset_overrides=overrides)
+    assert capture.mock_calls == []
+    clock.assert_not_called()
+
+
+def test_camera_overrides_take_precedence_and_add_an_unregistered_mode(monkeypatch):
+    """Use overrides in both loop phases while preserving the clock and metrics contract."""
+    base = get_preset("cataract")  # Leave the registered cataract settings untouched.
+    named = replace(base, denoise="none")  # Prefer the override even though the key is registered.
+    custom = replace(get_preset("amd"), name="custom", zoom=1.0)
+    overrides = UserDict({"cataract": named, "custom-speed": custom})  # A Mapping, independent of Preset.name.
+    capture = Mock()  # Synthetic frame source with the existing capture interface.
+    capture.read.side_effect = lambda: (True, FRAME.copy())
+    clock = Mock(side_effect=[0.0, 0.125, 1.0, 1.0625, 1.125, 1.25, 2.0, 2.0625, 2.125, 2.25])
+    # Spy on the public enhancer whether accessed through its module or an imported alias.
+    enhance = Mock(wraps=pipeline.enhance)
+    monkeypatch.setattr(pipeline, "enhance", enhance)
+    monkeypatch.setattr(mode2, "enhance", enhance)
+    monkeypatch.setattr(bench, "enhance", enhance, raising=False)
+    modes = ("raw", "cataract", "custom-speed")  # Mix raw, replaced, and custom labels.
+    result = bench.benchmark_camera_stream(
+        capture, modes=modes, warmup=1, frames=1, draw_overlay=False, clock=clock, preset_overrides=overrides,
+    )
+    assert capture.read.call_count == 6  # One warmup and one timed frame per mode.
+    assert clock.call_count == 10  # Two raw and four enhanced timestamps per timed frame.
+    assert [call.args[1] for call in enhance.call_args_list] == [named, named, custom, custom]
+    assert get_preset("cataract") == base
+    mode_stats = result["modes"]  # Every row keeps the original schema, including the custom mode.
+    assert set(mode_stats) == set(modes)
+    assert mode_stats["raw"]["enhance_median_ms"] is None
+    for label in modes[1:]:
+        assert mode_stats[label] == {
+            "mode": label, "frames": 1, "loop_n": 1, "loop_median_ms": 250.0,
+            "loop_p90_ms": 250.0, "loop_fps": 4.0, "enhance_median_ms": 62.5,
+            "enhance_p90_ms": 62.5, "capture_size": [64, 48], "process_size": [64, 48],
+        }
+
+
+@pytest.mark.parametrize("modes,method", [("raw", "median"), ("cataract", "unknown")])
+def test_camera_cli_rejects_unusable_denoise_before_opening(tmp_path, fake_camera, modes, method):
+    """Reject a raw-only override and an unrecognized denoiser before camera acquisition."""
+    open_camera, capture = fake_camera  # Any call would cross the validation boundary.
+    args = ["--modes", modes, "--denoise", method, "--write-record"]
+    with pytest.raises(SystemExit) as caught:
+        bench.main(args, results_dir=tmp_path)
+    assert caught.value.code != 0  # Error wording is unspecified.
+    open_camera.assert_not_called()
+    assert capture.mock_calls == [] and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("write_record", [False, True])
+def test_camera_cli_denoise_targets_only_enhanced_modes(tmp_path, monkeypatch, capsys, fake_camera, write_record):
+    """Apply one denoiser to every enhanced mode and include it in opted-in records."""
+    monkeypatch.chdir(tmp_path)  # Catch output placed in the current directory.
+    _open_camera, capture = fake_camera  # Test the CLI without acquiring a physical device.
+    benchmark = Mock(wraps=bench.benchmark_camera_stream)  # Observe the public benchmark call.
+    monkeypatch.setattr(bench, "benchmark_camera_stream", benchmark)
+    args = ["--modes", "raw,cataract,amd", "--frames", "1", "--warmup", "0", "--no-overlay", "--denoise", "none"]
+    if write_record:
+        args.append("--write-record")  # Disk persistence stays opt-in.
+    assert bench.main(args, results_dir=tmp_path) == 0
+    benchmark.assert_called_once()
+    assert benchmark.call_args.kwargs["preset_overrides"] == {
+        name: replace(get_preset(name), denoise="none") for name in ("cataract", "amd")
+    }  # The raw mode has no enhancement preset.
+    stdout = capsys.readouterr().out  # Both CLI routes print a single ASCII JSON report.
+    assert stdout.isascii()
+    report = json.loads(stdout)
+    assert report["denoise_override"] == "none"
+    assert set(report["modes"]) == {"raw", "cataract", "amd"}
+    capture.release.assert_called_once_with()
+    if write_record:
+        record_id = report["record_id"]  # The slug identifies the fixed denoiser.
+        assert record_id.endswith("_C_mode2-camera-bench-none")
+        path = tmp_path / f"{record_id}.json"
+        assert list(tmp_path.iterdir()) == [path]
+        saved = records.load_record(path)
+        assert saved["config"]["denoise_override"] == "none" and saved["metrics"] == report["modes"]
+    else:
+        assert report["record_id"] is None and list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("option,value", [("--frames", "299"), ("--warmup", "29"),

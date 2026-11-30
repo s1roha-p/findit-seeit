@@ -17,6 +17,7 @@ from eval.ocr import (
     DEFAULT_OCR_LANG,
     OCR_ENGINE_NAME,
     compute_cer,
+    compute_cer_details,  # Public CER audit fields for all three OCR arms.
     extract_paddle_text,
     get_ocr_engine_spec,
     read_text,
@@ -196,6 +197,69 @@ def test_compute_cer_empty_raw_reference_and_whitespace_reference():
     # Disabling normalization preserves the space, but an empty string stays empty.
     assert compute_cer("", "x", ignore_whitespace=False) is None
     assert compute_cer(" ", "", ignore_whitespace=False) == 1.0
+
+
+def test_compute_cer_details_is_exported():
+    """Expose CER components alongside the existing public OCR APIs."""
+    # Keep every existing export and add the audit function to the public API.
+    assert {
+        "DEFAULT_OCR_LANG", "OCR_ENGINE_NAME", "compute_cer", "compute_cer_details",
+        "extract_paddle_text", "get_ocr_engine_spec", "read_text",
+    } <= set(eval_ocr.__all__)
+
+
+# Each case supplies the exact reference character count and Levenshtein distance.
+@pytest.mark.parametrize(
+    "reference,hypothesis,ignore_whitespace,ref_len,distance",
+    [
+        pytest.param(FIRST_LINE, SECOND_LINE, True, 3, 1, id="unicode-substitution"),
+        pytest.param("kitten", "sitting", True, 6, 3, id="mixed-edits"),
+        pytest.param("a", "abcd", True, 1, 3, id="cer-over-one"),
+        pytest.param("abc", "", True, 3, 3, id="no-ocr-text"),
+        pytest.param("a \u3000b", "a\tb", True, 2, 0, id="normalized-whitespace"),
+        pytest.param("a b", "a \tb", False, 3, 1, id="raw-whitespace"),
+        pytest.param(" ", "", False, 1, 1, id="raw-space-reference"),
+        pytest.param(" \u3000\t\n", "text", True, 0, None, id="normalized-empty"),
+        pytest.param("", "text", False, 0, None, id="raw-empty"),
+    ],
+)
+def test_compute_cer_details_components_and_scalar_parity(
+    reference, hypothesis, ignore_whitespace, ref_len, distance
+):
+    """Return reconstructable CER components and the same CER as the scalar API."""
+    details = compute_cer_details(reference, hypothesis, ignore_whitespace=ignore_whitespace)
+    expected_cer = None if distance is None else distance / ref_len  # Missing denominators stay null.
+    assert details == {
+        "cer": expected_cer,  # Character error rate per normalized reference character.
+        "ref_len": ref_len,  # Count Unicode characters, including whitespace in raw mode.
+        "edit_distance": distance,  # Undefined when the normalized reference is empty.
+        "null_reason": "empty_normalized_reference" if ref_len == 0 else None,
+    }
+    assert type(details["ref_len"]) is int  # Persist an integer character count.
+    if distance is not None:
+        assert type(details["edit_distance"]) is int and type(details["cer"]) is float
+    assert compute_cer(reference, hypothesis, ignore_whitespace=ignore_whitespace) == details["cer"]
+    if ignore_whitespace:
+        # Omitting the flag must still strip whitespace from both inputs.
+        assert compute_cer_details(reference, hypothesis) == details
+
+
+# Invalid values isolate each argument, including int values that compare equal to bools.
+@pytest.mark.parametrize(
+    "reference,hypothesis,ignore_whitespace",
+    [
+        pytest.param(None, "abc", True, id="non-string-reference"),
+        pytest.param("abc", b"abc", True, id="non-string-hypothesis"),
+        pytest.param("abc", "abc", 0, id="integer-false"),
+        pytest.param("abc", "abc", 1, id="integer-true"),
+        pytest.param("abc", "abc", "false", id="string-flag"),
+        pytest.param("", "abc", None, id="null-flag-with-empty-reference"),
+    ],
+)
+def test_compute_cer_details_rejects_invalid_argument_types(reference, hypothesis, ignore_whitespace):
+    """Reject invalid text or whitespace flags even when CER would be undefined."""
+    with pytest.raises(TypeError):
+        compute_cer_details(reference, hypothesis, ignore_whitespace=ignore_whitespace)
 
 
 def test_read_text_prefers_v3_with_enable_mkldnn_false(monkeypatch):

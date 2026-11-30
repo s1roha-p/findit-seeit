@@ -1,0 +1,159 @@
+{
+  "id": "20261129T234201Z_C_mode2-fps-denoisers",
+  "part": "C",
+  "tier": "E0",
+  "git_commit": "e331a7645b8ced2293651e10c61efda55c68b22a",
+  "machine": "Windows-10-10.0.19045-SP0; CPU AMD64, 8 logical CPUs; GPU unused",
+  "environment": "findsee; Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0",
+  "dataset": {
+    "synthetic": true,
+    "width": 1280,
+    "height": 720,
+    "seed": 0
+  },
+  "config": {
+    "preset": "both",
+    "frames": 60,
+    "warmup": 10,
+    "cv2_num_threads": 8,
+    "denoisers": [
+      "none",
+      "median",
+      "bilateral",
+      "nlm"
+    ]
+  },
+  "metrics": {
+    "amd:none": {
+      "preset": "amd:none",
+      "preset_config": {
+        "name": "amd",
+        "zoom": 3.0,
+        "denoise": "none",
+        "clahe_clip": 2.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.5,
+        "display": "binary_dark",
+        "blue_gain": 1.0
+      },
+      "median_ms": 20.388800068758428,
+      "p90_ms": 24.501960002817214,
+      "fps": 49.04653518733998
+    },
+    "amd:median": {
+      "preset": "amd:median",
+      "preset_config": {
+        "name": "amd",
+        "zoom": 3.0,
+        "denoise": "median",
+        "clahe_clip": 2.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.5,
+        "display": "binary_dark",
+        "blue_gain": 1.0
+      },
+      "median_ms": 18.895049986895174,
+      "p90_ms": 22.12711999891326,
+      "fps": 52.923913971837
+    },
+    "amd:bilateral": {
+      "preset": "amd:bilateral",
+      "preset_config": {
+        "name": "amd",
+        "zoom": 3.0,
+        "denoise": "bilateral",
+        "clahe_clip": 2.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.5,
+        "display": "binary_dark",
+        "blue_gain": 1.0
+      },
+      "median_ms": 19.866499991621822,
+      "p90_ms": 22.03565004747361,
+      "fps": 50.33599277284493
+    },
+    "amd:nlm": {
+      "preset": "amd:nlm",
+      "preset_config": {
+        "name": "amd",
+        "zoom": 3.0,
+        "denoise": "nlm",
+        "clahe_clip": 2.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.5,
+        "display": "binary_dark",
+        "blue_gain": 1.0
+      },
+      "median_ms": 650.4314499907196,
+      "p90_ms": 686.6978400037624,
+      "fps": 1.537441032432039
+    },
+    "cataract:none": {
+      "preset": "cataract:none",
+      "preset_config": {
+        "name": "cataract",
+        "zoom": 2.0,
+        "denoise": "none",
+        "clahe_clip": 3.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.0,
+        "display": "color_precomp",
+        "blue_gain": 1.3
+      },
+      "median_ms": 13.011300005018711,
+      "p90_ms": 15.165879984851928,
+      "fps": 76.85627105779443
+    },
+    "cataract:median": {
+      "preset": "cataract:median",
+      "preset_config": {
+        "name": "cataract",
+        "zoom": 2.0,
+        "denoise": "median",
+        "clahe_clip": 3.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.0,
+        "display": "color_precomp",
+        "blue_gain": 1.3
+      },
+      "median_ms": 13.804999936837703,
+      "p90_ms": 16.567999916151166,
+      "fps": 72.43752296815069
+    },
+    "cataract:bilateral": {
+      "preset": "cataract:bilateral",
+      "preset_config": {
+        "name": "cataract",
+        "zoom": 2.0,
+        "denoise": "bilateral",
+        "clahe_clip": 3.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.0,
+        "display": "color_precomp",
+        "blue_gain": 1.3
+      },
+      "median_ms": 15.03005000995472,
+      "p90_ms": 17.569740011822432,
+      "fps": 66.53337808840814
+    },
+    "cataract:nlm": {
+      "preset": "cataract:nlm",
+      "preset_config": {
+        "name": "cataract",
+        "zoom": 2.0,
+        "denoise": "nlm",
+        "clahe_clip": 3.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.0,
+        "display": "color_precomp",
+        "blue_gain": 1.3
+      },
+      "median_ms": 764.2114000045694,
+      "p90_ms": 808.7230100296438,
+      "fps": 1.3085384489082743
+    }
+  },
+  "runs": 1,
+  "limitations": "Synthetic CPU enhance() timing only; excludes capture, display, and disk I/O. E2 requires a recorded run on the demo machine.",
+  "command": "python eval/bench_mode2_fps.py --preset both --denoisers none,median,bilateral,nlm --frames 60 --warmup 10 --width 1280 --height 720 --tier E0 --write-record"
+}

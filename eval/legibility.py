@@ -1,6 +1,6 @@
 """Human legibility eye-chart generator and score aggregator for Mode 2 (Part D, B-14).
 
-Interface (frozen): ``work/gemini-main/C-20261129T1830Z-gemini-4c2a/LANES.md`` section 1.3.
+Interface (frozen): ``work/gemini-main/C-20261129T1900Z-gemini-9e4b/LANES.md`` section 1.3.
 Protocol reference: ``docs/project/EVALUATION_PROTOCOL.md`` lines 36-37 and ``docs/project/DATA_POLICY.md``.
 
 Provides:
@@ -15,9 +15,13 @@ Provides:
 - ``summarize_legibility_scores``: strict validator and statistical aggregator reporting overall and
   per-condition medians, gains, improvement share, and unreadable counts (never substituting ``0``
   for missing numeric medians).
-- ``main``: CLI tool with ``generate`` (writes Form A/B simulated PNG charts plus ``answer_key.json``)
-  and ``score`` (summarizes a UTF-8 JSON array of reader observations and optionally writes an
-  immutable Part D evaluation record via ``eval.records.write_record``).
+- ``audit_legibility_scores``: audit-grade validator and win/tie/loss/missing aggregator keeping
+  unreadable and missing arms strictly distinct, stratifying by condition and presentation order,
+  and emitting normalized deidentified records.
+- ``main``: CLI tool with ``generate`` (writes all four counterbalanced Form A/B simulated and
+  enhanced+simulated PNG charts plus ``answer_key.json``) and ``score`` (computes both summary and
+  audit aggregates over a UTF-8 JSON array of reader observations and optionally writes an immutable
+  Part D evaluation record via ``eval.records.write_record``).
 """
 
 from __future__ import annotations
@@ -63,11 +67,12 @@ from findsee.mode2.pipeline import enhance  # Mode 2 enhancement pipeline
 from findsee.mode2.presets import get_preset  # named Mode 2 preset lookup
 from findsee.types import _is_real_number  # finite real-number check (bool excluded)
 
-# Public API exported by ``from eval.legibility import *``.
+# Public API exported by ``from eval.legibility import *`` (8 symbols).
 __all__ = [
     "DEFAULT_FONT_SIZES",
     "DEFAULT_FORM_A_LINES",
     "DEFAULT_FORM_B_LINES",
+    "audit_legibility_scores",
     "make_reader_schedule",
     "main",
     "render_legibility_chart",
@@ -103,6 +108,12 @@ DEFAULT_FORM_B_LINES: tuple[str, ...] = (
 
 # Allowed arm-presentation orders for counterbalanced human legibility testing.
 _VALID_ORDERS: tuple[str, ...] = ("sim_first", "enhanced_first")
+
+# Allowed per-arm reading status values for audit-grade legibility scoring (missing != unreadable).
+_VALID_ARM_STATUSES: tuple[str, ...] = ("read", "unreadable", "missing")
+
+# Allowed eye-chart form labels for counterbalanced Form A / Form B assignment.
+_VALID_FORMS: tuple[str, ...] = ("A", "B")
 
 # Minimum allowed chart width and height in pixels (matches mode2_visuals card floor).
 _MIN_CHART_SIDE: int = 64
@@ -582,6 +593,459 @@ def summarize_legibility_scores(
     }
 
 
+def _validate_arm_status(
+    raw_status: object,
+    pt: float | None,
+    field_name: str,
+    entry_idx: int,
+) -> str:
+    """Validate or infer one arm's audit reading status and enforce consistency with its threshold.
+
+    When ``raw_status`` is omitted or ``None``, status is inferred from ``pt`` (``"read"`` if
+    numeric, ``"unreadable"`` if ``None``). Explicit statuses must belong to
+    ``_VALID_ARM_STATUSES`` and agree with ``pt`` (``"read"`` requires numeric ``pt``;
+    ``"unreadable"`` and ``"missing"`` require ``pt is None``).
+
+    Args:
+        raw_status: raw value from ``entry.get(field_name)``.
+        pt: validated optional positive float point-size threshold for the same arm.
+        field_name: key name (``"sim_status"`` or ``"enhanced_status"``) for error messages.
+        entry_idx: zero-based entry index for diagnostic error messages.
+
+    Returns:
+        Validated status string in ``("read", "unreadable", "missing")``.
+
+    Raises:
+        ValueError: ``raw_status`` is not a supported status or contradicts ``pt``.
+    """
+    # Infer reading status when caller omits the optional status key or supplies None.
+    if raw_status is None:
+        return "read" if pt is not None else "unreadable"
+
+    # Reject non-string or unknown status labels.
+    if not isinstance(raw_status, str) or raw_status not in _VALID_ARM_STATUSES:
+        raise ValueError(
+            f"entries[{entry_idx}][{field_name!r}] must be one of {_VALID_ARM_STATUSES}; "
+            f"got {raw_status!r}"
+        )
+
+    # Enforce strict consistency between reading status and numeric point-size threshold.
+    if raw_status == "read" and pt is None:
+        raise ValueError(
+            f"entries[{entry_idx}][{field_name!r}] is 'read' but the paired threshold is None"
+        )
+    if raw_status in ("unreadable", "missing") and pt is not None:
+        raise ValueError(
+            f"entries[{entry_idx}][{field_name!r}] is {raw_status!r} but the paired threshold "
+            f"is {pt!r} (must be None)"
+        )
+    return raw_status
+
+
+def _validate_optional_form(
+    raw_form: object,
+    field_name: str,
+    entry_idx: int,
+) -> str | None:
+    """Validate an optional eye-chart form label (``None``, ``"A"``, or ``"B"``).
+
+    Args:
+        raw_form: raw value from ``entry.get(field_name)``.
+        field_name: key name (``"sim_form"`` or ``"enhanced_form"``) for error messages.
+        entry_idx: zero-based entry index for diagnostic error messages.
+
+    Returns:
+        ``None`` or validated form string ``"A"`` / ``"B"``.
+
+    Raises:
+        ValueError: ``raw_form`` is neither ``None`` nor in ``("A", "B")``.
+    """
+    if raw_form is None:
+        return None
+    if not isinstance(raw_form, str) or raw_form not in _VALID_FORMS:
+        raise ValueError(
+            f"entries[{entry_idx}][{field_name!r}] must be None or one of {_VALID_FORMS}; "
+            f"got {raw_form!r}"
+        )
+    return raw_form
+
+
+def _validate_chart_sha256(
+    raw_value: object,
+    entry_idx: int,
+) -> str | dict[str, str] | None:
+    """Validate an optional chart SHA-256 audit field (single string or non-empty string mapping).
+
+    Args:
+        raw_value: raw value from ``entry.get("chart_sha256")``.
+        entry_idx: zero-based entry index for diagnostic error messages.
+
+    Returns:
+        ``None``, stripped non-empty ``str``, or plain ``dict[str, str]`` with stripped non-empty
+        keys and values.
+
+    Raises:
+        ValueError: ``raw_value`` is not ``None``, a non-empty stripped ``str``, or a non-empty
+            ``Mapping`` whose keys and values are all non-empty stripped strings.
+    """
+    if raw_value is None:
+        return None
+
+    # Accept a single non-empty digest string.
+    if isinstance(raw_value, str):
+        stripped_digest = raw_value.strip()
+        if not stripped_digest:
+            raise ValueError(
+                f"entries[{entry_idx}]['chart_sha256'] must be a non-empty stripped str; "
+                f"got {raw_value!r}"
+            )
+        return stripped_digest
+
+    # Accept a non-empty mapping of arm/sheet names to SHA-256 hex strings.
+    if isinstance(raw_value, Mapping):
+        if len(raw_value) == 0:
+            raise ValueError(
+                f"entries[{entry_idx}]['chart_sha256'] mapping must not be empty"
+            )
+        normalized_map: dict[str, str] = {}
+        for raw_key, raw_digest in raw_value.items():
+            if not isinstance(raw_key, str) or not raw_key.strip():
+                raise ValueError(
+                    f"entries[{entry_idx}]['chart_sha256'] keys must be non-empty stripped str; "
+                    f"got {raw_key!r}"
+                )
+            if not isinstance(raw_digest, str) or not raw_digest.strip():
+                raise ValueError(
+                    f"entries[{entry_idx}]['chart_sha256'][{raw_key!r}] must be a non-empty "
+                    f"stripped str; got {raw_digest!r}"
+                )
+            normalized_map[raw_key.strip()] = raw_digest.strip()
+        return normalized_map
+
+    raise ValueError(
+        f"entries[{entry_idx}]['chart_sha256'] must be None, str, or Mapping[str, str]; "
+        f"got {type(raw_value).__name__}"
+    )
+
+
+def _classify_audit_outcome(
+    sim_status: str,
+    enhanced_status: str,
+    sim_pt: float | None,
+    enh_pt: float | None,
+) -> str:
+    """Classify one paired human legibility observation under the T-1 section 1 outcome rule.
+
+    Missing arms always yield ``"missing"`` (never conflated with unreadable). Unreadable arms
+    participate in completed-pair win/tie/loss comparisons:
+    - unreadable vs unreadable -> ``"tie"``
+    - unreadable sim vs read enhanced -> ``"win"``
+    - read sim vs unreadable enhanced -> ``"loss"``
+    - both read -> ``"win"`` if ``enh_pt < sim_pt``, ``"tie"`` if equal, else ``"loss"``
+
+    Args:
+        sim_status: validated simulated-only arm status.
+        enhanced_status: validated enhanced+simulated arm status.
+        sim_pt: validated optional float threshold for the simulated-only arm.
+        enh_pt: validated optional float threshold for the enhanced+simulated arm.
+
+    Returns:
+        Outcome string in ``("win", "tie", "loss", "missing")``.
+    """
+    # Any missing arm excludes the pair from completed win/tie/loss scoring.
+    if sim_status == "missing" or enhanced_status == "missing":
+        return "missing"
+
+    # Handle pairs involving at least one unreadable chart arm.
+    if sim_status == "unreadable" and enhanced_status == "unreadable":
+        return "tie"
+    if sim_status == "unreadable" and enhanced_status == "read":
+        return "win"
+    if sim_status == "read" and enhanced_status == "unreadable":
+        return "loss"
+
+    # Both arms were read numerically; smaller point size indicates better legibility.
+    assert sim_pt is not None and enh_pt is not None
+    if enh_pt < sim_pt:
+        return "win"
+    if enh_pt == sim_pt:
+        return "tie"
+    return "loss"
+
+
+def _summarize_audit_slice(
+    records: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Aggregate audit win/tie/loss/missing counts over a slice of normalized audit records.
+
+    Args:
+        records: sequence of normalized audit record dicts produced by ``audit_legibility_scores``.
+
+    Returns:
+        Audit summary dict with keys ``n``, ``completed_pairs``, ``wins``, ``ties``, ``losses``,
+        ``missing_pairs``, ``unreadable_sim``, ``unreadable_enhanced``, ``missing_sim``,
+        ``missing_enhanced``, and ``win_share_completed`` (``None`` when ``completed_pairs == 0``).
+    """
+    # Initialize mutually exclusive outcome counters and per-arm status counters.
+    wins = 0
+    ties = 0
+    losses = 0
+    missing_pairs = 0
+    unreadable_sim = 0
+    unreadable_enhanced = 0
+    missing_sim = 0
+    missing_enhanced = 0
+
+    for rec in records:
+        outcome = rec["outcome"]
+        if outcome == "win":
+            wins += 1
+        elif outcome == "tie":
+            ties += 1
+        elif outcome == "loss":
+            losses += 1
+        elif outcome == "missing":
+            missing_pairs += 1
+
+        # Track unreadable and missing arm counts strictly separately for both arms.
+        sim_status = rec["sim_status"]
+        if sim_status == "unreadable":
+            unreadable_sim += 1
+        elif sim_status == "missing":
+            missing_sim += 1
+
+        enhanced_status = rec["enhanced_status"]
+        if enhanced_status == "unreadable":
+            unreadable_enhanced += 1
+        elif enhanced_status == "missing":
+            missing_enhanced += 1
+
+    # Completed pairs exclude missing pairs; win_share_completed is None when denominator is zero.
+    completed_pairs = wins + ties + losses
+    win_share_completed = (wins / completed_pairs) if completed_pairs > 0 else None
+
+    return {
+        "n": len(records),
+        "completed_pairs": completed_pairs,
+        "wins": wins,
+        "ties": ties,
+        "losses": losses,
+        "missing_pairs": missing_pairs,
+        "unreadable_sim": unreadable_sim,
+        "unreadable_enhanced": unreadable_enhanced,
+        "missing_sim": missing_sim,
+        "missing_enhanced": missing_enhanced,
+        "win_share_completed": win_share_completed,
+    }
+
+
+def audit_legibility_scores(
+    entries: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Validate optional audit metadata and compute win/tie/loss/missing legibility aggregates.
+
+    Enforces the same base schema as ``summarize_legibility_scores`` plus optional audit fields
+    (``sim_status``, ``enhanced_status``, ``missing_reason``, ``sim_form``, ``enhanced_form``,
+    ``condition_order``, ``target_in_crop``, ``chart_sha256``, ``display_setup``). Keeps
+    ``"unreadable"`` and ``"missing"`` strictly separate, excludes missing pairs from the
+    ``completed_pairs`` denominator, and stratifies results overall, by condition, and by
+    presentation order.
+
+    Args:
+        entries: sequence of mapping entries (may be empty), each containing the base legibility
+            score keys and optional audit metadata keys.
+
+    Returns:
+        Dictionary with keys:
+        - ``"overall"``: always an 11-key audit summary dict (even when ``entries`` is empty).
+        - ``"by_condition"``: mapping from each condition in ``SUPPORTED_CONDITIONS`` to its
+          11-key audit summary dict or ``None`` if no entries match.
+        - ``"by_order"``: mapping from each order in ``("sim_first", "enhanced_first")`` to its
+          11-key audit summary dict or ``None`` if no entries match.
+        - ``"records"``: list of normalized deidentified per-observation dicts preserving the 15
+          audit fields (no extra caller keys are copied).
+
+    Raises:
+        ValueError: ``entries`` is not a sequence (or is a bare ``str``/``bytes``/``bytearray``),
+            or any entry violates base or optional audit field validation rules.
+    """
+    # Reject bare string/bytes/bytearray or non-Sequence containers.
+    if isinstance(entries, (str, bytes, bytearray)) or not isinstance(entries, Sequence):
+        raise ValueError(
+            f"entries must be a Sequence of Mapping; got {type(entries).__name__}"
+        )
+
+    # Collect normalized deidentified audit records overall and bucketed by condition and order.
+    records: list[dict[str, object]] = []
+    by_cond_records: dict[str, list[dict[str, object]]] = {
+        cond: [] for cond in SUPPORTED_CONDITIONS
+    }
+    by_order_records: dict[str, list[dict[str, object]]] = {
+        order_name: [] for order_name in _VALID_ORDERS
+    }
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"entries[{idx}] must be a Mapping; got {type(entry).__name__}")
+
+        # Validate required base key: reader_id (non-empty stripped string).
+        if "reader_id" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'reader_id'")
+        raw_reader_id = entry["reader_id"]
+        if not isinstance(raw_reader_id, str) or not raw_reader_id.strip():
+            raise ValueError(
+                f"entries[{idx}]['reader_id'] must be a non-empty stripped str; "
+                f"got {raw_reader_id!r}"
+            )
+        reader_id = raw_reader_id.strip()
+
+        # Validate required base key: condition against SUPPORTED_CONDITIONS.
+        if "condition" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'condition'")
+        condition = entry["condition"]
+        if not isinstance(condition, str) or condition not in SUPPORTED_CONDITIONS:
+            raise ValueError(
+                f"entries[{idx}]['condition'] must be one of {SUPPORTED_CONDITIONS}; "
+                f"got {condition!r}"
+            )
+
+        # Validate required base key: counterbalanced presentation order.
+        if "order" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'order'")
+        order = entry["order"]
+        if not isinstance(order, str) or order not in _VALID_ORDERS:
+            raise ValueError(
+                f"entries[{idx}]['order'] must be one of {_VALID_ORDERS}; got {order!r}"
+            )
+
+        # Validate required threshold keys (None for unreadable/missing, or finite real > 0).
+        if "smallest_sim_pt" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'smallest_sim_pt'")
+        if "smallest_enhanced_pt" not in entry:
+            raise ValueError(f"entries[{idx}] is missing required key 'smallest_enhanced_pt'")
+        sim_pt = _validate_optional_pt(entry["smallest_sim_pt"], "smallest_sim_pt", idx)
+        enh_pt = _validate_optional_pt(entry["smallest_enhanced_pt"], "smallest_enhanced_pt", idx)
+
+        # Validate or infer per-arm statuses and check consistency with thresholds.
+        sim_status = _validate_arm_status(entry.get("sim_status"), sim_pt, "sim_status", idx)
+        enhanced_status = _validate_arm_status(
+            entry.get("enhanced_status"), enh_pt, "enhanced_status", idx
+        )
+
+        # Validate missing_reason: required non-empty str iff at least one arm is "missing".
+        raw_missing_reason = entry.get("missing_reason")
+        has_missing_arm = (sim_status == "missing") or (enhanced_status == "missing")
+        if has_missing_arm:
+            if not isinstance(raw_missing_reason, str) or not raw_missing_reason.strip():
+                raise ValueError(
+                    f"entries[{idx}]['missing_reason'] must be a non-empty stripped str when "
+                    f"an arm status is 'missing'; got {raw_missing_reason!r}"
+                )
+            missing_reason: str | None = raw_missing_reason.strip()
+        else:
+            if raw_missing_reason is not None:
+                raise ValueError(
+                    f"entries[{idx}]['missing_reason'] must be omitted or None when neither arm "
+                    f"is 'missing'; got {raw_missing_reason!r}"
+                )
+            missing_reason = None
+
+        # Validate optional counterbalanced form labels (must differ when both are supplied).
+        sim_form = _validate_optional_form(entry.get("sim_form"), "sim_form", idx)
+        enhanced_form = _validate_optional_form(entry.get("enhanced_form"), "enhanced_form", idx)
+        if sim_form is not None and enhanced_form is not None and sim_form == enhanced_form:
+            raise ValueError(
+                f"entries[{idx}] sim_form and enhanced_form must differ when both are provided; "
+                f"both are {sim_form!r}"
+            )
+
+        # Validate optional condition_order (None or non-empty stripped str).
+        raw_condition_order = entry.get("condition_order")
+        if raw_condition_order is None:
+            condition_order: str | None = None
+        else:
+            if not isinstance(raw_condition_order, str) or not raw_condition_order.strip():
+                raise ValueError(
+                    f"entries[{idx}]['condition_order'] must be None or a non-empty stripped str; "
+                    f"got {raw_condition_order!r}"
+                )
+            condition_order = raw_condition_order.strip()
+
+        # Validate optional target_in_crop (None or strict bool, rejecting ints).
+        raw_target_in_crop = entry.get("target_in_crop")
+        if raw_target_in_crop is None:
+            target_in_crop: bool | None = None
+        elif isinstance(raw_target_in_crop, bool):
+            target_in_crop = raw_target_in_crop
+        else:
+            raise ValueError(
+                f"entries[{idx}]['target_in_crop'] must be None or bool; "
+                f"got {raw_target_in_crop!r}"
+            )
+
+        # Validate optional chart_sha256 (None, non-empty str, or non-empty str->str mapping).
+        chart_sha256 = _validate_chart_sha256(entry.get("chart_sha256"), idx)
+
+        # Validate optional display_setup (None or Mapping[str, object], copied to plain dict).
+        raw_display_setup = entry.get("display_setup")
+        if raw_display_setup is None:
+            display_setup: dict[str, object] | None = None
+        elif isinstance(raw_display_setup, Mapping):
+            display_setup = {}
+            for setup_key, setup_val in raw_display_setup.items():
+                if not isinstance(setup_key, str):
+                    raise ValueError(
+                        f"entries[{idx}]['display_setup'] keys must be str; got {setup_key!r}"
+                    )
+                display_setup[setup_key] = setup_val
+        else:
+            raise ValueError(
+                f"entries[{idx}]['display_setup'] must be None or Mapping[str, object]; "
+                f"got {type(raw_display_setup).__name__}"
+            )
+
+        # Compute T-1 section 1 paired outcome and build normalized deidentified record.
+        outcome = _classify_audit_outcome(sim_status, enhanced_status, sim_pt, enh_pt)
+        normalized_record: dict[str, object] = {
+            "reader_id": reader_id,
+            "condition": condition,
+            "order": order,
+            "sim_form": sim_form,
+            "enhanced_form": enhanced_form,
+            "smallest_sim_pt": sim_pt,
+            "smallest_enhanced_pt": enh_pt,
+            "sim_status": sim_status,
+            "enhanced_status": enhanced_status,
+            "missing_reason": missing_reason,
+            "outcome": outcome,
+            "condition_order": condition_order,
+            "target_in_crop": target_in_crop,
+            "chart_sha256": chart_sha256,
+            "display_setup": display_setup,
+        }
+        records.append(normalized_record)
+        by_cond_records[condition].append(normalized_record)
+        by_order_records[order].append(normalized_record)
+
+    # Aggregate overall (always a dict), per-condition, and per-order audit summaries.
+    overall_audit = _summarize_audit_slice(records)
+    by_condition_audit: dict[str, dict[str, object] | None] = {
+        cond: (_summarize_audit_slice(cond_records) if cond_records else None)
+        for cond, cond_records in by_cond_records.items()
+    }
+    by_order_audit: dict[str, dict[str, object] | None] = {
+        order_name: (_summarize_audit_slice(order_records) if order_records else None)
+        for order_name, order_records in by_order_records.items()
+    }
+
+    return {
+        "overall": overall_audit,
+        "by_condition": by_condition_audit,
+        "by_order": by_order_audit,
+        "records": records,
+    }
+
+
 def _git_revision() -> str:
     """Return the checked-out Git HEAD commit SHA, or ``"unknown"`` if unavailable."""
     try:
@@ -613,10 +1077,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
 
-    # Subcommand 1: generate paired simulated-only (Form A) and enhanced+simulated (Form B) eye charts.
+    # Subcommand 1: generate all four counterbalanced Form A/B simulated and enhanced+simulated sheets.
     gen_parser = subparsers.add_parser(
         "generate",
-        help="Generate Form A simulated and Form B enhanced+simulated eye-chart PNGs plus answer_key.json.",
+        help=(
+            "Generate all four counterbalanced Form A/B simulated and enhanced+simulated "
+            "eye-chart PNGs plus answer_key.json."
+        ),
     )
     gen_parser.add_argument(
         "--condition",
@@ -632,7 +1099,10 @@ def _build_parser() -> argparse.ArgumentParser:
     gen_parser.add_argument(
         "--out-dir",
         required=True,
-        help="Destination directory for form_a_sim.png, form_b_enhanced_sim.png, and answer_key.json.",
+        help=(
+            "Destination directory for form_a_sim.png, form_b_enhanced_sim.png, form_b_sim.png, "
+            "form_a_enhanced_sim.png, and answer_key.json."
+        ),
     )
     gen_parser.add_argument(
         "--simulate-version",
@@ -649,7 +1119,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # Subcommand 2: validate and aggregate a UTF-8 JSON array of human legibility score observations.
     score_parser = subparsers.add_parser(
         "score",
-        help="Summarize a UTF-8 JSON array of legibility scores and optionally write an evaluation record.",
+        help=(
+            "Summarize and audit a UTF-8 JSON array of legibility scores and optionally write "
+            "an evaluation record."
+        ),
     )
     score_parser.add_argument(
         "--input",
@@ -673,40 +1146,50 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run_generate(args: argparse.Namespace) -> int:
-    """Execute the ``generate`` subcommand and print pure-ASCII JSON output metadata."""
+    """Execute the ``generate`` subcommand, writing all four sheets and ``answer_key.json``."""
     # Validate preset and simulation version before creating any directories or files.
     resolved_preset = get_preset(args.preset)
     get_simulation_params(args.condition, args.simulate_version)
 
-    # Render Form A (simulated directly) and Form B (enhanced then simulated) with 0.34 safe margins.
+    # Render Form A and Form B base eye charts with 0.34 safe margins (prevents 3.0x AMD clipping).
     form_a_chart = render_legibility_chart(
         DEFAULT_FORM_A_LINES,
         font_sizes=DEFAULT_FONT_SIZES,
         seed=args.seed,
         margin_ratio=_GENERATE_MARGIN_RATIO,
     )
-    form_a_sim = simulate(form_a_chart, args.condition, args.simulate_version)
-
     form_b_chart = render_legibility_chart(
         DEFAULT_FORM_B_LINES,
         font_sizes=DEFAULT_FONT_SIZES,
         seed=args.seed,
         margin_ratio=_GENERATE_MARGIN_RATIO,
     )
+
+    # Produce forward pair (sim_first: Form A sim, Form B enhanced+sim) and reverse pair
+    # (enhanced_first: Form A enhanced+sim, Form B sim) for full counterbalancing (A-003).
+    form_a_sim = simulate(form_a_chart, args.condition, args.simulate_version)
     form_b_enhanced = enhance(form_b_chart, resolved_preset)
     form_b_enhanced_sim = simulate(form_b_enhanced, args.condition, args.simulate_version)
 
-    # Create output directory and write PNG images plus UTF-8 answer_key.json.
+    form_b_sim = simulate(form_b_chart, args.condition, args.simulate_version)
+    form_a_enhanced = enhance(form_a_chart, resolved_preset)
+    form_a_enhanced_sim = simulate(form_a_enhanced, args.condition, args.simulate_version)
+
+    # Create output directory and write all four PNG images plus UTF-8 answer_key.json.
     out_dir = pathlib.Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    form_a_path = out_dir / "form_a_sim.png"
-    form_b_path = out_dir / "form_b_enhanced_sim.png"
+    form_a_sim_path = out_dir / "form_a_sim.png"
+    form_b_enhanced_sim_path = out_dir / "form_b_enhanced_sim.png"
+    form_b_sim_path = out_dir / "form_b_sim.png"
+    form_a_enhanced_sim_path = out_dir / "form_a_enhanced_sim.png"
     answer_key_path = out_dir / "answer_key.json"
 
-    _write_png(form_a_sim, form_a_path)
-    _write_png(form_b_enhanced_sim, form_b_path)
+    _write_png(form_a_sim, form_a_sim_path)
+    _write_png(form_b_enhanced_sim, form_b_enhanced_sim_path)
+    _write_png(form_b_sim, form_b_sim_path)
+    _write_png(form_a_enhanced_sim, form_a_enhanced_sim_path)
 
-    # Store full ground-truth lines and font sizes in answer_key.json for scoring readers offline.
+    # Store backward-compatible form_a/form_b entries alongside full 4-sheet hashes and schedules.
     answer_key: dict[str, object] = {
         "condition": args.condition,
         "preset": resolved_preset.name,
@@ -715,14 +1198,64 @@ def _run_generate(args: argparse.Namespace) -> int:
         "margin_ratio": _GENERATE_MARGIN_RATIO,
         "font_sizes": list(DEFAULT_FONT_SIZES),
         "form_a": {
-            "file": form_a_path.name,
+            "file": form_a_sim_path.name,
             "arm": "simulated_only",
             "lines": list(DEFAULT_FORM_A_LINES),
         },
         "form_b": {
-            "file": form_b_path.name,
+            "file": form_b_enhanced_sim_path.name,
             "arm": "enhanced_then_simulated",
             "lines": list(DEFAULT_FORM_B_LINES),
+        },
+        "sheets": {
+            "form_a_sim": {
+                "file": form_a_sim_path.name,
+                "sha256": file_sha256(form_a_sim_path),
+                "form": "A",
+                "arm": "simulated_only",
+                "lines": list(DEFAULT_FORM_A_LINES),
+            },
+            "form_b_enhanced_sim": {
+                "file": form_b_enhanced_sim_path.name,
+                "sha256": file_sha256(form_b_enhanced_sim_path),
+                "form": "B",
+                "arm": "enhanced_then_simulated",
+                "lines": list(DEFAULT_FORM_B_LINES),
+            },
+            "form_b_sim": {
+                "file": form_b_sim_path.name,
+                "sha256": file_sha256(form_b_sim_path),
+                "form": "B",
+                "arm": "simulated_only",
+                "lines": list(DEFAULT_FORM_B_LINES),
+            },
+            "form_a_enhanced_sim": {
+                "file": form_a_enhanced_sim_path.name,
+                "sha256": file_sha256(form_a_enhanced_sim_path),
+                "form": "A",
+                "arm": "enhanced_then_simulated",
+                "lines": list(DEFAULT_FORM_A_LINES),
+            },
+        },
+        "schedules": {
+            "sim_first": {
+                "order": "sim_first",
+                "first_sheet": form_a_sim_path.name,
+                "second_sheet": form_b_enhanced_sim_path.name,
+                "sim_form": "A",
+                "sim_sheet": form_a_sim_path.name,
+                "enhanced_form": "B",
+                "enhanced_sheet": form_b_enhanced_sim_path.name,
+            },
+            "enhanced_first": {
+                "order": "enhanced_first",
+                "first_sheet": form_a_enhanced_sim_path.name,
+                "second_sheet": form_b_sim_path.name,
+                "sim_form": "B",
+                "sim_sheet": form_b_sim_path.name,
+                "enhanced_form": "A",
+                "enhanced_sheet": form_a_enhanced_sim_path.name,
+            },
         },
     }
     answer_key_path.write_text(
@@ -730,15 +1263,17 @@ def _run_generate(args: argparse.Namespace) -> int:
         encoding="utf-8",
     )
 
-    # Print pure-ASCII JSON summary to stdout.
+    # Print pure-ASCII JSON summary including all four generated PNG paths to stdout.
     payload: dict[str, object] = {
         "condition": args.condition,
         "preset": resolved_preset.name,
         "simulate_version": args.simulate_version,
         "seed": int(args.seed),
         "out_dir": str(out_dir),
-        "form_a_sim": str(form_a_path),
-        "form_b_enhanced_sim": str(form_b_path),
+        "form_a_sim": str(form_a_sim_path),
+        "form_b_enhanced_sim": str(form_b_enhanced_sim_path),
+        "form_b_sim": str(form_b_sim_path),
+        "form_a_enhanced_sim": str(form_a_enhanced_sim_path),
         "answer_key": str(answer_key_path),
     }
     print(json.dumps(payload, ensure_ascii=True, allow_nan=False))
@@ -760,10 +1295,12 @@ def _run_score(
             f"legibility score input at {input_path} must be a JSON array; got {type(loaded).__name__}"
         )
 
-    # Validate entries and compute overall + per-condition summary statistics.
+    # Validate entries and compute both backward-compatible summary and audit aggregates.
     summary = summarize_legibility_scores(loaded)
+    audit = audit_legibility_scores(loaded)
     output: dict[str, object] = {
         "summary": summary,
+        "audit": audit,
         "record_id": None,
     }
 
@@ -772,6 +1309,11 @@ def _run_score(
         record_id = make_record_id("D", "mode2-legibility")
         overall = summary["overall"]
         assert isinstance(overall, dict)
+        # Preserve top-level overall/by_condition keys alongside the audit block in record metrics.
+        record_metrics: dict[str, object] = {
+            **summary,
+            "audit": audit,
+        }
         record: dict[str, object] = {
             "id": record_id,
             "part": "D",
@@ -792,12 +1334,13 @@ def _run_score(
                 "conditions": list(SUPPORTED_CONDITIONS),
                 "font_sizes": list(DEFAULT_FONT_SIZES),
             },
-            "metrics": summary,
+            "metrics": record_metrics,
             "runs": 1,
             "limitations": (
                 f"Human legibility check under simulated vision; {overall['n']} observations "
                 f"({overall['n_paired']} paired). Unreadable charts are recorded as null and "
-                "excluded from numeric medians."
+                "excluded from numeric medians; missing pairs are excluded from completed-pair "
+                "audit win-share denominators."
             ),
             "command": shlex.join(["python", "eval/legibility.py", *raw_argv]),
         }
@@ -805,7 +1348,7 @@ def _run_score(
         output["record_id"] = record_id
         output["record_path"] = str(record_path)
 
-    # Print pure-ASCII JSON summary to stdout.
+    # Print pure-ASCII JSON summary and audit output to stdout.
     print(json.dumps(output, ensure_ascii=True, allow_nan=False))
     return 0
 

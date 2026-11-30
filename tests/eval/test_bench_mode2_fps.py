@@ -2,11 +2,14 @@
 
 import json  # Parse the ASCII JSON summary.
 import re  # Confirm the record ID uses the frozen Part C slug.
+from dataclasses import asdict, replace  # Compare effective settings against named presets.
 from unittest.mock import Mock  # Detect frame construction for invalid E2 options.
 
+import numpy as np  # Build a small BGR uint8 frame for direct benchmark calls.
 import pytest  # Parameterize E2 guard violations and isolate record paths.
 
 from eval import bench_mode2_fps as bench, records  # Public benchmark and writer modules.
+from findsee.mode2.presets import get_preset  # Read the frozen base for each variant.
 
 # Keep the end-to-end unit runs short while exercising the actual CPU benchmark.
 SMALL_RUN = ["--preset", "cataract", "--width", "64", "--height", "48", "--frames", "2", "--warmup", "0"]
@@ -90,3 +93,74 @@ def test_write_record_round_trips_through_shared_writer(tmp_path, capsys):
     assert record["runs"] == 1
     assert record["dataset"] == {"synthetic": True, "width": 64, "height": 48, "seed": 0}
     assert record["metrics"] == summary["results"]
+
+
+def test_benchmark_preset_accepts_override_under_an_unregistered_label():
+    """Use the supplied Preset and return its config with the caller's result label."""
+    frame = np.zeros((8, 12, 3), dtype=np.uint8)  # Valid non-square BGR frame.
+    base = get_preset("amd")  # Snapshot the named base before benchmarking.
+    override = replace(base, name="target", denoise="none", zoom=1.0)
+    result = bench.benchmark_preset(frame, "amd:trial", warmup=1, frames=2, preset_override=override)
+    assert result["preset"] == "amd:trial"  # The result label and the preset name may differ.
+    assert result["preset_config"] == asdict(override)
+    assert {"median_ms", "p90_ms", "fps"} <= set(result)
+    assert result["median_ms"] >= 0 and result["p90_ms"] >= 0  # Do not assert wall-clock timing.
+    assert get_preset("amd") == base  # A comparison must leave the registered preset intact.
+
+
+# Exercise both invalid override inputs independently of the named-preset lookup.
+@pytest.mark.parametrize(
+    "label,override,error",
+    [
+        ("amd", {"denoise": "none"}, TypeError),
+        ("", get_preset("amd"), ValueError),
+        ("  ", get_preset("amd"), ValueError),
+        (1, get_preset("amd"), ValueError),
+    ],
+)
+def test_benchmark_preset_rejects_invalid_override_and_label(label, override, error):
+    """Require a Preset override together with a nonblank string label."""
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)  # Keep all other arguments valid.
+    with pytest.raises(error):
+        bench.benchmark_preset(frame, label, warmup=0, frames=1, preset_override=override)
+
+
+@pytest.mark.parametrize("methods", ["", " ", "none,none", "none,unknown", "none,,median"])
+def test_fps_cli_rejects_invalid_sweep_before_frame_build(tmp_path, monkeypatch, methods):
+    """Reject empty, duplicate, or invalid denoiser lists before allocating a frame."""
+    build_frame = Mock(side_effect=AssertionError("invalid sweep reached frame construction"))
+    monkeypatch.setattr(bench, "build_synthetic_frame", build_frame)
+    with pytest.raises(SystemExit) as caught:
+        bench.main([*SMALL_RUN, "--denoisers", methods], results_dir=tmp_path)
+    assert caught.value.code != 0  # Match a parser failure without pinning its error text.
+    build_frame.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_fps_cli_sweep_records_each_target_and_denoiser(tmp_path, capsys):
+    """Time every requested variant and record the effective settings and sweep slug."""
+    arguments = SMALL_RUN[2:]  # Remove the explicit preset to exercise the default target selection.
+    assert bench.main(arguments, results_dir=tmp_path) == 0
+    default_report = json.loads(capsys.readouterr().out)  # Read the unchanged default target keys.
+    targets = default_report["results"]
+    assert targets and "denoisers" not in default_report
+    assert list(tmp_path.iterdir()) == []
+
+    methods = ["none", "nlm"]  # Preserve this CLI order in the summary and record configuration.
+    assert bench.main([*arguments, "--denoisers", ",".join(methods), "--write-record"], results_dir=tmp_path) == 0
+    stdout = capsys.readouterr().out  # Include the record ID and path in ASCII JSON.
+    assert stdout.isascii()
+    report = json.loads(stdout)
+    assert report["denoisers"] == methods
+    expected = {
+        f"{target}:{method}": asdict(replace(get_preset(target), denoise=method))
+        for target in targets for method in methods
+    }  # Every pair changes only the denoiser field from its named base.
+    assert {key: result["preset_config"] for key, result in report["results"].items()} == expected
+    record_id = report["record_id"]  # Separate denoiser runs from the default synthetic bench.
+    assert record_id.endswith("_C_mode2-fps-denoisers")
+    path = tmp_path / f"{record_id}.json"  # There should be only the opted-in record.
+    assert list(tmp_path.iterdir()) == [path]
+    saved = records.load_record(path)
+    assert saved["config"]["denoisers"] == methods
+    assert saved["metrics"] == report["results"]

@@ -130,6 +130,67 @@ def test_load_manifest_rejects_invalid_inputs(tmp_path, monkeypatch, problem):
         evaluator.load_manifest(manifest, split=split, verify_hashes=False)
 
 
+def test_load_manifest_accepts_optional_crop_labels_only_for_selected_rows(tmp_path):
+    """Validate crop label aliases while preserving the loader's string values."""
+    assert evaluator.MANIFEST_FIELDS == FIELDS  # A crop annotation is never a required CSV column.
+    labels = ("TrUe", "1", "YeS", "FaLsE", "0", "nO", "", " \t ")  # True, false, and unspecified aliases.
+    selected = []  # Keep a distinct image for each selected CSV row.
+    for index, label in enumerate(labels):
+        photo = tmp_path / f"crop_{index}.png"  # Use only synthetic cards.
+        _card(photo, level=30 + index)  # Distinct input bytes and digest for each label.
+        selected.append(dict(_entry(photo), target_in_crop=label))
+    excluded = dict(selected[0], split="test", file="other.png", target_in_crop="unknown")
+    fields = (*FIELDS, "target_in_crop")  # This manifest opts in to the extra column.
+    manifest = _manifest(tmp_path, [excluded, *selected], fields=fields)
+    rows = evaluator.load_manifest(manifest, split="dev")
+    assert len(rows) == len(labels)  # The malformed row belongs to the other split.
+    assert all(isinstance(row["target_in_crop"], str) for row in rows)
+    result = evaluator.evaluate_preset(rows, condition="amd", preset="amd", ocr_backend=lambda _image: "AB")
+    assert [item["target_in_crop"] for item in result["per_item"]] == [
+        True, True, True, False, False, False, None, None,
+    ]  # The annotation is normalized at evaluation time.
+
+
+def test_load_manifest_rejects_invalid_selected_crop_label(tmp_path):
+    """Reject a malformed crop field in an otherwise valid selected CSV row."""
+    photo = tmp_path / "crop.png"  # Valid image with an invalid optional annotation.
+    _card(photo)
+    row = dict(_entry(photo), target_in_crop="unknown")
+    manifest = _manifest(tmp_path, [row], fields=(*FIELDS, "target_in_crop"))
+    with pytest.raises(ValueError):
+        evaluator.load_manifest(manifest, split="dev")
+
+
+# Direct rows accept actual bools and nullable values in addition to CSV strings.
+@pytest.mark.parametrize(
+    "annotation,expected",
+    [(True, True), (False, False), (None, None), ("yEs", True), ("0", False), (" \t", None)],
+)
+def test_evaluate_preset_normalizes_direct_crop_label(tmp_path, annotation, expected):
+    """Normalize direct crop annotations even when the manifest loader is bypassed."""
+    photo = tmp_path / "crop.png"  # Supply the path that the loader would resolve.
+    _card(photo)
+    row = dict(_entry(photo), resolved_path=str(photo), target_in_crop=annotation)
+    result = evaluator.evaluate_preset([row], condition="amd", preset="amd", ocr_backend=lambda _image: "AB")
+    assert result["per_item"][0]["target_in_crop"] is expected  # Distinguish booleans from numeric aliases.
+
+
+# Literal integers are invalid direct annotations, although their CSV spellings are accepted.
+@pytest.mark.parametrize("annotation", ["unknown", 1, 0, {}])
+@pytest.mark.parametrize("compare", [False, True], ids=["preset", "denoisers"])
+def test_evaluators_reject_invalid_direct_crop_label(tmp_path, annotation, compare):
+    """Validate direct rows independently of CSV parsing in both evaluation APIs."""
+    photo = tmp_path / "crop.png"  # A valid photo isolates the annotation error.
+    _card(photo)
+    row = dict(_entry(photo), resolved_path=str(photo), target_in_crop=annotation)
+    options = {"condition": "amd", "ocr_backend": lambda _image: "AB"}  # No OCR engine required.
+    with pytest.raises(ValueError):
+        if compare:
+            evaluator.compare_denoisers([row], base_preset="amd", denoisers=("median",), **options)
+        else:
+            evaluator.evaluate_preset([row], preset="amd", **options)
+
+
 @pytest.mark.parametrize("contents", [None, b"", b"invalid encoded image"])
 def test_evaluate_preset_reports_bad_image_as_value_error(tmp_path, contents):
     """A disappeared file, empty encoded buffer, and invalid format are decoding errors."""
@@ -221,6 +282,111 @@ def test_evaluate_preset_arms_and_summary(tmp_path, monkeypatch):
         "medium": {"n": 1, **dict.fromkeys(metrics)},  # Populated group with undefined CERs.
         "large": None,  # Empty groups are null.
     }
+    # Project the audit fields separately from the existing per-arm CER and size-band contracts.
+    audit_fields = (
+        "ref_len", "edit_distance_original", "edit_distance_original_sim",
+        "edit_distance_enhanced_sim", "null_reason", "paired_diff",
+    )
+    items = outcome["per_item"]  # The manifest order aligns the expected distances with the source rows.
+    expected_audit = [
+        (2, 2, 2, 1, None, 0.5),  # Enhancement removes one of two edits in the simulated arms.
+        (2, 1, 0, 0, None, 0.0),  # Both simulated arms match the reference.
+        (2, 2, 0, 2, None, -1.0),  # Enhancement adds two edits over two reference characters.
+        (0, None, None, None, "empty_normalized_reference", None),  # All three CERs are undefined.
+    ]
+    assert [tuple(item[field] for field in audit_fields) for item in items] == expected_audit
+    for item in items:
+        # The audit schema contains only identifiers, counts, flags, reasons, and metrics.
+        assert set(item) == {
+            "file", "size_band", "cer_original", "cer_original_sim", "cer_enhanced_sim", "improved",
+            "session", "target_in_crop", *audit_fields,
+        }
+        assert item["session"] == "synthetic-session"  # Preserve the source session identifier.
+        assert item["target_in_crop"] is None  # These rows use the legacy CSV columns.
+    assert outcome["session_summary"] == evaluator.summarize_by_session(items)  # Public top-level audit.
+
+
+def test_summarize_by_session_equal_band_weighting_and_sorted_sessions():
+    """Count all photos and give each band one vote within a complete session."""
+    # Zeta has a negative photo-weighted mean and a positive equally weighted band mean.
+    pairs = [
+        ("zeta", "small", -0.5), ("zeta", "small", -0.25), ("zeta", "small", -0.125),
+        ("zeta", "small", -0.125), ("zeta", "small", None),
+        ("zeta", "medium", 0.5), ("zeta", "large", 0.0),
+        # These complete sessions tie and lose respectively; neither is a session win.
+        ("gamma", "small", -0.25), ("gamma", "medium", 0.0), ("gamma", "large", 0.25),
+        ("beta", "small", 0.0), ("beta", "medium", -0.25), ("beta", "large", -0.5),
+        # Alpha has an undefined band mean despite three populated bands.
+        ("alpha", "small", 0.5), ("alpha", "medium", None), ("alpha", "large", 0.0),
+        # Delta has an absent band as well as a wholly undefined band.
+        ("delta", "small", None), ("delta", "medium", 0.25),
+    ]
+    items = [
+        {"session": session, "size_band": band, "paired_diff": diff}
+        for session, band, diff in pairs
+    ]  # A grouping input needs only session, band, and paired CER difference.
+    assert "summarize_by_session" in evaluator.__all__  # Expose the grouping to record consumers.
+    summary = evaluator.summarize_by_session(items)
+    assert set(summary) == {
+        "n_sessions", "n_complete_sessions", "session_wins", "session_ties_or_losses",
+        "wins", "ties", "losses", "undefined_pairs", "sessions",
+    }
+    assert (
+        summary["n_sessions"], summary["n_complete_sessions"],
+        summary["session_wins"], summary["session_ties_or_losses"],
+    ) == (5, 3, 1, 2)
+    assert (summary["wins"], summary["ties"], summary["losses"], summary["undefined_pairs"]) == (4, 4, 7, 3)
+    sessions = summary["sessions"]  # Input order deliberately differs from key order.
+    assert list(sessions) == ["alpha", "beta", "delta", "gamma", "zeta"]
+    assert sessions["zeta"] == {
+        "band_counts": {"small": 5, "medium": 1, "large": 1},
+        "band_mean_diff": {"small": -0.25, "medium": 0.5, "large": 0.0},
+        "has_all_bands": True,
+        "equal_band_mean_diff": pytest.approx(0.25 / 3),
+        "session_win": True,
+    }
+    assert sessions["gamma"]["equal_band_mean_diff"] == 0.0 and sessions["gamma"]["session_win"] is False
+    assert sessions["beta"]["equal_band_mean_diff"] == -0.25 and sessions["beta"]["session_win"] is False
+    assert sessions["alpha"] == {
+        "band_counts": {"small": 1, "medium": 1, "large": 1},
+        "band_mean_diff": {"small": 0.5, "medium": None, "large": 0.0},
+        "has_all_bands": False,
+        "equal_band_mean_diff": None,
+        "session_win": None,
+    }
+    assert sessions["delta"] == {
+        "band_counts": {"small": 1, "medium": 1, "large": 0},
+        "band_mean_diff": {"small": None, "medium": 0.25, "large": None},
+        "has_all_bands": False,
+        "equal_band_mean_diff": None,
+        "session_win": None,
+    }
+
+
+# Bare strings and bytes are sequences, but they cannot represent a collection of paired items.
+@pytest.mark.parametrize("items", [None, {}, "x", b"x", bytearray(b"x"), [False]])
+def test_summarize_by_session_rejects_invalid_collection(items):
+    """Require a non-string sequence of mappings."""
+    with pytest.raises(ValueError):
+        evaluator.summarize_by_session(items)
+
+
+# Omitted, blank, and mistyped session keys and invalid band labels all fail validation.
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"size_band": "small"},
+        {"session": "", "size_band": "small"},
+        {"session": " \t", "size_band": "small"},
+        {"session": 7, "size_band": "small"},
+        {"session": "demo"},
+        {"session": "demo", "size_band": "unknown"},
+    ],
+)
+def test_summarize_by_session_rejects_invalid_group_labels(item):
+    """Reject paired items that cannot be assigned to a session and known size band."""
+    with pytest.raises(ValueError):
+        evaluator.summarize_by_session([{**item, "paired_diff": 0.5}])
 
 
 def test_compare_denoisers_replaces_only_denoise(tmp_path, monkeypatch):
@@ -258,7 +424,10 @@ def test_compare_denoisers_reuses_each_rows_baselines(tmp_path, monkeypatch):
     _card(first, level=30)
     _card(second, level=50)
     rows = evaluator.load_manifest(
-        _manifest(tmp_path, [_entry(first), _entry(second, band="medium", reference="")]),
+        _manifest(tmp_path, [
+            dict(_entry(first), target_in_crop="yes"),  # An annotated pair with defined arm scores.
+            dict(_entry(second, band="medium", reference=""), session="second-session", target_in_crop="0"),
+        ], fields=(*FIELDS, "target_in_crop")),
         split="dev",
     )
     methods = ("median", "bilateral", "nlm")  # Preserve requested variant order.
@@ -297,6 +466,10 @@ def test_compare_denoisers_reuses_each_rows_baselines(tmp_path, monkeypatch):
         )
         for method in methods
     }
+    for result in actual.values():
+        # Exercise the audit fields in both serialized parity paths with non-default labels.
+        assert [item["target_in_crop"] for item in result["per_item"]] == [True, False]
+        assert list(result["session_summary"]["sessions"]) == ["second-session", "synthetic-session"]
     assert json.dumps(actual) == json.dumps(expected)  # Preserve values, nulls, schemas, and key order.
 
 
@@ -339,6 +512,7 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
     assert raw.isascii()
     output = json.loads(raw)
     assert output["record_id"] is None  # Persistence requires explicit opt-in.
+    assert '"ground_truth"' not in raw  # No serialized reference field in either CLI mode.
     assert "private-reference" not in raw and "private-hypothesis" not in raw
     assert len(seen) == (4 if extra else 3)  # Two baselines plus one call per requested variant.
     assert any(np.array_equal(frame, original) for frame in seen)  # An original arm decodes losslessly.
@@ -348,9 +522,12 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
 
 def test_main_opt_in_record_is_immutable(tmp_path, capsys, monkeypatch):
     """The opted-in run records protocol metadata and rejects a duplicate ID."""
-    photo = tmp_path / "card.png"  # Synthetic held-out fixture.
-    _card(photo)
-    manifest = _manifest(tmp_path, [_entry(photo, split="test", reference="private-reference")])
+    rows = []  # Three held-out photos belong to only two distinct sessions.
+    for index, session in enumerate(("session-one", "session-two", "session-one")):
+        photo = tmp_path / f"card_{index}.png"  # Give each row a distinct synthetic fixture.
+        _card(photo, level=30 + index)  # Distinct input bytes and digest for every held-out row.
+        rows.append(dict(_entry(photo, split="test", reference="private-reference"), session=session))
+    manifest = _manifest(tmp_path, rows)  # Use the legacy columns to exercise record compatibility.
     result_dir = tmp_path / "results"  # Write only to a descendant of tmp_path.
     real_make_id = evaluator.make_record_id  # Public ID helper remains in use.
 
@@ -373,14 +550,99 @@ def test_main_opt_in_record_is_immutable(tmp_path, capsys, monkeypatch):
     assert record["id"] == output["record_id"]
     assert record["part"] == "C" and record["tier"] == "E2"
     assert record["dataset"]["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
-    assert record["dataset"]["split"] == "test" and record["dataset"]["n"] == 1
+    assert record["dataset"]["split"] == "test" and record["dataset"]["n"] == 3
+    assert record["dataset"]["session_count"] == 2  # Distinct sessions, independent of photo count.
     assert record["config"]["preset"] == "cataract"  # Default preset follows the condition.
     assert record["config"]["ocr_engine"] == "paddleocr:chinese_cht"
     assert record["runs"] == 1
     for field in ("git_commit", "machine", "environment", "limitations", "command"):
         assert isinstance(record[field], str) and record[field].strip()  # Required evidence metadata.
+    assert b'"ground_truth"' not in content  # The persisted report also omits the reference field.
     assert b"private-reference" not in content and b"private-hypothesis" not in content
     with pytest.raises(FileExistsError):
         evaluator.main(args, ocr_backend=fake_ocr, results_dir=result_dir)
     assert list(result_dir.iterdir()) == [record_path]  # One opted-in record survives.
     assert record_path.read_bytes() == content  # Duplicate ID left the first record byte-identical.
+
+
+# Each option changes a different field from the AMD base, including explicit zero sharpening.
+@pytest.mark.parametrize(
+    "flag,value,field,expected",
+    [
+        ("--zoom", "1.75", "zoom", 1.75),
+        ("--clahe-clip", "4", "clahe_clip", 4.0),
+        ("--sharpen", "0", "sharpen_amount", 0.0),
+        ("--display", "plain", "display", "plain"),
+        ("--denoise", "none", "denoise", "none"),
+        ("--blue-gain", "1.75", "blue_gain", 1.75),
+    ],
+)
+def test_cli_overrides_one_preset_factor(tmp_path, monkeypatch, capsys, flag, value, field, expected):
+    """Apply one override to the explicit preset while keeping the simulation condition."""
+    photo = tmp_path / "card.png"  # Use a single synthetic row and inject OCR.
+    _card(photo)
+    manifest = _manifest(tmp_path, [_entry(photo)])  # Resolve the card relative to the split CSV.
+    base_settings = asdict(get_preset("amd"))  # Snapshot the named preset before the call.
+    enhanced = Mock(wraps=evaluator.enhance)  # Inspect the preset used by the real enhancement.
+    monkeypatch.setattr(evaluator, "enhance", enhanced)
+    args = _cli_args(manifest, condition="cataract") + ["--preset", "amd", flag, value]
+    assert evaluator.main(args, ocr_backend=lambda image: "AB") == 0
+    enhanced.assert_called_once()  # One enhanced arm for the single photo.
+    effective = enhanced.call_args.args[1]  # Preset supplied to the enhancement arm.
+    assert asdict(effective) == {**base_settings, "name": "custom", field: expected}
+    metrics = json.loads(capsys.readouterr().out)["metrics"]  # Serialized evaluation identity.
+    assert (metrics["preset"], metrics["condition"]) == ("custom", "cataract")
+    assert asdict(get_preset("amd")) == base_settings  # Shared defaults retain their original fields.
+
+
+def test_cli_comparison_keeps_non_denoise_override(tmp_path, monkeypatch, capsys):
+    """Compare the requested denoisers at one common overridden zoom."""
+    photo = tmp_path / "card.png"  # One synthetic photo for both comparison variants.
+    _card(photo)
+    manifest = _manifest(tmp_path, [_entry(photo)])
+    enhanced = Mock(wraps=evaluator.enhance)  # Observe the full effective settings per variant.
+    monkeypatch.setattr(evaluator, "enhance", enhanced)
+    args = _cli_args(manifest) + ["--zoom", "1", "--denoisers", "none,median"]
+    assert evaluator.main(args, ocr_backend=lambda image: "AB") == 0
+    methods = ("none", "median")  # Keep all other fields from the implicit cataract preset.
+    base = get_preset("cataract")
+    assert [call.args[1] for call in enhanced.call_args_list] == [
+        replace(base, name="custom", zoom=1.0, denoise=method) for method in methods
+    ]
+    assert set(json.loads(capsys.readouterr().out)["metrics"]) == set(methods)
+
+
+# Use syntactically valid arguments with invalid values, plus mutually exclusive denoise controls.
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ("--zoom", "0.5"), ("--clahe-clip", "0"), ("--sharpen", "-1"),
+        ("--display", "unknown"), ("--denoise", "unknown"), ("--blue-gain", "nan"),
+        ("--denoise", "median", "--denoisers", "median,nlm"),
+    ],
+)
+def test_cli_invalid_override_rejected_before_manifest(tmp_path, monkeypatch, extra):
+    """Return a parser error before opening or hashing a manifest for a record."""
+    read_manifest = Mock(side_effect=AssertionError("unexpected manifest read"))
+    hash_manifest = Mock(side_effect=AssertionError("unexpected manifest hash"))
+    monkeypatch.setattr(evaluator, "load_manifest", read_manifest)
+    monkeypatch.setattr(evaluator, "file_sha256", hash_manifest)
+    args = _cli_args(tmp_path / "missing.csv") + ["--write-record", *extra]
+    with pytest.raises(SystemExit) as error:
+        evaluator.main(args, results_dir=tmp_path)
+    assert error.value.code != 0  # Match the parser failure without relying on error wording.
+    read_manifest.assert_not_called()
+    hash_manifest.assert_not_called()
+
+
+def test_cli_reports_preset_resolution_key_error_before_manifest(tmp_path, monkeypatch):
+    """Convert a failed preset lookup into a parser exit before manifest I/O."""
+    resolve = Mock(side_effect=KeyError("missing preset"))  # Simulate a lookup failure after parsing.
+    read_manifest = Mock(side_effect=AssertionError("unexpected manifest read"))
+    monkeypatch.setattr(evaluator, "build_preset_from_args", resolve)
+    monkeypatch.setattr(evaluator, "load_manifest", read_manifest)
+    with pytest.raises(SystemExit) as error:
+        evaluator.main(_cli_args(tmp_path / "missing.csv"))
+    assert error.value.code != 0
+    resolve.assert_called_once()
+    read_manifest.assert_not_called()

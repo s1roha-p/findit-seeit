@@ -1,6 +1,8 @@
 """Check the frozen legibility chart, counterbalancing, and score contracts."""
 
+import hashlib  # Independently hash the exact PNG bytes written by generate.
 import json  # Create synthetic reader-score inputs and parse CLI output.
+from pathlib import Path  # Compare the CLI's reported path to the written record.
 
 import cv2  # Check that CLI artifacts decode as images.
 import numpy as np  # Check the render array contract and reproducibility.
@@ -26,9 +28,10 @@ def _entry(sim, enhanced, *, reader="reader-01", condition="cataract", order="si
 
 def test_default_forms_are_distinct_and_have_one_line_per_font_size():
     """Both forms have six unique lines, with no line shared across forms."""
+    # The audit joins the seven existing public legibility exports.
     assert set(legibility.__all__) == {
         "DEFAULT_FONT_SIZES", "DEFAULT_FORM_A_LINES", "DEFAULT_FORM_B_LINES", "make_reader_schedule", "main",
-        "render_legibility_chart", "summarize_legibility_scores",
+        "render_legibility_chart", "summarize_legibility_scores", "audit_legibility_scores",
     }
     assert legibility.DEFAULT_FONT_SIZES == (28, 24, 20, 16, 13, 10)
     form_a = legibility.DEFAULT_FORM_A_LINES  # Raw simulation chart source lines.
@@ -166,6 +169,9 @@ def test_scores_reject_invalid_fields(change):
     """Malformed labels and invalid point observations fail instead of entering summaries."""
     with pytest.raises(ValueError):
         legibility.summarize_legibility_scores([{**_entry(24, 16), **change}])
+    # The audit must reject the same invalid base fields as the legacy summary.
+    with pytest.raises(ValueError):
+        legibility.audit_legibility_scores([{**_entry(24, 16), **change}])
 
 
 @pytest.mark.parametrize("entries", ["[]", b"[]", bytearray(b"[]"), {}, [False]])
@@ -173,29 +179,206 @@ def test_scores_reject_invalid_entry_collections(entries):
     """Score input must be a sequence of mappings."""
     with pytest.raises(ValueError):
         legibility.summarize_legibility_scores(entries)
+    # Apply the same base collection checks before auditing any entries.
+    with pytest.raises(ValueError):
+        legibility.audit_legibility_scores(entries)
 
 
-def test_generate_cli_writes_both_charts_and_the_answer_key(tmp_path, capsys):
-    """Generate the named PNG and JSON artifacts in the requested directory."""
+def test_audit_scores_reconstruct_paired_outcomes_and_slices():
+    """Record threshold outcomes, missingness, and provenance across both slices."""
+    # Two placeholder digests and a synthetic viewing setup identify the administered sheets.
+    digests = {"sim": "a" * 64, "enhanced": "b" * 64}
+    display = {"distance_cm": 60, "zoom": 1.0}
+    entries = [
+        {
+            **_entry(24, 16),
+            "sim_form": "A", "enhanced_form": "B",  # Present different forms under each arm.
+            "condition_order": "cataract_then_amd",  # Record this reader's condition sequence.
+            "target_in_crop": False,  # A false coverage flag is meaningful provenance.
+            "chart_sha256": digests, "display_setup": display,
+        },
+        {
+            **_entry(None, 13, reader="reader-02", condition="amd", order="enhanced_first"),
+            "sim_status": None, "enhanced_status": "read",  # Treat null status as an inference request.
+            "sim_form": "B", "enhanced_form": "A",  # The reverse pairing uses the opposite forms.
+            "chart_sha256": "c" * 64, "target_in_crop": True,  # Accept single and per-arm digests.
+        },
+        {
+            **_entry(None, None, reader="reader-03", order="enhanced_first"),
+            "sim_status": "unreadable", "enhanced_status": "unreadable",  # Two administered failures tie.
+        },
+        _entry(24, None, reader="reader-04", condition="amd"),  # Loss with enhanced unreadable.
+        _entry(16, 16, reader="reader-05"),  # Numeric tie.
+        _entry(13, 16, reader="reader-06", order="enhanced_first"),  # Numeric loss.
+        {
+            **_entry(None, None, reader="reader-07", condition="amd", order="enhanced_first"),
+            "sim_status": "missing", "missing_reason": "sheet unavailable",  # Enhanced still unreadable.
+        },
+        {
+            **_entry(24, None, reader="reader-08"),
+            "enhanced_status": "missing", "missing_reason": "session interrupted",  # Simulated arm was read.
+        },
+    ]
+    audit = legibility.audit_legibility_scores(entries)
+    assert set(audit) == {"overall", "by_condition", "by_order", "records"}
+    assert audit["overall"] == {
+        "n": 8, "completed_pairs": 6, "wins": 2, "ties": 2, "losses": 2, "missing_pairs": 2,
+        "unreadable_sim": 2, "unreadable_enhanced": 3, "missing_sim": 1, "missing_enhanced": 1,
+        "win_share_completed": pytest.approx(2 / 6),
+    }
+    assert audit["by_condition"] == {
+        "cataract": {
+            "n": 5, "completed_pairs": 4, "wins": 1, "ties": 2, "losses": 1, "missing_pairs": 1,
+            "unreadable_sim": 1, "unreadable_enhanced": 1, "missing_sim": 0, "missing_enhanced": 1,
+            "win_share_completed": 0.25,
+        },
+        "amd": {
+            "n": 3, "completed_pairs": 2, "wins": 1, "ties": 0, "losses": 1, "missing_pairs": 1,
+            "unreadable_sim": 1, "unreadable_enhanced": 2, "missing_sim": 1, "missing_enhanced": 0,
+            "win_share_completed": 0.5,
+        },
+    }
+    assert audit["by_order"] == {
+        "sim_first": {
+            "n": 4, "completed_pairs": 3, "wins": 1, "ties": 1, "losses": 1, "missing_pairs": 1,
+            "unreadable_sim": 0, "unreadable_enhanced": 1, "missing_sim": 0, "missing_enhanced": 1,
+            "win_share_completed": pytest.approx(1 / 3),
+        },
+        "enhanced_first": {
+            "n": 4, "completed_pairs": 3, "wins": 1, "ties": 1, "losses": 1, "missing_pairs": 1,
+            "unreadable_sim": 2, "unreadable_enhanced": 2, "missing_sim": 1, "missing_enhanced": 0,
+            "win_share_completed": pytest.approx(1 / 3),
+        },
+    }
+    by_reader = {row["reader_id"]: row for row in audit["records"]}  # Match normalized records by ID.
+    assert len(audit["records"]) == len(by_reader) == len(entries)
+    assert by_reader["reader-01"] == {
+        **entries[0], "sim_status": "read", "enhanced_status": "read", "missing_reason": None, "outcome": "win",
+    }
+    assert by_reader["reader-02"] == {
+        **entries[1], "sim_status": "unreadable", "missing_reason": None,
+        "outcome": "win", "condition_order": None, "display_setup": None,
+    }
+    assert by_reader["reader-07"] == {
+        **entries[6], "enhanced_status": "unreadable", "outcome": "missing",
+        "sim_form": None, "enhanced_form": None, "condition_order": None, "target_in_crop": None,
+        "chart_sha256": None, "display_setup": None,
+    }
+    # Check the remaining outcome branches without imposing record order.
+    assert {reader: row["outcome"] for reader, row in by_reader.items()} == {
+        "reader-01": "win", "reader-02": "win", "reader-03": "tie", "reader-04": "loss",
+        "reader-05": "tie", "reader-06": "loss", "reader-07": "missing", "reader-08": "missing",
+    }
+    assert by_reader["reader-08"]["missing_reason"] == "session interrupted"
+
+
+def test_audit_scores_reports_empty_slices_and_missing_only_denominator():
+    """Preserve a missing pair while leaving its completed win share undefined."""
+    entry = {
+        **_entry(None, None),
+        "sim_status": "missing", "enhanced_status": "missing",  # Both arms were unadministered.
+        "missing_reason": "session cancelled",
+    }
+    audit = legibility.audit_legibility_scores([entry])
+    block = {
+        "n": 1, "completed_pairs": 0, "wins": 0, "ties": 0, "losses": 0, "missing_pairs": 1,
+        "unreadable_sim": 0, "unreadable_enhanced": 0, "missing_sim": 1, "missing_enhanced": 1,
+        "win_share_completed": None,
+    }  # A missing pair still contributes to n and to both arm-specific missing counts.
+    assert audit["overall"] == block
+    assert audit["by_condition"] == {"cataract": block, "amd": None}
+    assert audit["by_order"] == {"sim_first": block, "enhanced_first": None}
+
+
+# Start from valid base rows and vary only the optional audit fields under test.
+@pytest.mark.parametrize(
+    "sim,enhanced,override",
+    [
+        pytest.param(24, 16, {"sim_status": "skipped"}, id="unknown-status"),
+        pytest.param(24, None, {"enhanced_status": "read"}, id="read-without-score"),
+        pytest.param(24, 16, {"sim_status": "unreadable"}, id="unreadable-with-score"),
+        pytest.param(24, 16, {"enhanced_status": "missing", "missing_reason": "skipped"}, id="missing-with-score"),
+        pytest.param(None, 16, {"sim_status": "missing"}, id="missing-without-reason"),
+        pytest.param(None, 16, {"sim_status": "missing", "missing_reason": None}, id="null-missing-reason"),
+        pytest.param(None, 16, {"sim_status": "missing", "missing_reason": " \t"}, id="blank-missing-reason"),
+        pytest.param(None, 16, {"sim_status": "missing", "missing_reason": 7}, id="numeric-missing-reason"),
+        pytest.param(None, 16, {"missing_reason": "skipped"}, id="reason-on-completed-pair"),
+        pytest.param(24, 16, {"missing_reason": ""}, id="empty-reason-on-completed-pair"),
+        pytest.param(24, 16, {"sim_form": "C"}, id="unknown-form"),
+        pytest.param(24, 16, {"sim_form": "A", "enhanced_form": "A"}, id="same-form-in-both-arms"),
+        pytest.param(24, 16, {"condition_order": " \t"}, id="blank-condition-order"),
+        pytest.param(24, 16, {"target_in_crop": 1}, id="integer-crop-flag"),
+        pytest.param(24, 16, {"target_in_crop": "true"}, id="string-crop-flag"),
+        pytest.param(24, 16, {"chart_sha256": " "}, id="blank-digest"),
+        pytest.param(24, 16, {"chart_sha256": {" ": "digest"}}, id="blank-digest-key"),
+        pytest.param(24, 16, {"chart_sha256": {"sim": " "}}, id="blank-digest-value"),
+        pytest.param(24, 16, {"chart_sha256": {"sim": 1}}, id="non-string-digest-value"),
+        pytest.param(24, 16, {"display_setup": ["60 cm"]}, id="non-mapping-display-setup"),
+    ],
+)
+def test_audit_scores_rejects_invalid_optional_fields(sim, enhanced, override):
+    """Reject audit labels that make the recorded pairing inconsistent."""
+    with pytest.raises(ValueError):
+        legibility.audit_legibility_scores([{**_entry(sim, enhanced), **override}])
+
+
+def test_generate_cli_writes_all_charts_and_the_answer_key(tmp_path, capsys):
+    """Generate and hash the four form/arm pairings and publish both schedules."""
     destination = tmp_path / "\u5716\u8868"  # Non-ASCII output path for the CLI's ASCII JSON boundary.
     args = ["generate", "--condition", "cataract", "--preset", "cataract", "--out-dir", str(destination),
             "--simulate-version", "v1", "--seed", "0"]
     assert legibility.main(args) == 0
-    stdout = capsys.readouterr().out  # Only the documented ASCII JSON encoding is checked here.
+    stdout = capsys.readouterr().out  # Paths contain escaped Unicode in the ASCII JSON report.
     assert stdout.isascii()
-    json.loads(stdout)
-    for name in ("form_a_sim.png", "form_b_enhanced_sim.png"):
+    report = json.loads(stdout)
+    sheets = {
+        "form_a_sim": ("A", "simulated_only", legibility.DEFAULT_FORM_A_LINES),
+        "form_b_enhanced_sim": ("B", "enhanced_then_simulated", legibility.DEFAULT_FORM_B_LINES),
+        "form_b_sim": ("B", "simulated_only", legibility.DEFAULT_FORM_B_LINES),
+        "form_a_enhanced_sim": ("A", "enhanced_then_simulated", legibility.DEFAULT_FORM_A_LINES),
+    }  # Reuse the documented source lines and independently label each sheet's arm.
+    assert {"condition", "preset", "simulate_version", "seed", "out_dir", "answer_key", *sheets} <= set(report)
+    key = json.loads((destination / "answer_key.json").read_text(encoding="utf-8"))
+    assert {"condition", "preset", "simulate_version", "seed", "margin_ratio", "font_sizes", "form_a", "form_b"} <= set(key)
+    assert key["condition"] == key["preset"] == "cataract"
+    assert key["simulate_version"] == "v1" and key["seed"] == 0 and key["margin_ratio"] == 0.34
+    assert set(key["sheets"]) == set(sheets)  # The key describes every file it names.
+    for sheet, (form, arm, lines) in sheets.items():
+        name = f"{sheet}.png"  # Bind both the digest and decode check to this sheet's filename.
         encoded = (destination / name).read_bytes()  # Decode buffer bytes for Unicode path support.
         assert encoded.startswith(b"\x89PNG\r\n\x1a\n")
         image = cv2.imdecode(np.frombuffer(encoded, dtype=np.uint8), cv2.IMREAD_COLOR)
         assert image is not None and image.size > 0
-    json.loads((destination / "answer_key.json").read_text(encoding="utf-8"))  # Key schema is unspecified.
+        assert key["sheets"][sheet] == {
+            "file": name, "sha256": hashlib.sha256(encoded).hexdigest(), "form": form, "arm": arm,
+            "lines": list(lines),
+        }
+    # Read the displayed presentation order as well as the form assigned to each condition arm.
+    assert key["schedules"] == {
+        "sim_first": {
+            "order": "sim_first", "first_sheet": "form_a_sim.png", "second_sheet": "form_b_enhanced_sim.png",
+            "sim_form": "A", "sim_sheet": "form_a_sim.png", "enhanced_form": "B",
+            "enhanced_sheet": "form_b_enhanced_sim.png",
+        },
+        "enhanced_first": {
+            "order": "enhanced_first", "first_sheet": "form_a_enhanced_sim.png", "second_sheet": "form_b_sim.png",
+            "sim_form": "B", "sim_sheet": "form_b_sim.png", "enhanced_form": "A",
+            "enhanced_sheet": "form_a_enhanced_sim.png",
+        },
+    }
 
 
 @pytest.mark.parametrize("write_record", [False, True], ids=["stdout-only", "opt-in-record"])
 def test_score_cli_summarizes_and_writes_a_record_on_opt_in(tmp_path, capsys, monkeypatch, write_record):
     """Score UTF-8 JSON and persist one immutable Part D record only when requested."""
-    entries = [_entry(24, 16), _entry(None, 13, reader="reader-02", order="enhanced_first")]
+    entries = [
+        _entry(24, 16),  # One completed win belongs in both summaries.
+        _entry(None, 13, reader="reader-02", order="enhanced_first"),  # Unreadable simulated arm.
+        {
+            **_entry(24, None, reader="reader-03"),  # Missing observation is separate in the audit.
+            "enhanced_status": "missing", "missing_reason": "sheet unavailable",
+        },
+    ]
     source = tmp_path / "scores.json"  # Readers and scores are synthetic, independent of generated charts.
     source.write_text(json.dumps(entries), encoding="utf-8")
     results = tmp_path / "records"  # Use an isolated record destination.
@@ -209,14 +392,18 @@ def test_score_cli_summarizes_and_writes_a_record_on_opt_in(tmp_path, capsys, mo
     assert stdout.isascii()
     report = json.loads(stdout)  # Compare the CLI result to its documented public summarizer.
     assert report["summary"] == legibility.summarize_legibility_scores(entries)
+    assert report["audit"] == legibility.audit_legibility_scores(entries)  # Same provenance as the public audit.
+    assert report["audit"]["overall"]["missing_pairs"] == 1
     assert not fallback.exists()
     record_id = report["record_id"]
     if write_record:
         assert record_id.endswith("_D_mode2-legibility")
         record_path = results / f"{record_id}.json"  # Shared record naming uses the reported id.
+        assert Path(report["record_path"]) == record_path  # The persisted audit is discoverable from stdout.
         assert list(results.iterdir()) == [record_path]
         record = records.load_record(record_path)
         assert (record["id"], record["part"], record["tier"]) == (record_id, "D", "E0")
+        assert record["metrics"] == {**report["summary"], "audit": report["audit"]}
     else:
         assert record_id is None
         assert not results.exists()

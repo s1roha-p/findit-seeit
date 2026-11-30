@@ -43,6 +43,7 @@ from eval import records
 # Import the frozen Mode 2 interface defined in LANES.md section 1.
 from findsee.mode2.pipeline import enhance
 from findsee.mode2.presets import PRESETS, get_preset
+from findsee.types import DENOISE_METHODS, Preset  # Allowed denoisers and validated Preset type.
 
 # Constant BGR uint8 color (235, 235, 235) for the light paper-like card background.
 _CARD_BG_BGR: tuple[int, int, int] = (235, 235, 235)
@@ -77,6 +78,38 @@ _LIMITATIONS_TEXT: str = (
     "Synthetic CPU enhance() timing only; excludes capture, display, and disk I/O. "
     "E2 requires a recorded run on the demo machine."
 )
+
+
+def _parse_denoisers(raw: str) -> tuple[str, ...]:
+    """Parse and validate a comma-separated list of unique denoiser names from ``DENOISE_METHODS``.
+
+    Args:
+        raw: Comma-separated denoiser list passed to ``--denoisers``.
+
+    Returns:
+        Ordered tuple of unique validated denoiser name strings.
+
+    Raises:
+        ValueError: If ``raw`` is empty, has blank entries, duplicates, or unknown denoiser names.
+    """
+    # Split on commas and strip surrounding whitespace from each token.
+    tokens: list[str] = [token.strip() for token in raw.split(",")]
+    # Reject empty input or blank tokens such as "" or "none,,median".
+    if not tokens or any(token == "" for token in tokens):
+        raise ValueError("--denoisers must be a non-empty comma-separated list of denoiser names")
+    # Track already-seen denoiser names to reject duplicates while preserving caller order.
+    seen: set[str] = set()
+    validated: list[str] = []
+    for token in tokens:
+        # Reject any denoiser name not in findsee.types.DENOISE_METHODS.
+        if token not in DENOISE_METHODS:
+            raise ValueError(f"unknown denoiser {token!r}; allowed: {DENOISE_METHODS}")
+        # Reject duplicates so per-denoiser result keys remain unambiguous.
+        if token in seen:
+            raise ValueError(f"duplicate denoiser {token!r} in --denoisers")
+        seen.add(token)
+        validated.append(token)
+    return tuple(validated)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -161,6 +194,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Evaluation tier (default: E0). E2 requires the protocol frame counts and size.",
     )
 
+    # Optional comma-separated denoiser sweep list (omitted preserves default behavior).
+    parser.add_argument(
+        "--denoisers",
+        type=str,
+        default=None,
+        help="Optional comma-separated denoiser names from DENOISE_METHODS to benchmark per preset.",
+    )
+
     # Parse raw CLI arguments into a Namespace.
     args: argparse.Namespace = parser.parse_args(argv)
 
@@ -185,6 +226,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         args.frames < 300 or args.warmup < 30 or (args.width, args.height) != (1280, 720)
     ):
         parser.error("E2 requires --frames >= 300, --warmup >= 30, --width 1280, --height 720")
+
+    # Validate --denoisers before synthetic frame construction so invalid inputs fail fast.
+    if args.denoisers is not None:
+        try:
+            args.parsed_denoisers = _parse_denoisers(args.denoisers)
+        except ValueError as exc:
+            parser.error(str(exc))
+    else:
+        args.parsed_denoisers = None
 
     # Return the validated CLI arguments.
     return args
@@ -364,14 +414,19 @@ def benchmark_preset(
     preset_name: str,
     warmup: int,
     frames: int,
+    *,
+    preset_override: Preset | None = None,
 ) -> dict[str, object]:
     """Benchmark ``enhance(frame, preset)`` latency and throughput for one preset.
 
     Args:
         frame: Input BGR ``uint8`` array of shape ``(H, W, 3)`` with ``H, W >= 8``.
-        preset_name: Registered preset key in ``findsee.mode2.presets.PRESETS``.
+        preset_name: Registered preset key in ``findsee.mode2.presets.PRESETS``, or a
+            non-empty label string when ``preset_override`` is provided.
         warmup: Number of untimed warm-up calls before measurement (>= 0).
         frames: Number of timed calls to collect latency samples (>= 1).
+        preset_override: Optional explicit ``Preset`` instance to time instead of looking up
+            ``preset_name`` via ``get_preset``.
 
     Returns:
         Dictionary containing ``preset`` (str), ``preset_config`` (dict),
@@ -379,8 +434,10 @@ def benchmark_preset(
         if ``median_ms <= 0.0``).
 
     Raises:
-        ValueError: If ``frames < 1`` or ``warmup < 0``.
-        KeyError: If ``preset_name`` is not in ``PRESETS``.
+        ValueError: If ``frames < 1``, ``warmup < 0``, or ``preset_override`` is given with an
+            invalid/empty ``preset_name``.
+        TypeError: If ``preset_override`` is neither ``None`` nor a ``Preset``.
+        KeyError: If ``preset_override`` is ``None`` and ``preset_name`` is not in ``PRESETS``.
         RuntimeError: If the returned enhanced frame violates the output
             contract (shape equal to ``frame.shape`` and dtype ``np.uint8``).
     """
@@ -390,8 +447,22 @@ def benchmark_preset(
     if warmup < 0:
         raise ValueError(f"warmup must be >= 0, got {warmup}")
 
-    # Resolve the frozen Preset dataclass by name (raises KeyError if unknown).
-    preset = get_preset(preset_name)
+    # Resolve either the caller-supplied Preset override or the registered named preset.
+    if preset_override is not None:
+        # Reject non-Preset override objects as a programming TypeError.
+        if not isinstance(preset_override, Preset):
+            raise TypeError(
+                f"preset_override must be a Preset or None; got {type(preset_override).__name__}"
+            )
+        # Require a non-empty label string for the result entry when using an override.
+        if not isinstance(preset_name, str) or not preset_name.strip():
+            raise ValueError(
+                f"preset_name must be a non-empty str when preset_override is provided; got {preset_name!r}"
+            )
+        preset: Preset = preset_override
+    else:
+        # Resolve the frozen Preset dataclass by name (raises KeyError if unknown).
+        preset = get_preset(preset_name)
 
     # Run untimed warm-up calls so CPU caches and OpenCV internals stabilize.
     for _ in range(warmup):
@@ -500,15 +571,35 @@ def main(
         list(sorted(PRESETS.keys())) if args.preset == "both" else [args.preset]
     )
 
-    # Benchmark each requested preset and collect results keyed by preset name.
+    # Retrieve the optional validated denoiser sweep tuple (None preserves default behavior).
+    parsed_denoisers: tuple[str, ...] | None = getattr(args, "parsed_denoisers", None)
+
+    # Benchmark each requested preset (and optional denoiser sweep) and collect results.
     results_by_preset: dict[str, dict[str, object]] = {}
-    for preset_name in target_presets:
-        results_by_preset[preset_name] = benchmark_preset(
-            frame=frame,
-            preset_name=preset_name,
-            warmup=args.warmup,
-            frames=args.frames,
-        )
+    if parsed_denoisers is None:
+        for preset_name in target_presets:
+            results_by_preset[preset_name] = benchmark_preset(
+                frame=frame,
+                preset_name=preset_name,
+                warmup=args.warmup,
+                frames=args.frames,
+            )
+    else:
+        for preset_name in target_presets:
+            # Look up the base registered preset once per preset name.
+            base_preset: Preset = get_preset(preset_name)
+            for denoiser_name in parsed_denoisers:
+                # Key each preset-denoiser combination as "<preset>:<denoiser>".
+                result_key: str = f"{preset_name}:{denoiser_name}"
+                # Build a validated Preset variant overriding only the denoiser field.
+                variant_preset: Preset = dataclasses.replace(base_preset, denoise=denoiser_name)
+                results_by_preset[result_key] = benchmark_preset(
+                    frame=frame,
+                    preset_name=result_key,
+                    warmup=args.warmup,
+                    frames=args.frames,
+                    preset_override=variant_preset,
+                )
 
     # Preserve the stdout summary and report the selected tier.
     summary: dict[str, object] = {
@@ -528,10 +619,26 @@ def main(
         "results": results_by_preset,
         "limitations": _LIMITATIONS_TEXT,
     }
+    # Attach denoiser sweep list to stdout summary only when --denoisers was provided.
+    if parsed_denoisers is not None:
+        summary["denoisers"] = list(parsed_denoisers)
 
     # Only an explicit opt-in resolves Git metadata and writes a result file.
     if args.write_record:
-        record_id = records.make_record_id("C", "mode2-fps-synthetic")  # UTC record ID.
+        # Use dedicated record slug for denoiser sweeps while keeping default slug unchanged.
+        record_slug: str = (
+            "mode2-fps-denoisers" if parsed_denoisers is not None else "mode2-fps-synthetic"
+        )
+        record_id = records.make_record_id("C", record_slug)  # UTC record ID.
+        # Assemble record config dictionary, attaching denoisers only for sweep runs.
+        record_config: dict[str, object] = {
+            "preset": args.preset,  # CLI selection, including the all-presets option.
+            "frames": args.frames,  # Timed calls per preset.
+            "warmup": args.warmup,  # Untimed calls per preset.
+            "cv2_num_threads": summary["cv2_num_threads"],  # OpenCV's configured thread count.
+        }
+        if parsed_denoisers is not None:
+            record_config["denoisers"] = list(parsed_denoisers)
         record = {
             "id": record_id,  # Also determines the immutable JSON filename.
             "part": "C",  # Mode 2 owns the reported metrics.
@@ -551,12 +658,7 @@ def main(
                 "height": args.height,  # Input height in pixels.
                 "seed": seed,  # NumPy input noise seed.
             },
-            "config": {
-                "preset": args.preset,  # CLI selection, including the all-presets option.
-                "frames": args.frames,  # Timed calls per preset.
-                "warmup": args.warmup,  # Untimed calls per preset.
-                "cv2_num_threads": summary["cv2_num_threads"],  # OpenCV's configured thread count.
-            },
+            "config": record_config,
             "metrics": results_by_preset,  # Same throughput and timing metrics as stdout.
             "runs": 1,  # One invocation across the selected presets.
             "limitations": _LIMITATIONS_TEXT,  # State what the timing covers.

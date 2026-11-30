@@ -1,11 +1,11 @@
-"""PP-OCR (``paddleocr``) adapter and character error rate (CER) metric (Part D harness).
+"""PP-OCR (``paddleocr``) adapter and character error rate (CER) metrics (Part D harness).
 
-Interface (frozen): ``work/gemini-main/C-20261129T1535Z-gemini-5c9e/LANES.md`` section 1.
+Interface (frozen): ``work/gemini-main/C-20261129T1900Z-gemini-9e4b/LANES.md`` section 1.1.
 OCR engine decision: PP-OCR (``paddleocr``, default language ``"chinese_cht"``).
 
 ``paddleocr`` is imported lazily ONLY inside ``read_text`` when ``backend is None``, so importing this
-module, running ``extract_paddle_text`` or ``compute_cer``, and testing with injectable fake backends all
-work with zero optional OCR packages installed.
+module, running ``extract_paddle_text``, ``compute_cer``, or ``compute_cer_details``, and testing with
+injectable fake backends all work with zero optional OCR packages installed.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ __all__ = [
     "DEFAULT_OCR_LANG",
     "OCR_ENGINE_NAME",
     "compute_cer",
+    "compute_cer_details",
     "extract_paddle_text",
     "get_ocr_engine_spec",
     "read_text",
@@ -261,27 +262,32 @@ def read_text(
     return extract_paddle_text(raw_result)
 
 
-def compute_cer(
+def compute_cer_details(
     reference: str,
     hypothesis: str,
     *,
     ignore_whitespace: bool = True,
-) -> float | None:
-    """Compute character error rate (CER): character-level Levenshtein distance divided by reference length.
+) -> dict[str, object]:
+    """Compute character error rate (CER) together with zero-PII character-count audit fields.
 
     Args:
-        reference: ground-truth text string.
-        hypothesis: OCR-predicted text string.
+        reference: ground-truth text string. Never included in the returned dictionary.
+        hypothesis: OCR-predicted text string. Never included in the returned dictionary.
         ignore_whitespace: when ``True`` (default), strip all whitespace from both strings before
-            comparing; when ``False``, compare exact raw strings.
+            comparing; when ``False``, compare exact raw strings. Must be a ``bool``.
 
     Returns:
-        ``float`` CER ``>= 0.0`` (exact ``0.0`` on match; may exceed ``1.0`` if insertions exceed
-        reference length), or ``None`` when the normalized reference is empty (never ``0.0`` or
-        ``ZeroDivisionError``).
+        Dictionary with four zero-PII keys:
+        - ``"cer"``: ``float`` CER ``>= 0.0`` (``edit_distance / ref_len``), or ``None`` when
+          ``ref_len == 0``.
+        - ``"ref_len"``: ``int`` normalized reference character count ``>= 0``.
+        - ``"edit_distance"``: ``int`` character-level Levenshtein distance ``>= 0``, or ``None``
+          when ``ref_len == 0``.
+        - ``"null_reason"``: ``"empty_normalized_reference"`` when ``ref_len == 0``, else ``None``.
 
     Raises:
-        TypeError: ``reference`` or ``hypothesis`` is not a ``str``.
+        TypeError: ``reference`` or ``hypothesis`` is not a ``str``, or ``ignore_whitespace`` is
+            not a ``bool``.
     """
     # Enforce string inputs explicitly so non-strings fail fast instead of producing wrong counts.
     if not isinstance(reference, str):
@@ -292,6 +298,11 @@ def compute_cer(
         raise TypeError(
             f"hypothesis must be a str; got {type(hypothesis).__name__}"
         )
+    # Require a strict bool for ignore_whitespace so integer or string flags do not coerce silently.
+    if not isinstance(ignore_whitespace, bool):
+        raise TypeError(
+            f"ignore_whitespace must be a bool; got {type(ignore_whitespace).__name__}"
+        )
 
     # Optionally strip all whitespace characters (spaces, tabs, newlines) from both strings.
     if ignore_whitespace:
@@ -301,39 +312,87 @@ def compute_cer(
         ref = reference
         hyp = hypothesis
 
-    # Protocol rule: missing / empty reference yields None (null in JSON), never 0.0 or division by zero.
+    # Protocol rule: missing / empty reference yields None (null in JSON) with an explicit reason.
     ref_len = len(ref)
     if ref_len == 0:
-        return None
+        return {
+            "cer": None,  # Undefined CER when normalized reference has zero characters.
+            "ref_len": 0,  # Exact normalized reference length (characters).
+            "edit_distance": None,  # Edit distance is not scored on an empty reference.
+            "null_reason": "empty_normalized_reference",  # Machine-readable null explanation.
+        }
 
-    # Fast paths for exact match and empty hypothesis.
-    if ref == hyp:
-        return 0.0
+    # Fast paths for exact match (0 edits) and empty hypothesis (ref_len deletions).
     hyp_len = len(hyp)
-    if hyp_len == 0:
-        return 1.0
+    if ref == hyp:
+        edit_distance = 0
+    elif hyp_len == 0:
+        edit_distance = ref_len
+    else:
+        # Standard 1-D Wagner-Fischer dynamic programming row for Levenshtein edit distance.
+        # prev_row[j] holds the edit distance between ref[:i-1] and hyp[:j].
+        prev_row: list[int] = list(range(hyp_len + 1))
 
-    # Standard 1-D Wagner-Fischer dynamic programming row for Levenshtein edit distance.
-    # prev_row[j] holds the edit distance between ref[:i-1] and hyp[:j].
-    prev_row: list[int] = list(range(hyp_len + 1))
+        # Iterate over reference characters (1-indexed) to compute each DP row.
+        for ref_idx, ref_char in enumerate(ref, start=1):
+            # First column: deleting ref_idx characters transforms ref[:ref_idx] into "".
+            curr_row: list[int] = [ref_idx]
+            # Iterate over hypothesis characters (1-indexed).
+            for hyp_idx, hyp_char in enumerate(hyp, start=1):
+                # Substitution costs 0 on identical characters, 1 on mismatch.
+                sub_cost = 0 if ref_char == hyp_char else 1
+                # Optimal edit distance among deletion, insertion, and substitution.
+                best = min(
+                    prev_row[hyp_idx] + 1,
+                    curr_row[hyp_idx - 1] + 1,
+                    prev_row[hyp_idx - 1] + sub_cost,
+                )
+                curr_row.append(best)
+            # Advance DP row for the next reference character.
+            prev_row = curr_row
 
-    # Iterate over reference characters (1-indexed) to compute each DP row.
-    for ref_idx, ref_char in enumerate(ref, start=1):
-        # First column: deleting ref_idx characters transforms ref[:ref_idx] into "".
-        curr_row: list[int] = [ref_idx]
-        # Iterate over hypothesis characters (1-indexed).
-        for hyp_idx, hyp_char in enumerate(hyp, start=1):
-            # Substitution costs 0 on identical characters, 1 on mismatch.
-            sub_cost = 0 if ref_char == hyp_char else 1
-            # Optimal edit distance among deletion, insertion, and substitution.
-            best = min(
-                prev_row[hyp_idx] + 1,
-                curr_row[hyp_idx - 1] + 1,
-                prev_row[hyp_idx - 1] + sub_cost,
-            )
-            curr_row.append(best)
-        # Advance DP row for the next reference character.
-        prev_row = curr_row
+        # Final cell holds exact character-level Levenshtein distance (>= 0).
+        edit_distance = prev_row[-1]
 
-    # Divide total character edit distance by normalized reference length.
-    return float(prev_row[-1] / ref_len)
+    # Package exact CER, reference length, and edit distance with null_reason cleared.
+    return {
+        "cer": float(edit_distance / ref_len),  # Non-negative float CER (may exceed 1.0 on insertions).
+        "ref_len": int(ref_len),  # Positive normalized reference character count.
+        "edit_distance": int(edit_distance),  # Exact Levenshtein character edit distance (>= 0).
+        "null_reason": None,  # Defined observation has no null reason.
+    }
+
+
+def compute_cer(
+    reference: str,
+    hypothesis: str,
+    *,
+    ignore_whitespace: bool = True,
+) -> float | None:
+    """Compute character error rate (CER): character-level Levenshtein distance divided by reference length.
+
+    Delegates to ``compute_cer_details`` to keep normalization, validation, and DP logic in one place.
+
+    Args:
+        reference: ground-truth text string.
+        hypothesis: OCR-predicted text string.
+        ignore_whitespace: when ``True`` (default), strip all whitespace from both strings before
+            comparing; when ``False``, compare exact raw strings. Must be a ``bool``.
+
+    Returns:
+        ``float`` CER ``>= 0.0`` (exact ``0.0`` on match; may exceed ``1.0`` if insertions exceed
+        reference length), or ``None`` when the normalized reference is empty (never ``0.0`` or
+        ``ZeroDivisionError``).
+
+    Raises:
+        TypeError: ``reference`` or ``hypothesis`` is not a ``str``, or ``ignore_whitespace`` is
+            not a ``bool``.
+    """
+    # Delegate to the canonical detail helper and narrow the CER value for typed callers.
+    details = compute_cer_details(
+        reference,
+        hypothesis,
+        ignore_whitespace=ignore_whitespace,
+    )
+    cer = details["cer"]
+    return cer if isinstance(cer, float) else None

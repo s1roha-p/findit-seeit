@@ -13,7 +13,8 @@ passing ``--write-record`` writes only an immutable JSON metrics record via ``ev
 from __future__ import annotations
 
 import argparse  # Parse and validate benchmark CLI arguments.
-from collections.abc import Callable, Sequence  # Type hints and runtime sequence checks.
+from collections.abc import Callable, Collection, Mapping, Sequence  # Type hints and runtime checks.
+import dataclasses  # dataclasses.replace for validated CLI denoiser overrides.
 import json  # Serialize strict ASCII JSON output to stdout.
 from pathlib import Path  # Cross-platform filesystem path handling.
 import platform  # Host OS and CPU architecture metadata for evaluation records.
@@ -44,7 +45,7 @@ from findsee.mode2.live import (  # Camera open, resolution cap, status overlay,
 )
 from findsee.mode2.pipeline import _validate_image, enhance  # Frame contract check and enhancement pipeline.
 from findsee.mode2.presets import PRESETS, get_preset  # Known Mode 2 presets and lookup.
-from findsee.types import Preset  # Frozen validated preset dataclass.
+from findsee.types import DENOISE_METHODS, Preset  # Allowed denoiser names and frozen validated preset dataclass.
 
 # Public API exported by ``from eval.bench_mode2_camera import *``.
 __all__ = ["DEFAULT_MODES", "benchmark_camera_stream", "main"]
@@ -79,18 +80,65 @@ def _validate_non_bool_int(value: object, name: str, minimum: int) -> int:
     return value
 
 
-def _validate_modes(modes: object) -> tuple[str, ...]:
-    """Validate ``modes`` as a non-empty sequence of unique ``"raw"`` or registered preset names.
+def _validate_preset_overrides(preset_overrides: object) -> dict[str, Preset]:
+    """Validate optional ``preset_overrides`` mapping before touching camera capture.
+
+    Args:
+        preset_overrides: ``None`` or a ``Mapping[str, Preset]`` supplying explicit ``Preset``
+            instances keyed by non-empty stripped mode names (excluding ``"raw"``).
+
+    Returns:
+        Validated dictionary copy mapping mode name strings to ``Preset`` instances (empty dict
+        when ``preset_overrides`` is ``None``).
+
+    Raises:
+        TypeError: ``preset_overrides`` is neither ``None`` nor a ``Mapping``, or any mapped value
+            is not a ``Preset``.
+        ValueError: any key is not a non-empty stripped ``str`` or equals ``"raw"``.
+    """
+    # None indicates no overrides; return an empty dict for uniform lookup logic.
+    if preset_overrides is None:
+        return {}
+    # Reject non-Mapping containers as a TypeError.
+    if not isinstance(preset_overrides, Mapping):
+        raise TypeError(
+            f"preset_overrides must be a Mapping[str, Preset] or None; got {type(preset_overrides).__name__}"
+        )
+    # Validate every (mode_key, preset_value) pair and copy into a plain dict.
+    validated: dict[str, Preset] = {}
+    for key, value in preset_overrides.items():
+        # Keys must be non-empty stripped strings and must not shadow the raw baseline mode.
+        if not isinstance(key, str) or not key.strip() or key != key.strip() or key == RAW_LABEL:
+            raise ValueError(
+                f"preset_overrides keys must be non-empty stripped str != {RAW_LABEL!r}; got {key!r}"
+            )
+        # Values must be validated Preset instances.
+        if not isinstance(value, Preset):
+            raise TypeError(
+                f"preset_overrides[{key!r}] must be a Preset; got {type(value).__name__}"
+            )
+        validated[key] = value
+    return validated
+
+
+def _validate_modes(
+    modes: object,
+    *,
+    extra_modes: Collection[str] = (),
+) -> tuple[str, ...]:
+    """Validate ``modes`` as a non-empty sequence of unique allowed mode names.
 
     Args:
         modes: caller-provided sequence of mode names.
+        extra_modes: additional custom mode names permitted via ``preset_overrides``.
 
     Returns:
         Validated tuple of mode name strings preserving caller order.
 
     Raises:
         ValueError: ``modes`` is a bare ``str``/``bytes``/``bytearray``, not a ``Sequence``, empty,
-            contains duplicates, or contains any entry that is neither ``"raw"`` nor a key in ``PRESETS``.
+            contains duplicates, or contains any entry that is neither ``"raw"``, a key in
+            ``PRESETS``, nor a key in ``extra_modes``.
     """
     # Reject bare strings/bytes (which are Sequences of characters/ints) and non-sequence objects.
     if isinstance(modes, (str, bytes, bytearray)) or not isinstance(modes, Sequence):
@@ -102,10 +150,13 @@ def _validate_modes(modes: object) -> tuple[str, ...]:
         raise ValueError("modes must not be empty")
     # Track seen mode names to reject duplicates while validating each entry.
     seen: set[str] = set()
-    # Allowed mode names: "raw" plus every registered preset key.
-    allowed_modes = (RAW_LABEL, *sorted(PRESETS))
+    # Build allowed mode lookup set: "raw", registered preset keys, and any extra override keys.
+    extra_set: set[str] = set(extra_modes)
+    allowed_modes = (RAW_LABEL, *sorted(set(PRESETS) | extra_set))
     for entry in mode_list:
-        if not isinstance(entry, str) or (entry != RAW_LABEL and entry not in PRESETS):
+        if not isinstance(entry, str) or (
+            entry != RAW_LABEL and entry not in PRESETS and entry not in extra_set
+        ):
             raise ValueError(f"unknown mode {entry!r}; allowed modes: {allowed_modes}")
         if entry in seen:
             raise ValueError(f"duplicate mode {entry!r} in modes")
@@ -124,6 +175,7 @@ def benchmark_camera_stream(
     cap_to_requested: bool = True,
     draw_overlay: bool = True,
     clock: Callable[[], float] = time.perf_counter,
+    preset_overrides: Mapping[str, Preset] | None = None,
 ) -> dict[str, object]:
     """Benchmark Mode 2 processing latency on a live or fake camera capture stream.
 
@@ -134,7 +186,8 @@ def benchmark_camera_stream(
 
     Args:
         capture: object exposing ``read() -> (ok: bool, frame: np.ndarray | None)`` (e.g. ``cv2.VideoCapture``).
-        modes: ordered sequence of unique mode names (``"raw"`` or keys in ``PRESETS``).
+        modes: ordered sequence of unique mode names (``"raw"``, keys in ``PRESETS``, or keys in
+            ``preset_overrides``).
         warmup: number of untimed warmup frames per mode (``int >= 0``, not ``bool``).
         frames: number of timed frames per mode (``int >= 1``, not ``bool``).
         max_width: maximum processed frame width in pixels when capping (``int >= 8``, not ``bool``).
@@ -143,6 +196,8 @@ def benchmark_camera_stream(
             ``fit_frame_size`` before enhancement (strictly ``bool``).
         draw_overlay: whether to render the in-memory status overlay via ``draw_status`` (strictly ``bool``).
         clock: monotonic clock callable returning seconds as ``float`` (default ``time.perf_counter``).
+        preset_overrides: optional mapping from non-``"raw"`` mode names to explicit ``Preset``
+            instances overriding or extending ``PRESETS``.
 
     Returns:
         Dictionary with keys ``"modes"`` (per-mode latency/FPS metrics), ``"total_frames"``,
@@ -150,9 +205,10 @@ def benchmark_camera_stream(
         ``"process_size"`` (``[w, h]``).
 
     Raises:
-        ValueError: invalid ``modes``, ``warmup``, ``frames``, ``max_width``, ``max_height``, or invalid
-            frame shape/dtype returned by ``capture.read()``.
-        TypeError: ``cap_to_requested`` or ``draw_overlay`` is not a ``bool``, or ``clock`` is not callable.
+        ValueError: invalid ``modes``, ``preset_overrides`` keys, ``warmup``, ``frames``, ``max_width``,
+            ``max_height``, or invalid frame shape/dtype returned by ``capture.read()``.
+        TypeError: ``cap_to_requested`` or ``draw_overlay`` is not a ``bool``, ``clock`` is not callable,
+            ``preset_overrides`` is not a ``Mapping``/``None``, or a mapped value is not a ``Preset``.
         RuntimeError: ``capture.read()`` fails (returns ``ok=False`` or ``frame=None``) during warmup or
             timed execution (no silent retry or fallback).
     """
@@ -165,8 +221,11 @@ def benchmark_camera_stream(
     if not callable(clock):
         raise TypeError(f"clock must be callable; got {type(clock).__name__}")
 
+    # Validate optional preset_overrides before validating modes or touching capture.
+    validated_overrides: dict[str, Preset] = _validate_preset_overrides(preset_overrides)
+
     # Validate mode names, iteration counts, and resolution bounds before touching capture.
-    validated_modes = _validate_modes(modes)
+    validated_modes = _validate_modes(modes, extra_modes=validated_overrides.keys())
     _validate_non_bool_int(warmup, "warmup", 0)
     _validate_non_bool_int(frames, "frames", 1)
     _validate_non_bool_int(max_width, "max_width", MIN_FRAME_SIDE)
@@ -182,8 +241,13 @@ def benchmark_camera_stream(
     last_proc_h: int = 0
 
     for mode in validated_modes:
-        # Resolve Preset once for enhanced modes; None indicates the unenhanced raw baseline.
-        preset: Preset | None = None if mode == RAW_LABEL else get_preset(mode)
+        # Resolve Preset once for enhanced modes (overrides take precedence over PRESETS); None for raw.
+        if mode == RAW_LABEL:
+            preset: Preset | None = None
+        elif mode in validated_overrides:
+            preset = validated_overrides[mode]
+        else:
+            preset = get_preset(mode)
         # Printable-ASCII status label used when draw_overlay is enabled.
         overlay_label: str = RAW_LABEL if preset is None else _ascii_label(preset.name)
 
@@ -358,6 +422,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Comma-separated modes to benchmark (default: raw,cataract,amd).",
     )
     parser.add_argument(
+        "--denoise",
+        choices=DENOISE_METHODS,
+        default=None,
+        help="Optional denoiser override applied to all non-raw modes.",
+    )
+    parser.add_argument(
         "--no-cap",
         action="store_true",
         help="Disable resolution capping to --width x --height when camera delivers larger frames.",
@@ -421,19 +491,37 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
     # Parse and validate comma-separated mode list before opening the camera.
     parsed_modes = _validate_modes([entry.strip() for entry in args.modes.split(",")])
 
+    # Reject --denoise when only "raw" mode is selected, before touching camera hardware.
+    if args.denoise is not None and parsed_modes == (RAW_LABEL,):
+        parser.error("--denoise requires at least one non-raw mode")
+
+    # Build per-mode Preset overrides when --denoise is provided; None keeps default behavior.
+    preset_overrides: dict[str, Preset] | None = (
+        {
+            mode: dataclasses.replace(get_preset(mode), denoise=args.denoise)
+            for mode in parsed_modes
+            if mode != RAW_LABEL
+        }
+        if args.denoise is not None
+        else None
+    )
+
     # Open camera device and guarantee capture.release() in finally regardless of errors.
     capture, (effective_w, effective_h) = open_camera(args.camera_index, args.width, args.height)
     try:
-        summary = benchmark_camera_stream(
-            capture,
-            modes=parsed_modes,
-            warmup=args.warmup,
-            frames=args.frames,
-            max_width=args.width,
-            max_height=args.height,
-            cap_to_requested=not args.no_cap,
-            draw_overlay=not args.no_overlay,
-        )
+        # Pass preset_overrides only when --denoise was requested so default call signature stays identical.
+        bench_kwargs: dict[str, object] = {
+            "modes": parsed_modes,
+            "warmup": args.warmup,
+            "frames": args.frames,
+            "max_width": args.width,
+            "max_height": args.height,
+            "cap_to_requested": not args.no_cap,
+            "draw_overlay": not args.no_overlay,
+        }
+        if preset_overrides is not None:
+            bench_kwargs["preset_overrides"] = preset_overrides
+        summary = benchmark_camera_stream(capture, **bench_kwargs)
     finally:
         # Always release the camera handle even if benchmark_camera_stream raises.
         capture.release()
@@ -453,10 +541,31 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
         "record_id": None,
         "record_id_reason": "--write-record not passed",
     }
+    # Attach denoise_override metadata to stdout only when --denoise was explicitly provided.
+    if args.denoise is not None:
+        output["denoise_override"] = args.denoise
 
     if args.write_record:
-        # Generate collision-safe UTC record ID for Part C camera throughput benchmark.
-        record_id = make_record_id("C", "mode2-camera-bench")
+        # Generate collision-safe UTC record ID (denoiser-specific slug only when --denoise is set).
+        record_slug: str = (
+            f"mode2-camera-bench-{args.denoise}"
+            if args.denoise is not None
+            else "mode2-camera-bench"
+        )
+        record_id = make_record_id("C", record_slug)
+        # Assemble record config dictionary, adding denoise_override only when --denoise is set.
+        record_config: dict[str, object] = {
+            "camera_index": args.camera_index,
+            "modes": list(parsed_modes),
+            "frames": args.frames,
+            "warmup": args.warmup,
+            "max_width": args.width,
+            "max_height": args.height,
+            "cap_to_requested": not args.no_cap,
+            "draw_overlay": not args.no_overlay,
+        }
+        if args.denoise is not None:
+            record_config["denoise_override"] = args.denoise
         # Construct protocol-compliant immutable evaluation record (EVALUATION_PROTOCOL.md section 4).
         record: dict[str, object] = {
             "id": record_id,
@@ -478,16 +587,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
                 "warmup_per_mode": args.warmup,
                 "total_frames": summary["total_frames"],
             },
-            "config": {
-                "camera_index": args.camera_index,
-                "modes": list(parsed_modes),
-                "frames": args.frames,
-                "warmup": args.warmup,
-                "max_width": args.width,
-                "max_height": args.height,
-                "cap_to_requested": not args.no_cap,
-                "draw_overlay": not args.no_overlay,
-            },
+            "config": record_config,
             "metrics": summary["modes"],
             "runs": 1,
             "limitations": (

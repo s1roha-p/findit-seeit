@@ -1,0 +1,85 @@
+{
+  "id": "20261129T234237Z_C_mode2-camera-bench-bilateral",
+  "part": "C",
+  "tier": "E1",
+  "git_commit": "e331a7645b8ced2293651e10c61efda55c68b22a",
+  "machine": "Windows AMD64, camera_index=0",
+  "environment": "findsee, Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0",
+  "dataset": {
+    "source": "camera_index=0",
+    "requested_size": [
+      1280,
+      720
+    ],
+    "effective_size": [
+      1920,
+      1080
+    ],
+    "capture_size": [
+      1920,
+      1080
+    ],
+    "process_size": [
+      1280,
+      720
+    ],
+    "frames_per_mode": 60,
+    "warmup_per_mode": 10,
+    "total_frames": 120
+  },
+  "config": {
+    "camera_index": 0,
+    "modes": [
+      "raw",
+      "amd"
+    ],
+    "frames": 60,
+    "warmup": 10,
+    "max_width": 1280,
+    "max_height": 720,
+    "cap_to_requested": true,
+    "draw_overlay": true,
+    "denoise_override": "bilateral"
+  },
+  "metrics": {
+    "raw": {
+      "mode": "raw",
+      "frames": 60,
+      "loop_n": 60,
+      "loop_median_ms": 31.851949985139072,
+      "loop_p90_ms": 44.29610007209703,
+      "loop_fps": 31.39525211067337,
+      "enhance_median_ms": null,
+      "enhance_p90_ms": null,
+      "capture_size": [
+        1920,
+        1080
+      ],
+      "process_size": [
+        1280,
+        720
+      ]
+    },
+    "amd": {
+      "mode": "amd",
+      "frames": 60,
+      "loop_n": 60,
+      "loop_median_ms": 32.457449939101934,
+      "loop_p90_ms": 41.63437996758148,
+      "loop_fps": 30.809567660929712,
+      "enhance_median_ms": 20.668349927291274,
+      "enhance_p90_ms": 25.283340027090162,
+      "capture_size": [
+        1920,
+        1080
+      ],
+      "process_size": [
+        1280,
+        720
+      ]
+    }
+  },
+  "runs": 1,
+  "limitations": "In-memory camera stream benchmark without HighGUI imshow/waitKey display overhead; zero frames written to disk.",
+  "command": "python eval/bench_mode2_camera.py --camera-index 0 --width 1280 --height 720 --frames 60 --warmup 10 --modes raw,amd --denoise bilateral --tier E1 --write-record"
+}
