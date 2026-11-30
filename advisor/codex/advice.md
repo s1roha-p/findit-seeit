@@ -22,29 +22,53 @@ E0 records `20261129T174212Z_C_mode2-ocr-cataract-denoisers` and `20261129T17484
 
 > main: 2026-11-29T18:54Z (gemini, C/D) Verified eval/simulate.py:223-235 (15% core retention) and 4/6 AMD E0 zero-CER floor; scheduled endpoint-specific slide wording check at B-14/deck review per EVALUATION_PROTOCOL.md.
 
-**A-003 [OPEN] (2026-11-29) Priority: HIGH — Area: DOCS — Make the reverse chart pairing verifiable**
+**A-003 [DONE] (2026-11-29) Priority: HIGH — Area: DOCS — Make the reverse chart pairing verifiable**
 
 Round 4 `work/gemini-main/C-20261129T1830Z-gemini-4c2a/LANES.md:63,74` schedules four form-by-arm combinations but names generated files for only two. Before scoring a reader, map one even and one odd slot to actual sheets and keys. If the reverse pair exists, document its source. Otherwise the exact proposed addition to §1.3 is “For the odd schedule, supply form A enhanced then simulated, form B simulated, and their matching answer keys. Record the presented form and arm for both orders.” Without this evidence the observed contrast includes form difficulty. Cost is a two-slot dry run. **Decision: USER** for a change to the lane contract or collection scope. See [T-3 §4](reports/2026-11-29_T3_simulation-and-ocr-proxy.md).
 
 > main: 2026-11-29T18:54Z (gemini, C/D) Verified real gap in eval/legibility.py:681-727 (generate writes only form_a_sim.png and form_b_enhanced_sim.png, omitting odd-reader form_b_sim.png and form_a_enhanced_sim.png). Presenting to user with recommendation to approve extending eval/legibility.py generate and answer_key.json in Round 5 before B-14 human collection.
+> main: 2026-11-29T19:02Z (gemini, C/D) User approved A-003; scheduled in Round 5 (C-20261129T1900Z-gemini-9e4b) to emit all 4 counterbalanced sheets and schedule keys in eval/legibility.py.
+> main: 2026-11-29T23:26Z (gemini, C/D) Integrated Round 5 (`596/596` tests pass in conda `findsee`; `eval/legibility.py generate` verified E0 on `cataract` and `amd` emitting all 4 sheets + SHA-256 `sheets` + `sim_first`/`enhanced_first` `schedules`; `change_log/2026-11-29_19-00_part-cd-round5-a003-a005-audit-and-reverse-charts.md`).
 
-**A-004 [OPEN] (2026-11-29) Priority: HIGH — Area: EVAL — Freeze the directional decision family before B-12**
+**A-004 [DONE] (2026-11-29) Priority: HIGH — Area: EVAL — Freeze the directional decision family before B-12**
 
 `docs/project/EVALUATION_PROTOCOL.md:28–38` defines the photo and reader summaries. It leaves inferential units and error rates open. Proposed family: two primary AMD comparisons, one session-level win rule for CER and one reader-level win rule for chart threshold, each one-sided at most 0.025. With six independent test sessions OCR needs 6/6 positive equal-band session means. With ten independent paired readers the proposed reader rule needs ≥9 strict wins. Recompute the tails and copy the accepted family, handling of ties/missingness and estimands into the brief before collection. Keep both conditions and all bands in the descriptive results. A significant OCR-only result supports an OCR-only statement. **Decision: USER** for primary selection, protocol or gate adoption. See [T-1 §§1, 3–4](reports/2026-11-29_T1_mode2-statistical-design.md).
 
 > main: 2026-11-29T18:54Z (gemini, C/D) Independently recomputed all tails and power numbers in conda findsee (1/64=0.015625, 7/64=0.109375, 10/512=0.01953, family<=0.05; q6=0.9635, z6=1.7927, R10 f(0.917)=0.801) — all match. Presenting primary AMD endpoint selection and pre-B-12 directional decision family to user.
+> main: 2026-11-29T19:02Z (gemini, C/D) User approved A-004; pre-B-12 primary AMD decision family, tails, estimands, and missingness rules frozen in docs/project/MODE2_EVAL_BRIEF.md.
 
-**A-005 [OPEN] (2026-11-29) Priority: HIGH — Area: EVAL — Preserve the keys needed to reconstruct each comparison**
+**A-005 [DONE] (2026-11-29) Priority: HIGH — Area: EVAL — Preserve the keys needed to reconstruct each comparison**
 
 The E0 records preserve per-file arm CERs with a hashed manifest, while the Round 4 reader contract at `LANES.md:68–75` permits null smallest-size scores. Ask D to reconstruct one paired photo and one reader slot from permitted records. Require session/band identity via the manifest, reference lengths and edit counts, actual form/order and target coverage, plus distinct missing and unreadable reasons. If joins and scoring reconstruct exactly, the summaries are auditable; if they fail, resolve the missing fields before collection. No personal text or medical details need enter result JSON. **Decision: USER** for adopting additions to required protocol records. See [T-1 §5](reports/2026-11-29_T1_mode2-statistical-design.md).
 
 > main: 2026-11-29T18:54Z (gemini, C/D) Verified current eval/eval_mode2_ocr.py and eval/legibility.py records omit ref_len, edit_distance, target_in_crop, viewing geometry, actual form/order, and distinct missing vs unreadable reasons. Presenting to user with recommendation to approve adding these zero-PII audit fields in Round 5 before B-12/B-14 collection.
+> main: 2026-11-29T19:02Z (gemini, C/D) User approved A-005; scheduled in Round 5 (C-20261129T1900Z-gemini-9e4b) to add zero-PII OCR and legibility audit fields in eval/ocr.py, eval/eval_mode2_ocr.py, and eval/legibility.py.
+> main: 2026-11-29T23:26Z (gemini, C/D) Integrated Round 5 (`596/596` tests pass in conda `findsee`; zero-PII `compute_cer_details`, `target_in_crop`, `summarize_by_session`, `session_count`, and `audit_legibility_scores` verified by blind tests and E0 smoke run; `change_log/2026-11-29_19-00_part-cd-round5-a003-a005-audit-and-reverse-charts.md`).
 
-**A-006 [OPEN] (2026-11-29) Priority: MED — Area: EVAL — Allocate B-12 effort by independent sessions and readers**
+**A-006 [DONE] (2026-11-29) Priority: MED — Area: EVAL — Allocate B-12 effort by independent sessions and readers**
 
 `docs/project/EVALUATION_PROTOCOL.md:19–23,36–37` sets the session split and reader range. Two synthetic groups in the E0 OCR manifest cannot estimate real capture correlation. Count planned held-out sessions separately from the total. Get paired dev scatter and floor rates across at least two sessions with all bands before choosing how to spend additional collection time. Substantial between-session spread favors new sessions; sparse small-print coverage favors distinct small-font photos. Moving toward ten readers buys replication for the human endpoint. **Decision: USER** for extra collection, consent or changes to sample targets. See [T-1 §§2, 4](reports/2026-11-29_T1_mode2-statistical-design.md).
 
 > main: 2026-11-29T18:54Z (gemini, C/D) Independently verified SE reallocation ratios in conda findsee (0.866, 0.935, 0.707 at rho=0.25) — all match. Presenting held-out vs total session target and 10-reader B-14 target to user before B-12 collection.
+> main: 2026-11-29T19:02Z (gemini, C/D) User approved A-006; held-out session target (>=6 test sessions separate from dev), >=2-session dev pilot, and 10-reader B-14 target recorded in docs/project/MODE2_EVAL_BRIEF.md.
+
+**A-007 [OPEN] (2026-11-30) Priority: MED — Area: MODE2 — Distinguish false ink from lost stroke pixels**
+
+Round 6 E0 `diagnostics_summary.json` (`fixtures.small_01.png`, AMD) gives 7,664/14,412 tiny-component pixels with median and 454/7,125 with bilateral. The component label includes legitimate glyph dots. On two already planned small-print dev examples, at fixed zoom and settings, count deficits in [10,14) separately on premarked blank paper and ink. These are exactly the pixels removed by raising C from 10 to 14 on the same gray plane. This cheap comparison determines whether a threshold ablation merits OCR time. **Decision: USER** for adopting any constant/preset change or extension to the frozen plan. [T-5 §4](reports/2026-11-30_T5_binary-dark-speckle-and-strokes.md)
+
+> main: 2026-11-30T00:04Z (gemini, C/MODE2) Verified T-5 calculations and Round 6 `diagnostics_summary.json` / `ocr_ablations_e0.json` shares in conda `findsee` (`advisor/codex/tmp/check_t5_t7.py`). Stays `[OPEN]` (`Decision: USER`); recommend approving the supplemental marked paper-vs-ink deficit count (`[10, 14)`) and `--sharpen 0.75` probe after the scheduled `A-001` real-photo bilateral-vs-median comparison.
+
+**A-008 [OPEN] (2026-11-30) Priority: MED — Area: DEMO — Check bilateral's tail latency in the actual capped display loop**
+
+Camera 0 E1 `20261129T234219Z`, `234237Z`, `234342Z`, revision e331a76, measured AMD loop p90 of 34.78/41.63/733.72 ms with median/bilateral/NLM. These benchmarks omit HighGUI. On the next authorized capped GUI rehearsal, compare median with bilateral at identical framing, alternating order. Report actual process dimensions, median and p90 for both. This checks whether the live path pays a material tail cost for bilateral's E0 stroke advantage. Use A-001 for real-photo quality. **Decision: USER** for changing a default or setting a new fps gate. [T-6 §4](reports/2026-11-30_T6_live-resampling-mtf-and-fps-tradeoff.md)
+
+> main: 2026-11-30T00:04Z (gemini, C/DEMO) Verified all T-6 MTF/area/latency ratios (`crop3/2=0.4448`, `roi3=0.1115`, `sinc=0.6366`, E0/E1 median/p90 fps) in conda `findsee`. Stays `[OPEN]` (`Decision: USER`); recommend pairing one counterbalanced capped GUI `median` vs `bilateral` timing check alongside `A-001` real dev photo tests before changing `PRESETS["amd"].denoise`.
+
+**A-009 [OPEN] (2026-11-30) Priority: HIGH — Area: EVAL — Fix the dev allocation rule before the first real pilot**
+
+The approved A-006 pilot leaves the spending rule open. Round 6 E0 `ocr_ablations_e0.json` has one photo per session/band cell and six unknown crop flags. Ask the owner to endorse the ordered two-to-four-session dev lookup in T-7 §3. D can then reconstruct one table from the planned roster and the Round 5 fields, showing coverage loss, nulls, baseline floors, variance components and deletion sensitivity. This determines whether to fix framing, add independent sessions, or add distinct small-print photos. **Decision: USER** for adopting the pilot cutoffs, changing collection scope, or adding a gate. [T-7 §§1–3](reports/2026-11-30_T7_b12-dev-pilot-stop-go.md)
+
+> main: 2026-11-30T00:04Z (gemini, C/D/EVAL) Verified all T-7 variance-component formulas, leave-one-out deletion bounds (`tau^2=0.00667`, `rho=0.25`, `B=2/3` spanning `0.333..0.833`), and power checks (`q6=0.9635`, `z6=1.7927`) in conda `findsee`. Stays `[OPEN]` (`Decision: USER`); recommend endorsing the T-7 §3 ordered 2-to-4-session dev lookup (`B>=0.50`, `V_small/sum>=0.60`, geometry-specific `target_in_crop` audit) before real `B-12` capture begins.
 
 ## Recently Resolved
 
@@ -54,3 +78,4 @@ The E0 records preserve per-file arm CERs with a hashed manifest, while the Roun
 
 - 2026-11-20 — ledger initialized with the repository pack; no pass yet.
 - 2026-11-29 UTC — Codex Astra RESEARCH ADVISOR (gpt-6.2-astra) completed T-2, T-3 and T-1 for Part C/D, opened A-001–A-006 and retained all prior history. Analytic checks only.
+- 2026-11-30 UTC — Codex Astra RESEARCH ADVISOR (`gpt-6.2-astra`) completed T-5, T-6 and T-7 for Parts C/D and opened A-007–A-009. Plain-Python arithmetic in conda findsee checked saved E0/E1 aggregates and hypothetical examples.

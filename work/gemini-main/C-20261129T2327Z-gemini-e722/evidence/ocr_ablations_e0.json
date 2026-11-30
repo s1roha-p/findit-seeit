@@ -1,0 +1,897 @@
+{
+  "tier": "E0",
+  "synthetic": true,
+  "manifest": "tests/fixtures/mode2_zh_synth/manifest.csv",
+  "note": "Synthetic E0 diagnostic sweep only; does not transfer to real photos.",
+  "reference_records": [
+    "20261129T174212Z_C_mode2-ocr-cataract-denoisers",
+    "20261129T174846Z_C_mode2-ocr-amd-denoisers"
+  ],
+  "runs": {
+    "amd_bilateral_binary_dark_zoom3_ref": {
+      "metrics": {
+        "preset": "custom",
+        "condition": "amd",
+        "simulate_version": "v1",
+        "ocr_engine": "paddleocr:chinese_cht",
+        "n": 6,
+        "cer_original": 0.0,
+        "cer_original_sim": 0.0,
+        "cer_enhanced_sim": 0.0,
+        "improved_share": 0.3333333333333333,
+        "by_size_band": {
+          "small": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.24166666666666667,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 1.0
+          },
+          "medium": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          },
+          "large": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          }
+        },
+        "session_summary": {
+          "n_sessions": 2,
+          "n_complete_sessions": 2,
+          "session_wins": 2,
+          "session_ties_or_losses": 0,
+          "wins": 2,
+          "ties": 4,
+          "losses": 0,
+          "undefined_pairs": 0,
+          "sessions": {
+            "synth-e0-dev-01": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.08333333333333333,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.027777777777777776,
+              "session_win": true
+            },
+            "synth-e0-dev-02": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.4,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.13333333333333333,
+              "session_win": true
+            }
+          }
+        },
+        "per_item": [
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.08333333333333333,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 12,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 1,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.08333333333333333
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.4,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 4,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.4
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          }
+        ]
+      },
+      "record_id": null
+    },
+    "amd_bilateral_plain_zoom3": {
+      "metrics": {
+        "preset": "custom",
+        "condition": "amd",
+        "simulate_version": "v1",
+        "ocr_engine": "paddleocr:chinese_cht",
+        "n": 6,
+        "cer_original": 0.0,
+        "cer_original_sim": 0.0,
+        "cer_enhanced_sim": 0.0,
+        "improved_share": 0.3333333333333333,
+        "by_size_band": {
+          "small": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.24166666666666667,
+            "cer_enhanced_sim": 0.05,
+            "improved_share": 1.0
+          },
+          "medium": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          },
+          "large": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          }
+        },
+        "session_summary": {
+          "n_sessions": 2,
+          "n_complete_sessions": 2,
+          "session_wins": 2,
+          "session_ties_or_losses": 0,
+          "wins": 2,
+          "ties": 4,
+          "losses": 0,
+          "undefined_pairs": 0,
+          "sessions": {
+            "synth-e0-dev-01": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.08333333333333333,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.027777777777777776,
+              "session_win": true
+            },
+            "synth-e0-dev-02": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.30000000000000004,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.10000000000000002,
+              "session_win": true
+            }
+          }
+        },
+        "per_item": [
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.08333333333333333,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 12,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 1,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.08333333333333333
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.4,
+            "cer_enhanced_sim": 0.1,
+            "improved": true,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 4,
+            "edit_distance_enhanced_sim": 1,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.30000000000000004
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          }
+        ]
+      },
+      "record_id": null
+    },
+    "amd_bilateral_binary_dark_zoom2": {
+      "metrics": {
+        "preset": "custom",
+        "condition": "amd",
+        "simulate_version": "v1",
+        "ocr_engine": "paddleocr:chinese_cht",
+        "n": 6,
+        "cer_original": 0.0,
+        "cer_original_sim": 0.0,
+        "cer_enhanced_sim": 0.0,
+        "improved_share": 0.0,
+        "by_size_band": {
+          "small": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.24166666666666667,
+            "cer_enhanced_sim": 0.9166666666666667,
+            "improved_share": 0.0
+          },
+          "medium": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          },
+          "large": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          }
+        },
+        "session_summary": {
+          "n_sessions": 2,
+          "n_complete_sessions": 2,
+          "session_wins": 0,
+          "session_ties_or_losses": 2,
+          "wins": 0,
+          "ties": 4,
+          "losses": 2,
+          "undefined_pairs": 0,
+          "sessions": {
+            "synth-e0-dev-01": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": -0.75,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": -0.25,
+              "session_win": false
+            },
+            "synth-e0-dev-02": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": -0.6,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": -0.19999999999999998,
+              "session_win": false
+            }
+          }
+        },
+        "per_item": [
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.08333333333333333,
+            "cer_enhanced_sim": 0.8333333333333334,
+            "improved": false,
+            "ref_len": 12,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 1,
+            "edit_distance_enhanced_sim": 10,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": -0.75
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.4,
+            "cer_enhanced_sim": 1.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 4,
+            "edit_distance_enhanced_sim": 10,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": -0.6
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          }
+        ]
+      },
+      "record_id": null
+    },
+    "cataract_clahe2_clip": {
+      "metrics": {
+        "preset": "custom",
+        "condition": "cataract",
+        "simulate_version": "v1",
+        "ocr_engine": "paddleocr:chinese_cht",
+        "n": 6,
+        "cer_original": 0.0,
+        "cer_original_sim": 0.4166666666666667,
+        "cer_enhanced_sim": 0.0,
+        "improved_share": 0.5,
+        "by_size_band": {
+          "small": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.9166666666666667,
+            "cer_enhanced_sim": 0.05,
+            "improved_share": 1.0
+          },
+          "medium": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.5,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.5
+          },
+          "large": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          }
+        },
+        "session_summary": {
+          "n_sessions": 2,
+          "n_complete_sessions": 2,
+          "session_wins": 2,
+          "session_ties_or_losses": 0,
+          "wins": 3,
+          "ties": 3,
+          "losses": 0,
+          "undefined_pairs": 0,
+          "sessions": {
+            "synth-e0-dev-01": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.8333333333333334,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.2777777777777778,
+              "session_win": true
+            },
+            "synth-e0-dev-02": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.9,
+                "medium": 1.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.6333333333333333,
+              "session_win": true
+            }
+          }
+        },
+        "per_item": [
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.8333333333333334,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 12,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 10,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.8333333333333334
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 1.0,
+            "cer_enhanced_sim": 0.1,
+            "improved": true,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 10,
+            "edit_distance_enhanced_sim": 1,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.9
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 1.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 11,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 1.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          }
+        ]
+      },
+      "record_id": null
+    },
+    "cataract_blue_gain_1_0": {
+      "metrics": {
+        "preset": "custom",
+        "condition": "cataract",
+        "simulate_version": "v1",
+        "ocr_engine": "paddleocr:chinese_cht",
+        "n": 6,
+        "cer_original": 0.0,
+        "cer_original_sim": 0.4166666666666667,
+        "cer_enhanced_sim": 0.0,
+        "improved_share": 0.5,
+        "by_size_band": {
+          "small": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.9166666666666667,
+            "cer_enhanced_sim": 0.05,
+            "improved_share": 1.0
+          },
+          "medium": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.5,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.5
+          },
+          "large": {
+            "n": 2,
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved_share": 0.0
+          }
+        },
+        "session_summary": {
+          "n_sessions": 2,
+          "n_complete_sessions": 2,
+          "session_wins": 2,
+          "session_ties_or_losses": 0,
+          "wins": 3,
+          "ties": 3,
+          "losses": 0,
+          "undefined_pairs": 0,
+          "sessions": {
+            "synth-e0-dev-01": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.8333333333333334,
+                "medium": 0.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.2777777777777778,
+              "session_win": true
+            },
+            "synth-e0-dev-02": {
+              "band_counts": {
+                "small": 1,
+                "medium": 1,
+                "large": 1
+              },
+              "band_mean_diff": {
+                "small": 0.9,
+                "medium": 1.0,
+                "large": 0.0
+              },
+              "has_all_bands": true,
+              "equal_band_mean_diff": 0.6333333333333333,
+              "session_win": true
+            }
+          }
+        },
+        "per_item": [
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.8333333333333334,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 12,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 10,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.8333333333333334
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/small_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "small",
+            "cer_original": 0.0,
+            "cer_original_sim": 1.0,
+            "cer_enhanced_sim": 0.1,
+            "improved": true,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 10,
+            "edit_distance_enhanced_sim": 1,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.9
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/medium_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "medium",
+            "cer_original": 0.0,
+            "cer_original_sim": 1.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": true,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 11,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 1.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_01.png",
+            "session": "synth-e0-dev-01",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 10,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          },
+          {
+            "file": "tests/fixtures/mode2_zh_synth/large_02.png",
+            "session": "synth-e0-dev-02",
+            "size_band": "large",
+            "cer_original": 0.0,
+            "cer_original_sim": 0.0,
+            "cer_enhanced_sim": 0.0,
+            "improved": false,
+            "ref_len": 11,
+            "edit_distance_original": 0,
+            "edit_distance_original_sim": 0,
+            "edit_distance_enhanced_sim": 0,
+            "null_reason": null,
+            "target_in_crop": null,
+            "paired_diff": 0.0
+          }
+        ]
+      },
+      "record_id": null
+    }
+  }
+}

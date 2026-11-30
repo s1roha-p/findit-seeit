@@ -1,0 +1,117 @@
+{
+  "condition": "amd",
+  "preset": "amd",
+  "simulate_version": "v1",
+  "seed": 0,
+  "margin_ratio": 0.34,
+  "font_sizes": [
+    28,
+    24,
+    20,
+    16,
+    13,
+    10
+  ],
+  "form_a": {
+    "file": "form_a_sim.png",
+    "arm": "simulated_only",
+    "lines": [
+      "\u65e9\u9910\u5f8c\u670d\u7528",
+      "\u6bcf\u65e5\u4e09\u6b21\u6eab\u6c34",
+      "\u4e0a\u5348\u4e5d\u6642\u9580\u8a3a",
+      "\u4e8c\u865f\u9580\u8a3a\u5ba4",
+      "\u71b1\u8336\u4e94\u5341\u5143",
+      "\u6674\u5929\u5357\u5c71\u767d\u96f2"
+    ]
+  },
+  "form_b": {
+    "file": "form_b_enhanced_sim.png",
+    "arm": "enhanced_then_simulated",
+    "lines": [
+      "\u665a\u9910\u524d\u670d\u7528",
+      "\u6bcf\u65e5\u4e8c\u6b21\u98ef\u5f8c",
+      "\u4e0b\u5348\u56db\u6642\u9580\u8a3a",
+      "\u516b\u865f\u91ab\u9662\u8a3a\u5ba4",
+      "\u71b1\u9eb5\u516d\u5341\u5143",
+      "\u96e8\u5929\u6771\u6d77\u5317\u98a8"
+    ]
+  },
+  "sheets": {
+    "form_a_sim": {
+      "file": "form_a_sim.png",
+      "sha256": "2a75105ada5d5ed69b9de67245c8351e9933fcec124d14ccceec08899b7c917f",
+      "form": "A",
+      "arm": "simulated_only",
+      "lines": [
+        "\u65e9\u9910\u5f8c\u670d\u7528",
+        "\u6bcf\u65e5\u4e09\u6b21\u6eab\u6c34",
+        "\u4e0a\u5348\u4e5d\u6642\u9580\u8a3a",
+        "\u4e8c\u865f\u9580\u8a3a\u5ba4",
+        "\u71b1\u8336\u4e94\u5341\u5143",
+        "\u6674\u5929\u5357\u5c71\u767d\u96f2"
+      ]
+    },
+    "form_b_enhanced_sim": {
+      "file": "form_b_enhanced_sim.png",
+      "sha256": "7c3d6372487f1406e487e0bea200536f7ac1bad2eb5a8291d65cf105c4b1c6cf",
+      "form": "B",
+      "arm": "enhanced_then_simulated",
+      "lines": [
+        "\u665a\u9910\u524d\u670d\u7528",
+        "\u6bcf\u65e5\u4e8c\u6b21\u98ef\u5f8c",
+        "\u4e0b\u5348\u56db\u6642\u9580\u8a3a",
+        "\u516b\u865f\u91ab\u9662\u8a3a\u5ba4",
+        "\u71b1\u9eb5\u516d\u5341\u5143",
+        "\u96e8\u5929\u6771\u6d77\u5317\u98a8"
+      ]
+    },
+    "form_b_sim": {
+      "file": "form_b_sim.png",
+      "sha256": "c3d9b08964127073d2bc3461733c598a0694122ef15f48721d023fd66957501b",
+      "form": "B",
+      "arm": "simulated_only",
+      "lines": [
+        "\u665a\u9910\u524d\u670d\u7528",
+        "\u6bcf\u65e5\u4e8c\u6b21\u98ef\u5f8c",
+        "\u4e0b\u5348\u56db\u6642\u9580\u8a3a",
+        "\u516b\u865f\u91ab\u9662\u8a3a\u5ba4",
+        "\u71b1\u9eb5\u516d\u5341\u5143",
+        "\u96e8\u5929\u6771\u6d77\u5317\u98a8"
+      ]
+    },
+    "form_a_enhanced_sim": {
+      "file": "form_a_enhanced_sim.png",
+      "sha256": "d51cde6f017f49a5091bb0e0585ae2c1c11f92ca5326d47e4476760b1d5cd286",
+      "form": "A",
+      "arm": "enhanced_then_simulated",
+      "lines": [
+        "\u65e9\u9910\u5f8c\u670d\u7528",
+        "\u6bcf\u65e5\u4e09\u6b21\u6eab\u6c34",
+        "\u4e0a\u5348\u4e5d\u6642\u9580\u8a3a",
+        "\u4e8c\u865f\u9580\u8a3a\u5ba4",
+        "\u71b1\u8336\u4e94\u5341\u5143",
+        "\u6674\u5929\u5357\u5c71\u767d\u96f2"
+      ]
+    }
+  },
+  "schedules": {
+    "sim_first": {
+      "order": "sim_first",
+      "first_sheet": "form_a_sim.png",
+      "second_sheet": "form_b_enhanced_sim.png",
+      "sim_form": "A",
+      "sim_sheet": "form_a_sim.png",
+      "enhanced_form": "B",
+      "enhanced_sheet": "form_b_enhanced_sim.png"
+    },
+    "enhanced_first": {
+      "order": "enhanced_first",
+      "first_sheet": "form_a_enhanced_sim.png",
+      "second_sheet": "form_b_sim.png",
+      "sim_form": "B",
+      "sim_sheet": "form_b_sim.png",
+      "enhanced_form": "A",
+      "enhanced_sheet": "form_a_enhanced_sim.png"
+    }
+  }
+}

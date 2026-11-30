@@ -33,3 +33,11 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-29T18:54Z - Round 4 camera bench, CLI, legibility tool & Codex Astra T-1/T-2/T-3 (Gemini + Codex, C/D)
 - (gemini) Built `bench_mode2_camera.py`, `mode2.cli`, `legibility.py`; E1 720p webcam `20261129T184841Z_C_mode2-camera-bench` (`raw 32.04`, `cataract 26.51`, `amd 23.67 fps`); `529/529` pass; triaged `A-001`–`A-006` (`A-003`–`A-006` `Decision: USER`).
 - (codex) Cached `compare_denoisers` baselines (`(2+K)*N` OCR calls), synced `ARCHITECTURE.md`, wrote 111 blind tests (all passed); Codex Astra delivered `T-2`, `T-3`, `T-1` (`advisor/codex/reports/`).
+
+## 2026-11-29T23:28Z - Round 5 A-003 reverse charts, A-005 zero-PII audits & MODE2_EVAL_BRIEF (Gemini + Codex, C/D)
+- (gemini) Froze `docs/project/MODE2_EVAL_BRIEF.md` (`A-004`/`A-006`), added `compute_cer_details`, `summarize_by_session`, 4-sheet `legibility.py generate` (`A-003`) & `audit_legibility_scores` (`A-005`); `596/596` pass in `findsee`; E0 4-sheet & audit smoke pass; `A-003`–`A-006` `[DONE]` (`change_log/2026-11-29_19-00_part-cd-round5-a003-a005-audit-and-reverse-charts.md`).
+- (codex) Wrote Round 5 blind tests (`test_{ocr,eval_mode2_ocr,legibility}.py`) & synced `ARCHITECTURE.md` (`change_log/2026-11-29_19-00_part-cd-round5-blind-tests-and-arch-sync.md`).
+
+## 2026-11-30T00:05Z - Round 6 ROI handoff, diagnostics, denoiser FPS & Astra T-5/T-6/T-7 (Gemini + Codex, C/D)
+- (gemini) Added `mode2.roi` (`crop_box`/`enhance_roi`), `mode2_diagnostics.py`, bench denoiser flags & `MODE2_DEMO_GUIDE.md`; E0/E1 720p timings (`20261129T234000Z`, `234201Z`, `234219Z`, `234237Z`, `234342Z`: `amd:bilateral` 30.81 fps vs `median` 32.39 vs `nlm` 1.44); E0 speckle/OCR sweeps; `740/740` pass (`change_log/2026-11-29_23-27_part-cd-round6-roi-diagnostics-and-denoiser-timing.md`).
+- (codex) Added `eval_mode2_ocr.py` CLI overrides & 144 blind tests (`STAGED`); Astra delivered `T-5`–`T-7` (`A-007`–`A-009` `Decision: USER`, verified).
