@@ -41,3 +41,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-30T00:05Z - Round 6 ROI handoff, diagnostics, denoiser FPS & Astra T-5/T-6/T-7 (Gemini + Codex, C/D)
 - (gemini) Added `mode2.roi` (`crop_box`/`enhance_roi`), `mode2_diagnostics.py`, bench denoiser flags & `MODE2_DEMO_GUIDE.md`; E0/E1 720p timings (`20261129T234000Z`, `234201Z`, `234219Z`, `234237Z`, `234342Z`: `amd:bilateral` 30.81 fps vs `median` 32.39 vs `nlm` 1.44); E0 speckle/OCR sweeps; `740/740` pass (`change_log/2026-11-29_23-27_part-cd-round6-roi-diagnostics-and-denoiser-timing.md`).
 - (codex) Added `eval_mode2_ocr.py` CLI overrides & 144 blind tests (`STAGED`); Astra delivered `T-5`–`T-7` (`A-007`–`A-009` `Decision: USER`, verified).
+
+## 2026-11-30T16:08Z - Round 7 A-009 dev pilot & A-007 binary probe (Gemini + Codex, C/D)
+- (gemini) User approved `A-009`/`A-007` (webcam offline -> `A-008` deferred). Froze `MODE2_EVAL_BRIEF.md` (`A-009` 7-row dev-pilot lookup, `A-007` probe), built `eval/{dev_pilot,binary_probe}.py`, verified E0 smokes (`evidence/{dev_pilot,binary_probe}_e0_smoke.json`); `885/885` pass (`ALL_ASCII_OK`, `change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
+- (codex) Wrote 145 blind contract tests (`tests/eval/test_{dev_pilot,binary_probe}.py`) & synced `ARCHITECTURE.md` (`STAGED`, `change_log/2026-11-30_15-53_part-cd-round7-blind-tests-and-arch-sync.md`).

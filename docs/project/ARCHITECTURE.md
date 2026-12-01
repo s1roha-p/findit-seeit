@@ -51,6 +51,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   __init__.py          # evaluation package
   bench_mode2_camera.py # webcam throughput and optional records
   bench_mode2_fps.py    # synthetic-image enhancement throughput and optional records
+  binary_probe.py      # paper and stroke deficits before adaptive thresholding
+  dev_pilot.py         # roster and CER audit, variance estimates, and dev allocation
   eval_mode2_ocr.py     # three-arm CER evaluation, denoiser comparison, and session summaries
   legibility.py        # counterbalanced reader charts, schedules, score summaries, and paired audit
   manifest.py          # session splits, consent and hash validation, and manifest writing
@@ -107,6 +109,14 @@ allocation, counterbalanced reader plan, and audit fields before data collection
   status null if any band has no defined pair. Persisted dataset metadata includes `session_count`. The CLI accepts
   `--zoom`, `--clahe-clip`, `--sharpen`, `--display`, `--denoise`, and `--blue-gain` for preset overrides.
   `--denoisers` compares denoisers at fixed settings and is mutually exclusive with `--denoise`.
+- `eval/dev_pilot.py` accepts OCR per-photo metrics and an optional planned roster, joined by file. It reports crop
+  coverage and paired-win bounds, baseline and enhanced CER floors, and session variance with leave-one-session-out
+  sensitivity. `evaluate_dev_pilot` returns the first matching dev allocation action from the ordered pilot rules.
+  The CLI can select an OCR variant and filter the roster by split. It prints ASCII JSON and writes no files.
+- `eval/binary_probe.py` measures Gaussian local mean minus pixel intensity on the enhanced grayscale plane before
+  display. It reports threshold crossings and any separating cutoff range for marked paper and stroke boxes. Its
+  CLI sweeps denoising, sharpening, and block sizes on an image or synthetic card and prints ASCII JSON without
+  writing files.
 - `eval/mode2_diagnostics.py` prints ASCII JSON with center-crop bounds, retained area, and luminance statistics.
   It adds blue-channel saturation metrics for color pre-compensation or connected-component counts for binary dark
   output. It accepts a file or a synthetic card and writes no files.

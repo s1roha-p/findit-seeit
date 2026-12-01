@@ -117,10 +117,23 @@ conda run -n findsee --no-capture-output python eval/legibility.py generate --co
 conda run -n findsee --no-capture-output python eval/legibility.py score --input reader_scores.json --tier E1
 ```
 
-### Zero-PII Pipeline Diagnostics (`eval/mode2_diagnostics.py`)
+### Zero-PII Pipeline Diagnostics & Supplemental Probes (`eval/mode2_diagnostics.py`, `eval/binary_probe.py`)
 ```powershell
 # Synthetic card sweep across denoisers (measures crop_box, luma, blue_clipping, binary_speckle; writes zero files):
 conda run -n findsee --no-capture-output python eval/mode2_diagnostics.py --synthetic-card --preset amd --denoisers 'none,median,bilateral,nlm'
+
+# Pre-marked blank-paper vs fine-stroke adaptive deficit probe (A-007 / T-5; writes zero files):
+conda run -n findsee --no-capture-output python eval/binary_probe.py `
+  --image tests/fixtures/mode2_zh_synth/small_01.png --preset amd `
+  --denoisers 'median,bilateral' --sharpens '1.5,0.75' --blocks '21,31,45' `
+  --paper-box '10,10,160,110' --stroke-box '470,250,490,270'
+```
+
+### Real `B-12` Dev Pilot Stop/Go Audit (`eval/dev_pilot.py`, `A-009`)
+```powershell
+# Compute baseline floors, target_in_crop missingness bounds, variance components, and ordered Row 1..7 decision (writes zero files):
+conda run -n findsee --no-capture-output python eval/dev_pilot.py `
+  --input path/to/ocr_dev_result.json --roster data/manifests/split.csv --split dev --variance-model heterogeneous
 ```
 
 ### Throughput Benchmarks (`eval/bench_mode2_fps.py`, `eval/bench_mode2_camera.py`, `B-10`)

@@ -1,0 +1,386 @@
+{
+  "tier": "E0",
+  "synthetic": true,
+  "note": "Synthetic E0 smoke check only; does not transfer to real photos.",
+  "input": "work/gemini-main/C-20261129T2327Z-gemini-e722/evidence/ocr_ablations_e0.json",
+  "variant": "amd_bilateral_binary_dark_zoom3_ref",
+  "roster": "tests/fixtures/mode2_zh_synth/manifest.csv",
+  "split": "dev",
+  "result": {
+    "decision_row": 1,
+    "action": "reconcile_first",
+    "sub_action": null,
+    "reasons": [
+      "unknown target_in_crop flags: 6"
+    ],
+    "variance_model": "heterogeneous",
+    "session_summary": {
+      "n_sessions": 2,
+      "n_complete_sessions": 2,
+      "session_wins": 2,
+      "session_ties_or_losses": 0,
+      "wins": 2,
+      "ties": 4,
+      "losses": 0,
+      "undefined_pairs": 0,
+      "sessions": {
+        "synth-e0-dev-01": {
+          "band_counts": {
+            "small": 1,
+            "medium": 1,
+            "large": 1
+          },
+          "band_mean_diff": {
+            "small": 0.08333333333333333,
+            "medium": 0.0,
+            "large": 0.0
+          },
+          "has_all_bands": true,
+          "equal_band_mean_diff": 0.027777777777777776,
+          "session_win": true
+        },
+        "synth-e0-dev-02": {
+          "band_counts": {
+            "small": 1,
+            "medium": 1,
+            "large": 1
+          },
+          "band_mean_diff": {
+            "small": 0.4,
+            "medium": 0.0,
+            "large": 0.0
+          },
+          "has_all_bands": true,
+          "equal_band_mean_diff": 0.13333333333333333,
+          "session_win": true
+        }
+      }
+    },
+    "audit": {
+      "n_planned": 6,
+      "n_observed": 6,
+      "absent_files": [],
+      "unexpected_files": [],
+      "mismatched_metadata_files": [],
+      "coverage": {
+        "overall": {
+          "n_planned": 6,
+          "true_count": 0,
+          "false_count": 0,
+          "unknown_count": 6,
+          "known_loss_rate": null,
+          "loss_bound_low": 0.0,
+          "loss_bound_high": 1.0,
+          "sessions_with_known_flags": 0
+        },
+        "by_band": {
+          "small": {
+            "n_planned": 2,
+            "true_count": 0,
+            "false_count": 0,
+            "unknown_count": 2,
+            "known_loss_rate": null,
+            "loss_bound_low": 0.0,
+            "loss_bound_high": 1.0,
+            "sessions_with_known_flags": 0
+          },
+          "medium": {
+            "n_planned": 2,
+            "true_count": 0,
+            "false_count": 0,
+            "unknown_count": 2,
+            "known_loss_rate": null,
+            "loss_bound_low": 0.0,
+            "loss_bound_high": 1.0,
+            "sessions_with_known_flags": 0
+          },
+          "large": {
+            "n_planned": 2,
+            "true_count": 0,
+            "false_count": 0,
+            "unknown_count": 2,
+            "known_loss_rate": null,
+            "loss_bound_low": 0.0,
+            "loss_bound_high": 1.0,
+            "sessions_with_known_flags": 0
+          }
+        },
+        "by_session": {
+          "synth-e0-dev-01": {
+            "small": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            },
+            "medium": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            },
+            "large": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            }
+          },
+          "synth-e0-dev-02": {
+            "small": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            },
+            "medium": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            },
+            "large": {
+              "n_planned": 1,
+              "true_count": 0,
+              "false_count": 0,
+              "unknown_count": 1,
+              "known_loss_rate": null,
+              "loss_bound_low": 0.0,
+              "loss_bound_high": 1.0
+            }
+          }
+        }
+      },
+      "missingness": {
+        "absent_count": 0,
+        "undefined_pair_count": 0,
+        "undefined_by_reason": {},
+        "valid_by_coverage": {
+          "true": 0,
+          "false": 0,
+          "unknown": 6
+        },
+        "undefined_by_coverage": {
+          "true": 0,
+          "false": 0,
+          "unknown": 0
+        },
+        "win_bound_low": 0.3333333333333333,
+        "win_bound_high": 0.3333333333333333,
+        "t_only_session_summary": {
+          "n_sessions": 0,
+          "n_complete_sessions": 0,
+          "session_wins": 0,
+          "session_ties_or_losses": 0,
+          "wins": 0,
+          "ties": 0,
+          "losses": 0,
+          "undefined_pairs": 0,
+          "sessions": {}
+        }
+      },
+      "floors": {
+        "by_band": {
+          "small": {
+            "defined_baseline_count": 2,
+            "baseline_zero_count": 0,
+            "baseline_floor_rate": 0.0,
+            "max_improvable_share": 1.0,
+            "defined_enhanced_count": 2,
+            "enhanced_zero_count": 2,
+            "enhanced_zero_rate": 1.0,
+            "floor_to_worse_count": 0
+          },
+          "medium": {
+            "defined_baseline_count": 2,
+            "baseline_zero_count": 2,
+            "baseline_floor_rate": 1.0,
+            "max_improvable_share": 0.0,
+            "defined_enhanced_count": 2,
+            "enhanced_zero_count": 2,
+            "enhanced_zero_rate": 1.0,
+            "floor_to_worse_count": 0
+          },
+          "large": {
+            "defined_baseline_count": 2,
+            "baseline_zero_count": 2,
+            "baseline_floor_rate": 1.0,
+            "max_improvable_share": 0.0,
+            "defined_enhanced_count": 2,
+            "enhanced_zero_count": 2,
+            "enhanced_zero_rate": 1.0,
+            "floor_to_worse_count": 0
+          }
+        },
+        "by_session": {
+          "synth-e0-dev-01": {
+            "small": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 0,
+              "baseline_floor_rate": 0.0,
+              "max_improvable_share": 1.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            },
+            "medium": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 1,
+              "baseline_floor_rate": 1.0,
+              "max_improvable_share": 0.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            },
+            "large": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 1,
+              "baseline_floor_rate": 1.0,
+              "max_improvable_share": 0.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            }
+          },
+          "synth-e0-dev-02": {
+            "small": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 0,
+              "baseline_floor_rate": 0.0,
+              "max_improvable_share": 1.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            },
+            "medium": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 1,
+              "baseline_floor_rate": 1.0,
+              "max_improvable_share": 0.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            },
+            "large": {
+              "defined_baseline_count": 1,
+              "baseline_zero_count": 1,
+              "baseline_floor_rate": 1.0,
+              "max_improvable_share": 0.0,
+              "defined_enhanced_count": 1,
+              "enhanced_zero_count": 1,
+              "enhanced_zero_rate": 1.0,
+              "floor_to_worse_count": 0
+            }
+          }
+        }
+      }
+    },
+    "variance": {
+      "variance_model": "heterogeneous",
+      "n_complete_sessions": 2,
+      "cell_counts": {
+        "synth-e0-dev-01": {
+          "small": 1,
+          "medium": 1,
+          "large": 1
+        },
+        "synth-e0-dev-02": {
+          "small": 1,
+          "medium": 1,
+          "large": 1
+        }
+      },
+      "cell_means": {
+        "synth-e0-dev-01": {
+          "small": 0.08333333333333333,
+          "medium": 0.0,
+          "large": 0.0
+        },
+        "synth-e0-dev-02": {
+          "small": 0.4,
+          "medium": 0.0,
+          "large": 0.0
+        }
+      },
+      "session_scores": {
+        "synth-e0-dev-01": 0.027777777777777776,
+        "synth-e0-dev-02": 0.13333333333333333
+      },
+      "s2_X": 0.0055709876543209875,
+      "sd_X": 0.07463904912524669,
+      "x_range": [
+        0.027777777777777776,
+        0.13333333333333333
+      ],
+      "sse_by_band": {
+        "small": 0.0,
+        "medium": 0.0,
+        "large": 0.0
+      },
+      "df_by_band": {
+        "small": 0,
+        "medium": 0,
+        "large": 0
+      },
+      "sigma2_by_band": {
+        "small": null,
+        "medium": null,
+        "large": null
+      },
+      "sigma2_common": null,
+      "sigma2_equal_band_avg": null,
+      "sigma2_effective": null,
+      "v_by_band": {
+        "small": null,
+        "medium": null,
+        "large": null
+      },
+      "mean_v": null,
+      "v_small_share": null,
+      "tau2_raw": null,
+      "tau2": null,
+      "icc": null,
+      "icc_by_band": {
+        "small": null,
+        "medium": null,
+        "large": null
+      },
+      "B": null,
+      "leave_one_out": {
+        "defined": false,
+        "by_dropped_session": {},
+        "B_min": null,
+        "B_max": null,
+        "icc_min": null,
+        "icc_max": null,
+        "v_small_share_min": null,
+        "v_small_share_max": null,
+        "any_B_undefined": true,
+        "any_v_small_share_undefined": true,
+        "B_ge_050_stable": false,
+        "B_lt_050_stable": false,
+        "v_small_share_ge_060_stable": false
+      }
+    }
+  }
+}
