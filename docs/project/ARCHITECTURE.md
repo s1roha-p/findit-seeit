@@ -1,11 +1,16 @@
-# Architecture and interfaces (planned)
+# Architecture and interfaces
 
-**Status: a plan, written 2026-11-20 before any code exists.** It fixes the module layout and the function contracts
-between the four parts of [`WORK_SPLIT.md`](WORK_SPLIT.md) so they can be built in parallel. Verify a path or symbol in
-the source before relying on it; when the code and this file disagree, follow the code and correct this file
-(`CLAUDE.md` rule 5.13).
+**Status.** The Mode 2 pipeline, live camera view, demo CLI, camera benchmark, and evaluation tools are implemented.
+Part D Round 8 adds shared configuration and types plus a Gradio app shell with an offline Mode 1 demo backend
+and the Mode 2 image enhancement, ROI handoff, and medication-safe OCR paths. The Round 8 interface below
+follows the frozen lane contract pending integration verification. The planned production capture, detection,
+memory, and voice interfaces follow [`WORK_SPLIT.md`](WORK_SPLIT.md).
+When the code and this file disagree, follow the code and correct this file (`CLAUDE.md` rule 5.13).
 
 ## Data flow
+
+The diagram shows the planned end-to-end flow. The Part D shell uses bundled or synthetic demo sightings and
+offline transcription behind its controller. Mode 2 accepts a photo or the Mode 1 sighting crop.
 
 ```
 Mode 1 (find)                                                   Mode 2 (see)
@@ -25,8 +30,8 @@ mic ──► asr (B) ──► intent (B) ──► last_seen(item) (A)        
 ```
 src/findsee/
   __init__.py
-  config.py            # paths (data/, models/, .cache/), item list, presets file; reads env var NAMES only
-  types.py             # the dataclasses below (shared by every part)
+  config.py            # repository-relative paths, item labels and aliases, defaults, and data directory lookup
+  types.py             # shared frozen records and Mode 2 Preset
   mode1/               # Part A
     capture.py         # take_snapshot()
     detect.py          # Detector.detect()
@@ -37,28 +42,59 @@ src/findsee/
     describe.py        # describe_location()  (VLM)
     tts.py             # speak()
   mode2/               # Part C
+    __init__.py        # public enhancement, region-of-interest, preset, and medication disclaimer exports
+    __main__.py        # python -m findsee.mode2
+    cli.py             # photo enhancement and live camera commands
+    live.py            # live camera view, size fitting, FPS measurements, and preset controls
     pipeline.py        # enhance()
-    presets.py         # Preset, PRESETS
+    presets.py         # PRESETS, get_preset(), and make_custom() (Preset is in types.py)
+    roi.py             # crop and enhance a Mode 1 detection box for the Mode 2 handoff
+    safety.py          # medication disclaimer and OCR output formatting
   app/                 # Part D
-    main.py            # Gradio / Streamlit entry point
+    __init__.py        # public controller, result records, and Gradio app builder exports
+    __main__.py        # python -m findsee.app
+    controller.py      # offline demo backend, boxed answers, ROI handoff, enhancement, and OCR formatting
+    main.py            # Gradio 6.32.0 UI builder and command-line launcher
 eval/                  # Part D (harness) + each part's evaluation script
-  simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  ocr.py               # one named OCR engine
+  __init__.py          # evaluation package
+  bench_mode2_camera.py # webcam throughput and optional records
+  bench_mode2_fps.py    # synthetic-image enhancement throughput and optional records
+  binary_probe.py      # paper and stroke deficits before adaptive thresholding
+  dev_pilot.py         # roster and CER audit, variance estimates, and dev allocation
+  eval_mode2_ocr.py     # three-arm CER evaluation, denoiser comparison, and session summaries
+  legibility.py        # counterbalanced reader charts, schedules, score summaries, and paired audit
+  manifest.py          # session splits, consent and hash validation, and manifest writing
+  mode2_diagnostics.py # crop coverage, blue saturation, and binary speckle summaries
+  mode2_visuals.py     # synthetic cards and comparison grids
+  ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
-  eval_mode1_detect.py, eval_voice.py, eval_mode2_ocr.py
+  simulate.py          # cataract / AMD simulation filters (versioned parameters)
+  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
 ## Shared types (`src/findsee/types.py`)
 
+The records are frozen. Construction of the five Mode 1 and voice records raises `ValueError` for invalid fields.
+
 | Type | Fields | Notes |
 |---|---|---|
-| `Snapshot` | `path: Path`, `taken_at: datetime` (UTC), `location: str` (e.g. "客廳"), `camera_id: str` | image file under `data/runtime/snapshots/` (git-ignored) |
-| `Detection` | `label: str`, `score: float` (0-1), `box: tuple[int, int, int, int]` (x1, y1, x2, y2, pixels) | label from the item list in `config.py` |
-| `Sighting` | `snapshot: Snapshot`, `detection: Detection` | what `last_seen` returns |
-| `Transcript` | `text: str`, `language: str` ("zh"), `audio_seconds: float`, `asr_seconds: float` | |
-| `Query` | `item: str \| None`, `raw_text: str` | `item` is None when no known item was named |
-| `Preset` | `name: str`, `zoom: float`, `denoise: str`, `clahe_clip: float`, `clahe_tile: int`, `sharpen_amount: float`, `display: str` ("binary_dark" \| "color_precomp" \| "plain"), `blue_gain: float` | stored in `src/findsee/mode2/presets.py` |
+| `Snapshot` | `path: Path`, `taken_at: datetime`, `location: str`, `camera_id: str` | Timezone-aware timestamp and nonblank location and camera ID. Captured snapshots belong under git-ignored `data/runtime/snapshots/`. |
+| `Detection` | `label: str`, `score: float`, `box: tuple[int, int, int, int]` | Nonblank label and finite score in [0, 1]. The half-open pixel box `(x1, y1, x2, y2)` has integer coordinates and positive width and height. |
+| `Sighting` | `snapshot: Snapshot`, `detection: Detection` | Pairs a typed snapshot and detection. |
+| `Transcript` | `text: str`, `language: str = "zh"`, `audio_seconds: float = 0.0`, `asr_seconds: float = 0.0` | Empty text represents silence. Language must be nonblank and durations finite and nonnegative. |
+| `Query` | `item: str \| None`, `raw_text: str` | A matched item is nonblank. An unmatched query has `item=None` and retains the original text. |
+| `Preset` | `name: str`, `zoom: float`, `denoise: str`, `clahe_clip: float`, `clahe_tile: int`, `sharpen_amount: float`, `display: str` ("binary_dark" \| "color_precomp" \| "plain"), `blue_gain: float` | class in `types.py` (validated, frozen); the named presets in `src/findsee/mode2/presets.py` |
+
+## Shared configuration (`src/findsee/config.py`)
+
+- `REPO_ROOT` anchors the default data, models, and cache paths. The data paths cover `raw/`, `runtime/`,
+  `runtime/snapshots/`, `manifests/`, and `presets.json`. Importing the module creates no directories or files.
+- `TARGET_ITEMS` holds the seven canonical labels from the work split. `ITEM_SYNONYMS` is a read-only mapping
+  from canonical labels, Traditional Chinese synonyms, and lowercase English aliases to those labels.
+- Defaults are 24 hours of snapshot retention, a 300-second snapshot cadence, and a detection score threshold of 0.30.
+- `ENV_VAR_NAMES` lists configuration names. `get_data_dir()` reads only `FINDSEE_DATA_DIR` at call time,
+  trims whitespace, and returns its path when set or the repository's `data/` path otherwise. See [data policy](DATA_POLICY.md).
 
 ## Function contracts
 
@@ -68,15 +104,54 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → detections | the item list is text (open-vocabulary); score threshold in `config.py` |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz mono WAV → text | model name and size recorded with every result |
-| B | `parse_query(text) -> Query` | text → item | synonyms table in `voice/intent.py` |
+| B | `parse_query(text) -> Query` | text → item | Planned voice parser. The Part D demo parser uses the shared aliases in `config.py`. |
 | B | `describe_location(sighting) -> str` | one image + one box → short zh-TW sentence | one VLM call per question; only the crop/annotated image is sent (review H4) |
 | B | `speak(text, out_path) -> Path` | text → audio file | zh-TW voice; rate slower than default |
-| C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3 → BGR `uint8` (display size) | pure function, no I/O; deterministic for a given input and preset |
-| D | `app.main` | wires the above; Mode 1 → Mode 2 handoff passes `sighting` crop + the user's preset | |
+| C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3 (H, W >= 8) → BGR `uint8` of the input shape; `preset` is a `Preset` or a name | pure function, no I/O; deterministic for a given input and preset; bad image `ValueError`, unknown name `KeyError` |
+| C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` frame + detection box → BGR `uint8` crop or enhanced crop, with its source bounds | box coordinates are half-open `(x1, y1, x2, y2)`. Cropping pads and clamps the bounds. Enhancement accepts optional zoom and output size overrides. |
+| D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | typed question or audio fallback → parsed query and answer | A found item includes its sighting, boxed image, and a separate source BGR image. Unmatched or unseen items produce a text fallback. |
+| D | `AppController.handoff_to_mode2(answer, preset_name="cataract", ...) -> HandoffResult` | Mode 1 answer → sighting, clamped box, crop, enhanced image, preset, and disclaimer | Crops the original BGR source. Default padding is 0.15 and default ROI zoom override is 1.0. A missing sighting or source image raises `ValueError`. |
+| D | `AppController.enhance_mode2(image_bgr, preset_name="cataract", ..., run_ocr=False) -> Mode2Result` | BGR photo → enhanced BGR image, preset, optional OCR text, and disclaimer | OCR runs on the enhanced image through an injected callable or a lazily loaded OCR adapter. Each OCR read-out goes through `format_ocr_output`. |
+| D | `app.main.build_app(controller=None) -> gr.Blocks` | controller or default demo controller → Gradio app | Builds both tabs without launching. BGR processing and RGB display meet at the callback boundaries. |
+| D | `app.main.main(argv=None) -> int` | command-line options → exit status | Defaults to `127.0.0.1:7860`. Accepts ports 1–65535. `--share` opts into sharing and `--no-launch` builds without starting HTTP. |
+
+The Gradio app shows a boxed offline Mode 1 sighting. The "放大看" action switches to Mode 2 with the original
+sighting crop and its enhanced version. Mode 2 can also load the bundled sample or accept an uploaded image.
+It exposes cataract and AMD presets with zoom, CLAHE clip, sharpen amount, display, denoise, and blue gain controls.
+The medication disclaimer is visible in Mode 2 and accompanies OCR text.
 
 ## Evaluation contracts
 
-- `eval/simulate.py`: `simulate(image, condition, params_version) -> image`; parameters live in a versioned table in the
-  same file; a record names the version.
-- `eval/ocr.py`: `read_text(image) -> str` with one fixed engine and language setting, named in each record.
-- `eval/records.py`: `write_record(dict) -> Path` under `work/results/`, refusing to overwrite (records are immutable).
+The [Mode 2 evaluation brief](MODE2_EVAL_BRIEF.md) freezes the primary AMD decision rules, dev and test session
+allocation, counterbalanced reader plan, and audit fields before data collection. It follows the
+[evaluation protocol](EVALUATION_PROTOCOL.md) and [data policy](DATA_POLICY.md).
+
+- `eval/simulate.py` provides `simulate(image, condition, params_version) -> image`. Each record names the version
+  from the parameter table.
+- `eval/ocr.py` provides `read_text(image) -> str` with a fixed engine and language setting named in each record.
+  `compute_cer_details(reference, hypothesis, *, ignore_whitespace=True)` returns `cer`, `ref_len`, `edit_distance`,
+  and `null_reason`. An empty normalized reference gives a null CER and edit distance with reason
+  `empty_normalized_reference`. `compute_cer(...)` returns the CER alone.
+- `eval/eval_mode2_ocr.py` includes per-photo arm edit counts, session, crop coverage, and paired CER difference.
+  Each preset result includes `session_summary` from `summarize_by_session(items)`. It averages defined differences
+  within each size band, weights all three bands equally for complete sessions, and leaves the session mean and win
+  status null if any band has no defined pair. Persisted dataset metadata includes `session_count`. The CLI accepts
+  `--zoom`, `--clahe-clip`, `--sharpen`, `--display`, `--denoise`, and `--blue-gain` for preset overrides.
+  `--denoisers` compares denoisers at fixed settings and is mutually exclusive with `--denoise`.
+- `eval/dev_pilot.py` accepts OCR per-photo metrics and an optional planned roster, joined by file. It reports crop
+  coverage and paired-win bounds, baseline and enhanced CER floors, and session variance with leave-one-session-out
+  sensitivity. `evaluate_dev_pilot` returns the first matching dev allocation action from the ordered pilot rules.
+  The CLI can select an OCR variant and filter the roster by split. It prints ASCII JSON and writes no files.
+- `eval/binary_probe.py` measures Gaussian local mean minus pixel intensity on the enhanced grayscale plane before
+  display. It reports threshold crossings and any separating cutoff range for marked paper and stroke boxes. Its
+  CLI sweeps denoising, sharpening, and block sizes on an image or synthetic card and prints ASCII JSON without
+  writing files.
+- `eval/mode2_diagnostics.py` prints ASCII JSON with center-crop bounds, retained area, and luminance statistics.
+  It adds blue-channel saturation metrics for color pre-compensation or connected-component counts for binary dark
+  output. It accepts a file or a synthetic card and writes no files.
+- `eval/legibility.py generate` writes four simulated form and arm combinations. `answer_key.json` contains the
+  sheet hashes and the `sim_first` and `enhanced_first` schedules. `audit_legibility_scores(entries)` retains
+  deidentified pair records with form, order, crop coverage, chart hashes, and display setup. It distinguishes read,
+  unreadable, and missing charts and reports completed-pair wins by condition and presentation order. The `score`
+  command publishes this audit alongside the legacy score summary and includes it in opted-in records.
+- `eval/records.py` provides `write_record(dict) -> Path`. Records under `work/results/` are immutable.

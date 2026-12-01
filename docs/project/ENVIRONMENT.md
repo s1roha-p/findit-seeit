@@ -1,8 +1,12 @@
 # Environment
 
-**Status: a proposal (2026-11-20).** Nothing here has been installed or verified. When a member sets up a machine,
-record what was actually installed in the machine table below; package changes are the user's (the guard denies
-`pip` / `conda` / `uv` package changes from an agent session, `CLAUDE.md` rule 5.5).
+**Status: partially verified (updated 2026-12-01; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`).**
+`numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
+`paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
+conda `findsee` on the Windows 10 laptop below. Part A (`ultralytics`, `torch`) and Part B (ASR/VLM/TTS)
+packages remain unverified proposals. When a member sets up a machine, record what was actually installed in the
+machine table below; package changes are the user's (the guard denies `pip` / `conda` / `uv` package changes from an
+agent session, `CLAUDE.md` rule 5.5).
 
 ## Project environment (critical instruction 3)
 
@@ -13,18 +17,18 @@ Either form satisfies the guard:
 - a virtual environment **inside the project folder**, `.venv/` (activate it, or run `.venv/bin/python ...` /
   `.venv\Scripts\python ...` on Windows, or `uv run ...`).
 
-Proposed Python: **3.11** (a version with wheels for every package below on Windows, macOS and Linux; confirm when
-installing).
+Python: **3.11** proposed; **3.11.18** verified in conda `findsee` on Windows 10 for Part C and Part D `eval/` / PP-OCR
+packages (wheels exist on Windows, macOS, and Linux; confirm remaining Part A / B / UI wheels when installing).
 
 ## Proposed packages (by part)
 
 | Part | Packages (names only; pin the versions you install in `requirements.txt`) |
 |---|---|
-| all | `numpy`, `opencv-python`, `pillow`, `pytest` |
+| all | `numpy`, `opencv-contrib-python` (replaces `opencv-python` cleanly so `cv2/` has one owner alongside `paddleocr`), `pillow`, `pytest` |
 | A | `ultralytics` (YOLO / YOLO-World / YOLOE), `torch` + `torchvision` (CPU or the CUDA build matching the machine) |
 | B | `faster-whisper` or `openai-whisper`, `sounddevice` or the UI's recorder, one TTS package, the VLM provider's SDK if a cloud VLM is chosen |
-| C | `opencv-python` (CLAHE, filters, adaptive threshold) |
-| D | `gradio` or `streamlit`; one OCR engine with Traditional Chinese support for `eval/ocr.py` |
+| C | `opencv-contrib-python` (CLAHE, filters, adaptive threshold; replaces `opencv-python`) |
+| D | `gradio` or `streamlit`; `paddlepaddle` + `paddleocr` (PP-OCR with Traditional Chinese `chinese_cht` support for `eval/ocr.py`; CPU/Windows verified with `enable_mkldnn=False`) |
 
 Example set-up commands for the user to run (not run by an agent):
 
@@ -43,6 +47,7 @@ pip freeze > requirements.txt   # then trim to the packages above and commit
 | Whisper / faster-whisper models | `models/whisper/` | `download_root` / model path argument |
 | Hugging Face cache | `.cache/huggingface/` | `HF_HOME` |
 | PyTorch hub cache | `.cache/torch/` | `TORCH_HOME` |
+| PaddleX / PP-OCR cache | `.cache/paddlex/` | `PADDLE_PDX_CACHE_HOME` |
 | Ultralytics run outputs | `runs/` | default; never commit |
 
 Downloading weights is the user's decision (the guard asks before `curl` / `wget`); a library fetching its own weights
@@ -56,7 +61,7 @@ on first use is fine once the user has approved that model.
 | `FINDSEE_VLM_MODEL` | the VLM model name |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` | the cloud VLM key, whichever provider is chosen |
 | `FINDSEE_DATA_DIR` | optional override of `data/` |
-| `HF_HOME`, `TORCH_HOME` | caches above |
+| `HF_HOME`, `TORCH_HOME`, `PADDLE_PDX_CACHE_HOME` | caches above |
 
 ## Agent launch variables
 
@@ -69,4 +74,5 @@ on first use is fine once the user has approved that model.
 
 | Member / part | OS | CPU | GPU (VRAM) | Env form | Python | Verified on |
 |---|---|---|---|---|---|---|
-| *TBD* | | | | | | |
+| *TBD* / C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`) | 3.11.18 | 2026-12-01 (`gradio==6.32.0` verified for Part D; 2026-11-30 `885/885` Round 7 tests pass) |
+| *Other members TBD* | | | | | | |

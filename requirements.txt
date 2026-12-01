@@ -1,0 +1,38 @@
+# FindSee Python requirements (recorded 2026-11-29 and updated 2026-12-01 from conda env `findsee`).
+#
+# Provenance:
+# - Recorded on Windows 10 Home (10.0.19045, AMD64), Python 3.11.18, conda env `findsee`.
+# - Scope: Part C (Mode 2 low-vision enhancement and live camera helpers), Part D `eval/`
+#   (simulation, benchmarks, PP-OCR accuracy evaluation), Part D UI (`gradio==6.32.0`, D6), `pillow`, and `pytest`.
+# - Trimmed from `python -m pip freeze` to direct top-level dependencies per `docs/project/ENVIRONMENT.md`
+#   so cross-platform rebuilds do not pin OS-specific transitive packages.
+# - `opencv-python` was replaced by `opencv-contrib-python` (required by `paddleocr` / `paddlex`) so only
+#   one package owns the `cv2/` namespace cleanly without file-overwrite collisions.
+# - Not yet installed / omitted: Part A (`ultralytics`, `torch`, `torchvision`) and Part B (ASR, VLM, TTS);
+#   add their pins here as those parts are provisioned.
+#
+# Rebuild commands (user-run, from repo root):
+#   conda create -n findsee python=3.11.18
+#   conda activate findsee
+#   pip install -r requirements.txt
+
+# N-dimensional uint8 and float image array operations used by `findsee.mode2` and `eval/`.
+numpy==2.3.5
+
+# OpenCV with contrib modules (`cv2` 4.10.0) for Mode 2 filters, camera I/O, and PaddleOCR/PaddleX dependencies.
+opencv-contrib-python==4.10.0.84
+
+# Image loading/saving helpers and EXIF/synthetic fixture support across shared pipeline and eval tools.
+pillow==13.0.0
+
+# Unit and contract test runner for `tests/`.
+pytest==9.2.0
+
+# Deep-learning runtime backing PaddleOCR (`eval/ocr.py`); pinned to CPU/Windows-verified build from 2026-11-29.
+paddlepaddle==3.3.1
+
+# PP-OCR engine used by `eval/ocr.py` (with Traditional Chinese `chinese_cht` support) for Part C/D CER metrics.
+paddleocr==3.7.0
+
+# Gradio web UI framework backing Part D `src/findsee/app/` (`D6`, verified in `conda findsee` on 2026-12-01).
+gradio==6.32.0
