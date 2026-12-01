@@ -1,0 +1,40 @@
+{
+  "tier": "E0",
+  "synthetic": true,
+  "note": "Headless Part D offline stub + Gradio 6.32.0 smoke check (no camera, no HTTP launch).",
+  "known_demo_items": [
+    "\u85e5\u888b",
+    "\u8001\u82b1\u773c\u93e1",
+    "\u9059\u63a7\u5668"
+  ],
+  "matched_item": "\u85e5\u888b",
+  "is_stub": true,
+  "source_shape": [
+    540,
+    960,
+    3
+  ],
+  "clamped_box": [
+    5,
+    24,
+    955,
+    516
+  ],
+  "cropped_shape": [
+    492,
+    950,
+    3
+  ],
+  "enhanced_roi_shape": [
+    492,
+    950,
+    3
+  ],
+  "mode2_enhanced_shape": [
+    492,
+    950,
+    3
+  ],
+  "preset": "amd",
+  "disclaimer_present_in_ocr": true
+}

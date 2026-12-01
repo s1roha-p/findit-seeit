@@ -1,9 +1,9 @@
 # Environment
 
-**Status: partially verified (2026-11-29; Part C + `eval/` / PP-OCR packages pinned in `requirements.txt`).**
+**Status: partially verified (updated 2026-12-01; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`).**
 `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
-`paddlepaddle==3.3.1`, and `paddleocr==3.7.0` (`paddlex==3.7.2`) are installed and verified in conda `findsee` on the
-Windows 10 laptop below. Part A (`ultralytics`, `torch`), Part B (ASR/VLM/TTS), and Part D UI (`gradio` / `streamlit`)
+`paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
+conda `findsee` on the Windows 10 laptop below. Part A (`ultralytics`, `torch`) and Part B (ASR/VLM/TTS)
 packages remain unverified proposals. When a member sets up a machine, record what was actually installed in the
 machine table below; package changes are the user's (the guard denies `pip` / `conda` / `uv` package changes from an
 agent session, `CLAUDE.md` rule 5.5).
@@ -74,5 +74,5 @@ on first use is fine once the user has approved that model.
 
 | Member / part | OS | CPU | GPU (VRAM) | Env form | Python | Verified on |
 |---|---|---|---|---|---|---|
-| *TBD* / C (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`) | 3.11.18 | 2026-11-29 (317/317 `tests/mode2` + `tests/eval` pass; E0 PP-OCR synthetic smoke CER=0.0; E1 live 1080p webcam B-10; E0 synthetic 720p CPU bench 2026-11-22) |
+| *TBD* / C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`) | 3.11.18 | 2026-12-01 (`gradio==6.32.0` verified for Part D; 2026-11-30 `885/885` Round 7 tests pass) |
 | *Other members TBD* | | | | | | |

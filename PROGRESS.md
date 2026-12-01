@@ -45,3 +45,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-30T16:08Z - Round 7 A-009 dev pilot & A-007 binary probe (Gemini + Codex, C/D)
 - (gemini) User approved `A-009`/`A-007` (webcam offline -> `A-008` deferred). Froze `MODE2_EVAL_BRIEF.md` (`A-009` 7-row dev-pilot lookup, `A-007` probe), built `eval/{dev_pilot,binary_probe}.py`, verified E0 smokes (`evidence/{dev_pilot,binary_probe}_e0_smoke.json`); `885/885` pass (`ALL_ASCII_OK`, `change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
 - (codex) Wrote 145 blind contract tests (`tests/eval/test_{dev_pilot,binary_probe}.py`) & synced `ARCHITECTURE.md` (`STAGED`, `change_log/2026-11-30_15-53_part-cd-round7-blind-tests-and-arch-sync.md`).
+
+## 2026-12-01T10:06Z - Round 8 Part D Gradio app shell, config, shared types & D6 (`part-d/app-shell`) (Gemini + Codex, D)
+- (gemini) Committed & pushed Round 7 once (`035ad15`); pinned `gradio==6.32.0` (`D6`); built `types.py` (5 records), `config.py`, `findsee.app` (`AppController`, `DemoBackend`, Gradio UI + `"放大看"` handoff + `B-17`), `DECK_FIXES_AND_USR_DRAFT.md`, & E0 headless smokes; `1012/1012` pass (`change_log/2026-12-01_09-51_part-d-round8-app-shell-config-and-types.md`).
+- (codex) Wrote 127 blind tests (`test_config_and_types.py`, `tests/app/test_{controller,main}.py`) & synced `ARCHITECTURE.md` (`change_log/2026-12-01_09-51_part-d-round8-blind-tests-and-arch-sync.md`).

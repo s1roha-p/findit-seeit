@@ -147,7 +147,22 @@ conda run -n findsee --no-capture-output python eval/bench_mode2_camera.py --cam
 
 ---
 
-## 6. Protocol & Evidence Rules Before Collection
+## 6. Interactive Part D App Shell (`python -m findsee.app`, `B-13`)
+
+Runs the unified Gradio 6 web shell combining Mode 1 (question / boxed sighting + demo stub backend) with the one-click `"放大看"` ROI handoff into Mode 2 (image upload, preset selector + parameter sliders, and medication-safe PP-OCR read-out with `「僅供參考，以藥師說明為準」`).
+
+```powershell
+$env:PYTHONPATH = "src;."
+# Build and launch locally on http://127.0.0.1:7860:
+conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
+
+# Headless smoke check (builds gr.Blocks without starting the HTTP server):
+conda run -n findsee --no-capture-output python -m findsee.app --no-launch
+```
+
+---
+
+## 7. Protocol & Evidence Rules Before Collection
 
 - Keep **E0** (synthetic/smoke), **E1** (real `dev` split, tuning allowed), and **E2** (sealed `test` split with frozen presets and `--write-record`) strictly separated per [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md).
 - Keep all real `test` sessions sealed until dev preset choices are frozen by the user; primary confirmatory gates and audit requirements live in [`MODE2_EVAL_BRIEF.md`](MODE2_EVAL_BRIEF.md).

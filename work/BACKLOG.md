@@ -13,7 +13,7 @@ Status: OPEN · DOING · DONE · DROPPED (with the reason).
 | D3 | ASR language: Mandarin (Whisper) · Taigi (Breeze-ASR-26) | Mandarin; Taigi stretch | B | OPEN |
 | D4 | Demo platform and cameras | fixed USB/phone camera for Mode 1; phone photos or stream for Mode 2 | D | OPEN |
 | D5 | TTS engine | online zh-TW neural voice + offline fallback | B | OPEN |
-| D6 | UI framework | Gradio or Streamlit | D | OPEN |
+| D6 | UI framework | Gradio or Streamlit | D | DONE - Gradio (`gradio==6.32.0`), confirmed 2026-12-01 (`requirements.txt`, `docs/project/ENVIRONMENT.md`) |
 | D7 | Part owners | members choose A-D | all | OPEN |
 | D8 | Final presentation date and demo freeze | 12/17 presentation, 12/14 freeze (confirm) | all | OPEN |
 
@@ -33,11 +33,11 @@ Status: OPEN · DOING · DONE · DROPPED (with the reason).
 | B-10 | Live Mode 2 on a camera stream; fps at 720p | M2 | C | DOING - `mode2/live.py` (720p cap) + `bench_mode2_{fps,camera}.py`; E0 720p CPU (`20261129T234000Z`, `234201Z`); E1 capped-720p webcam (`20261129T234219Z`, `234237Z`, `234342Z`: `raw ~31.4-31.9`, `amd:median 32.39`, `amd:bilateral 30.81`, `amd:nlm 1.44 fps`); `A-008` GUI p90 check deferred (webcam offline `2026-11-30`) |
 | B-11 | Simulation filters (cataract, AMD) with versioned parameters; OCR runner; record writer | M1 | D | DOING - `eval/{simulate,records,ocr,mode2_visuals,mode2_diagnostics,binary_probe,dev_pilot}.py` built and E0-verified (`885/885` tests pass in `findsee`); `docs/project/MODE2_EVAL_BRIEF.md` frozen (`A-004`/`A-006`/`A-007`/`A-009`); awaiting consented photo E1/E2 runs (`B-12`) |
 | B-12 | Data collection with consent and redaction; manifests; session split written once | M1, M5 | D | DOING - `eval/manifest.py` + E0 fixture manifest; `docs/project/MODE2_EVAL_BRIEF.md` freezes `S >= 6` test sessions + 2-to-4-session ordered dev pilot stop/go lookup (`A-006` & `A-009` `[DONE]`), implemented & E0-tested in `eval/dev_pilot.py` (`dev_pilot_e0_smoke.json`); awaiting consented real capture |
-| B-13 | App shell with both modes and the "放大看" handoff | M3 | D | OPEN |
-| B-14 | Legibility test (6-10 readers) | M1 | D | DOING - `eval/legibility.py` emits all 4 counterbalanced sheets + SHA-256 `answer_key.json` (`A-003` `[DONE]`) and `audit_legibility_scores` (`A-005` `[DONE]`, distinguishing `read`/`unreadable`/`missing`); `596/596` tests pass in `findsee`; E0 4-sheet charts & audit smoke verified (`work/gemini-main/C-20261129T1900Z-gemini-9e4b/evidence/`); awaiting 6-10 human readers (`R=10` target in `MODE2_EVAL_BRIEF.md`) |
-| B-15 | USR stakeholder and observed outcome; benefit slide rewritten | L1, L2 | D | OPEN |
-| B-16 | Fix deck wording (抗躁性 → 抗噪性, 模型介紹 → 系統設計, VLM+TTS wording) | L2 | D | OPEN |
-| B-17 | Medication disclaimer in the app wherever OCR text is shown | M5 | C, D | DOING - `src/findsee/mode2/safety.py` (`MEDICATION_DISCLAIMER`, `MEDICATION_DISCLAIMER_ASCII`, `format_ocr_output`) implemented and re-exported from `findsee.mode2`, unit-tested against `DATA_POLICY.md` line 41; awaiting Part D UI app shell (`B-13`) wiring |
+| B-13 | App shell with both modes and the "放大看" handoff | M3 | D | DOING - `src/findsee/{types,config}.py` & `src/findsee/app/{__init__,controller,main,__main__}.py` (`gradio==6.32.0`, offline `DemoBackend` + `"放大看"` ROI handoff -> Mode 2 sliders + OCR) on `part-d/app-shell` (uncommitted); `1012/1012` pass in `findsee`; E0 smoke `work/gemini-main/D-20261201T0951Z-gemini-c68b/evidence/app_shell_e0_smoke.json`; awaiting Part A/B wiring |
+| B-14 | Legibility test (6-10 readers) | M1 | D | DOING - `eval/legibility.py` emits all 4 counterbalanced sheets + SHA-256 `answer_key.json` (`A-003` `[DONE]`) and `audit_legibility_scores` (`A-005` `[DONE]`, distinguishing `read`/`unreadable`/`missing`); `1012/1012` tests pass in `findsee`; E0 4-sheet charts & audit smoke verified (`work/gemini-main/C-20261129T1900Z-gemini-9e4b/evidence/`); awaiting 6-10 human readers (`R=10` target in `MODE2_EVAL_BRIEF.md`) |
+| B-15 | USR stakeholder and observed outcome; benefit slide rewritten | L1, L2 | D | DOING - stakeholder & measurable outcome template drafted in `docs/project/DECK_FIXES_AND_USR_DRAFT.md`; awaiting consented observation run |
+| B-16 | Fix deck wording (抗躁性 → 抗噪性, 模型介紹 → 系統設計, VLM+TTS wording) | L2 | D | DOING - exact terminology, architecture & OCR-vs-human wording checklist written in `docs/project/DECK_FIXES_AND_USR_DRAFT.md`; awaiting slide deck edits |
+| B-17 | Medication disclaimer in the app wherever OCR text is shown | M5 | C, D | DONE - `src/findsee/mode2/safety.py` implemented, re-exported in `findsee.mode2`, AND wired permanently into Part D Mode 2 UI banner + `AppController.enhance_mode2(..., run_ocr=True)` (`tests/app/test_controller.py`, `1012/1012` pass) |
 | B-18 | Taigi questions with Breeze-ASR-26 (stretch, needs a GPU) | H3 | B | OPEN |
 
 ## Research commissions (proposed; the user commissions each pass)
