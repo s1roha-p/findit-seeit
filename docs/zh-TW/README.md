@@ -27,6 +27,7 @@
 ### 3. 操作 Demo、實測評估與修改簡報
 
 - **[Mode 2 Demo 與評估操作手冊 (MODE2_DEMO_GUIDE.md)](MODE2_DEMO_GUIDE.md)** — 如何在 Windows PowerShell 啟動統一 Gradio 網頁殼層（`python -m findsee.app`）、Mode 2 即時相機與靜態照片、`"放大看"` ROI 裁切銜接與各項診斷 CLI。
+- **[B-12 實地資料蒐集與清單建置操作指南 (B12_COLLECTION_GUIDE.md)](B12_COLLECTION_GUIDE.md)** — 實地拍攝目標文件類型、鏡頭前實體遮罩檢查清單、同意書紀錄、字級分組、工作階段切分及 `build_manifest.py` 操作步驟。
 - **[評估協定（證據標準）(EVALUATION_PROTOCOL.md)](EVALUATION_PROTOCOL.md)** — `E0`／`E1`／`E2` 三級證據規則、session 切分方式、Mode 1 與 Mode 2 評估指標與 `work/results/*.json` 格式。
 - **[Mode 2 統計評估計畫書 (MODE2_EVAL_BRIEF.md)](MODE2_EVAL_BRIEF.md)** — 凍結版 AMD 雙終點驗證規則（FWER `<= 0.05`）、`B-12` 開發集 2–4 session 試行停走決策表（`A-009`）與 `A-007` 自適應二值化診斷探針規範。
 - **[簡報修訂檢核表與 USR 範本 (DECK_FIXES_AND_USR_DRAFT.md)](DECK_FIXES_AND_USR_DRAFT.md)** — `B-16` 投影片名詞修正（如 `抗噪性`、`系統設計`）與 `B-15` USR 利害關係人暨實測成果填空模板。
@@ -40,7 +41,9 @@
 
 ---
 
-## 全部繁體中文鏡像清單（對應 `docs/project/` 13 份原檔）
+## 全部繁體中文鏡像清單（對應 `docs/project/` 14 份原檔）
+
+- 新增鏡像：**[B12_COLLECTION_GUIDE.md](B12_COLLECTION_GUIDE.md)** ← [英文原版](../project/B12_COLLECTION_GUIDE.md)（B-12 實地資料蒐集與清單建置操作指南）
 
 1. [PROPOSAL_REVIEW.md](PROPOSAL_REVIEW.md) ← [英文原版](../project/PROPOSAL_REVIEW.md)
 2. [WORK_SPLIT.md](WORK_SPLIT.md) ← [英文原版](../project/WORK_SPLIT.md)

@@ -52,3 +52,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-01T17:10Z - Round 9 Traditional Chinese entry & docs/zh-TW mirror (`part-d/app-shell`) (Gemini MAIN, D)
 - (gemini) Added human-only `README.zh-TW.md`, `docs/zh-TW/{README,REPO_GUIDE}.md`, `README.md` switcher/status refresh, and complete Taiwan `zh-TW` mirrors of all 13 `docs/project/*.md` docs using two parallel `gemini-4-neon` runners (`G8-S1`, `G8-S2`; zero Codex/Claude calls; agents keep English canonical). Audited 1:1 parity, UTF-8/BOM, zero broken links, heading counts, and `zh-TW` glyphs; `1012/1012` pytest pass in `findsee` (`change_log/2026-12-01_17-00_part-d-round9-zh-tw-docs-entry.md`).
+
+## 2026-12-01T18:45Z - Round 10 B-12/B-14 kits & advisor passes (`part-d/app-shell`) (Gemini + Codex, D)
+- (gemini) Delivered `B-12` kit (`scripts/build_manifest.py`, 36 tests, `B12_COLLECTION_GUIDE.md`), committed Mythos `R-1`/`V-1` (`713ce5a`), ran `3/3` reproducers, recorded Astra `T-4`, noted `D4` Android option, triaged ledgers (`1094/1094`, `findsee`, `change_log/2026-12-01_18-15_part-d-round10-b12-b14-kits-and-advisor-passes.md`).
+- (codex) Delivered `B-14` kit (`scripts/prepare_legibility_kit.py`, 46 tests, `change_log/2026-12-01_18-20_part-d-b14-legibility-proctor-kit.md`).

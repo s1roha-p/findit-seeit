@@ -16,10 +16,13 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 
 > **Status (2026-12-01, branch `part-d/app-shell`):** Part C Mode 2 enhancement (`src/findsee/mode2/`), shared contracts
 > (`src/findsee/types.py`, `src/findsee/config.py`), Part D Gradio 6.32.0 app shell with offline demo backend and
-> `"放大看"` ROI handoff (`src/findsee/app/`), evaluation harness & diagnostics (`eval/`), and `1012/1012` tests in
-> conda env `findsee` are implemented and verified. Part A (`mode1/`), Part B (`voice/`), and consented real-photo
-> collection (`B-12` / `B-14`) remain to be built and recorded. Start with [`docs/project/PROPOSAL_REVIEW.md`](docs/project/PROPOSAL_REVIEW.md),
-> [`docs/project/MODE2_DEMO_GUIDE.md`](docs/project/MODE2_DEMO_GUIDE.md), and [`work/BACKLOG.md`](work/BACKLOG.md).
+> `"放大看"` ROI handoff (`src/findsee/app/`), evaluation harness & diagnostics (`eval/`), `B-12`/`B-14` field kits
+> (`scripts/build_manifest.py`, `scripts/prepare_legibility_kit.py`), `1094/1094` tests in conda env `findsee`, plus
+> Mythos `R-1`/`V-1` and Astra `T-4` advisor reports are complete and verified. Part A (`mode1/`), Part B (`voice/`),
+> pre-`B-12` `[ACK]` fixes & `USER` policy decisions, and consented real-photo collection (`B-12` / `B-14`) remain.
+> Start with [`docs/project/PROPOSAL_REVIEW.md`](docs/project/PROPOSAL_REVIEW.md),
+> [`docs/project/MODE2_DEMO_GUIDE.md`](docs/project/MODE2_DEMO_GUIDE.md),
+> [`docs/project/B12_COLLECTION_GUIDE.md`](docs/project/B12_COLLECTION_GUIDE.md), and [`work/BACKLOG.md`](work/BACKLOG.md).
 
 ## Repository map
 
@@ -34,11 +37,12 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 | `docs/project/MODE2_DEMO_GUIDE.md` | quick-reference CLI and Gradio app runbook for Mode 2, ROI handoff, diagnostics, and evaluation |
 | `docs/project/DECK_FIXES_AND_USR_DRAFT.md` | `B-16` slide wording checklist and `B-15` USR stakeholder/outcome template |
 | `docs/project/DATA_POLICY.md` | consent, redaction, medication safety disclaimer, what may leave the machine |
+| `docs/project/B12_COLLECTION_GUIDE.md` | `B-12` field collection, redaction checklist, consent, size bands, and readiness checks |
 | `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), caches, environment variable names |
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
 | `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature) |
 | `src/findsee/` | package: `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `mode1/` (A) and `voice/` (B) planned |
-| `eval/`, `tests/`, `scripts/` | simulation, PP-OCR, legibility, dev-pilot, FPS/camera benchmarks, 1012 pytest cases, helper scripts |
+| `eval/`, `tests/`, `scripts/` | simulation, PP-OCR, legibility, dev-pilot, FPS/camera benchmarks, 1094 pytest cases, `B-12`/`B-14` kits (`build_manifest.py`, `prepare_legibility_kit.py`), helper scripts |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md` | canonical rules for coding agents (Claude Code, Codex, Gemini) |
 | `advisor/` | review ledgers and technical reports of advisor sessions |

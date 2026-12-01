@@ -27,8 +27,8 @@
     - 已確認介面框架 `D6` 為 `gradio==6.32.0`（記錄於 [requirements.txt](requirements.txt) 與 [ENVIRONMENT.md](docs/zh-TW/ENVIRONMENT.md)）。
     - 共用資料結構 `src/findsee/types.py` 與共用設定 `src/findsee/config.py` 已實作並完成測試。
     - 統一互動網頁殼層 `src/findsee/app/`（`AppController`、離線 `DemoBackend`、Mode 1 -> `「放大看」` ROI 銜接 -> Mode 2 參數滑桿與 PP-OCR 讀出、永久用藥警語橫幅 `B-17`）已完成無頭啟動與端對端冒煙驗證。
-    - 完整評估與診斷工具鏈 `eval/` 已就緒（模擬濾鏡 `simulate.py`、PP-OCR 與 CER 計算 `ocr.py`、`eval_mode2_ocr.py`、資料清單與遮罩檢核 `manifest.py`、真人可讀性視力表與配對稽核 `legibility.py`、零個資管線診斷 `mode2_diagnostics.py`、二值化差距探針 `binary_probe.py`、`B-12` 開發集試行停走稽核 `dev_pilot.py`、CPU 與相機幀率基準 `bench_mode2_fps.py` / `bench_mode2_camera.py`）。
-  - **單元與契約測試：** `pytest -q` 在 `conda` 環境 `findsee` 執行 **`1012 passed`**（零失敗、零警告）。
+    - 完整評估與診斷工具鏈 `eval/` 已就緒（模擬濾鏡 `simulate.py`、PP-OCR 與 CER 計算 `ocr.py`、`eval_mode2_ocr.py`、資料清單與遮罩檢核 `manifest.py`、真人可讀性視力表與配對稽核 `legibility.py`、零個資管線診斷 `mode2_diagnostics.py`、二值化差距探針 `binary_probe.py`、`B-12` 開發集試行停走稽核 `dev_pilot.py`、CPU 與相機幀率基準 `bench_mode2_fps.py` / `bench_mode2_camera.py`），另備妥 `B-12` 實地蒐集建表腳本 [`scripts/build_manifest.py`](scripts/build_manifest.py) 與 `B-14` 主試包腳本 [`scripts/prepare_legibility_kit.py`](scripts/prepare_legibility_kit.py)。
+  - **單元與契約測試：** `pytest -q` 在 `conda` 環境 `findsee` 執行 **`1094 passed`**（零失敗、零警告）。
 - **待進行工作：**
   - **Part A（`src/findsee/mode1/`）** 與 **Part B（`src/findsee/voice/`）** 模組實作。
   - 在取得受試者同意並遮蔽個人資訊後，收集真實 `B-12` 藥袋／看診單／菜單照片與 `B-14` 6–10 位真人可讀性測試結果，作為最終簡報的 `E2` 實測依據。
@@ -38,7 +38,7 @@
 
 ## 繁體中文文件一覽表
 
-全部 13 份 `docs/project/` 英文核心文件皆已提供完整的繁體中文對照版，外加總覽與資料夾指南：
+全部 14 份 `docs/project/` 英文核心文件皆已提供完整的繁體中文對照版，外加總覽與資料夾指南：
 
 | 繁體中文文件 | 英文原版 | 內容說明 |
 |---|---|---|
@@ -50,6 +50,7 @@
 | [評估協定（證據標準）](docs/zh-TW/EVALUATION_PROTOCOL.md) | [EVALUATION_PROTOCOL.md](docs/project/EVALUATION_PROTOCOL.md) | E0–E2 證據層級、session 切分規則、Mode 1/2 指標定義與結果 JSON 格式 |
 | [Mode 2 統計評估計畫書](docs/zh-TW/MODE2_EVAL_BRIEF.md) | [MODE2_EVAL_BRIEF.md](docs/project/MODE2_EVAL_BRIEF.md) | 凍結版 AMD 主要驗證家族（FWER `<= 0.05`）、`B-12` 試行 1–7 號決策表與 `A-007` 探針 |
 | [Mode 2 Demo 與評估操作手冊](docs/zh-TW/MODE2_DEMO_GUIDE.md) | [MODE2_DEMO_GUIDE.md](docs/project/MODE2_DEMO_GUIDE.md) | PowerShell 環境設定、即時相機、靜態照片 OCR、`「放大看」`、CLI 與 Gradio App 啟動指令 |
+| [B-12 實地資料蒐集與清單建置操作指南](docs/zh-TW/B12_COLLECTION_GUIDE.md) | [B12_COLLECTION_GUIDE.md](docs/project/B12_COLLECTION_GUIDE.md) | B-12 實地拍攝流程、個資遮罩、同意書、字級分組、工作階段切分與就緒稽核指南 |
 | [簡報修訂檢核表與 USR 範本](docs/zh-TW/DECK_FIXES_AND_USR_DRAFT.md) | [DECK_FIXES_AND_USR_DRAFT.md](docs/project/DECK_FIXES_AND_USR_DRAFT.md) | `B-16` 簡報用語修正對照與 `B-15` USR 利害關係人暨實測成效填寫範本 |
 | [資料隱私與用藥安全政策](docs/zh-TW/DATA_POLICY.md) | [DATA_POLICY.md](docs/project/DATA_POLICY.md) | 同意與去識別化規則、資料存放位置、雲端 VLM 上傳限制、用藥警語與資料撤回 |
 | [開發環境與套件說明](docs/zh-TW/ENVIRONMENT.md) | [ENVIRONMENT.md](docs/project/ENVIRONMENT.md) | `conda findsee`／`.venv`、已驗證套件版本、模型快取目錄與環境變數名稱清單 |
