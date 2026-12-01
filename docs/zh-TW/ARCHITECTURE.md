@@ -1,0 +1,126 @@
+# 系統架構與介面規格
+
+> **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/ARCHITECTURE.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
+> 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
+
+**目前狀態。** 模式二處理流程、即時攝影機檢視、展示用 CLI、攝影機效能基準測試與評估工具均已實作完成。Part D Round 8 新增了共用設定與資料型別，以及含離線模式一展示後端的 Gradio 應用程式外殼，並接通模式二影像增強、ROI 銜接與符合用藥安全的 OCR 路徑。下方所列 Round 8 介面遵循已凍結的開發車道契約，並待整合驗證。規劃中的正式版拍攝、偵測、記憶庫與語音介面則遵循 [`WORK_SPLIT.md`](WORK_SPLIT.md)。
+當程式碼與本文件不一致時，一律以程式碼為準並回頭修正本文件（`CLAUDE.md` 規則 5.13）。
+
+## 資料流
+
+下圖呈現規劃中的端到端資料流。Part D 應用程式外殼在其控制器背後使用內建或合成的展示目擊紀錄與離線語音轉錄。模式二可接收上傳照片或來自模式一目擊紀錄的裁切區域。
+
+```
+Mode 1 (find)                                                   Mode 2 (see)
+camera ──► capture (A) ──► detect (A) ──► MemoryStore (A)       camera / photo ──► enhance(image, preset) (C)
+                                              │                                         │
+mic ──► asr (B) ──► intent (B) ──► last_seen(item) (A)                                  ▼
+                                              │                                   display (D)
+                                              ▼                                         ▲
+                              describe_location (B, VLM, one call)                      │
+                                              │                 "放大看" handoff (D): crop of the sighting box
+                                              ▼                                         │
+                                 tts (B) ──► speaker; boxed photo ──► app (D) ─────────┘
+```
+
+## 套件目錄結構
+
+```
+src/findsee/
+  __init__.py
+  config.py            # repository-relative paths, item labels and aliases, defaults, and data directory lookup
+  types.py             # shared frozen records and Mode 2 Preset
+  mode1/               # Part A
+    capture.py         # take_snapshot()
+    detect.py          # Detector.detect()
+    memory.py          # MemoryStore
+  voice/               # Part B
+    asr.py             # transcribe()
+    intent.py          # parse_query()
+    describe.py        # describe_location()  (VLM)
+    tts.py             # speak()
+  mode2/               # Part C
+    __init__.py        # public enhancement, region-of-interest, preset, and medication disclaimer exports
+    __main__.py        # python -m findsee.mode2
+    cli.py             # photo enhancement and live camera commands
+    live.py            # live camera view, size fitting, FPS measurements, and preset controls
+    pipeline.py        # enhance()
+    presets.py         # PRESETS, get_preset(), and make_custom() (Preset is in types.py)
+    roi.py             # crop and enhance a Mode 1 detection box for the Mode 2 handoff
+    safety.py          # medication disclaimer and OCR output formatting
+  app/                 # Part D
+    __init__.py        # public controller, result records, and Gradio app builder exports
+    __main__.py        # python -m findsee.app
+    controller.py      # offline demo backend, boxed answers, ROI handoff, enhancement, and OCR formatting
+    main.py            # Gradio 6.32.0 UI builder and command-line launcher
+eval/                  # Part D (harness) + each part's evaluation script
+  __init__.py          # evaluation package
+  bench_mode2_camera.py # webcam throughput and optional records
+  bench_mode2_fps.py    # synthetic-image enhancement throughput and optional records
+  binary_probe.py      # paper and stroke deficits before adaptive thresholding
+  dev_pilot.py         # roster and CER audit, variance estimates, and dev allocation
+  eval_mode2_ocr.py     # three-arm CER evaluation, denoiser comparison, and session summaries
+  legibility.py        # counterbalanced reader charts, schedules, score summaries, and paired audit
+  manifest.py          # session splits, consent and hash validation, and manifest writing
+  mode2_diagnostics.py # crop coverage, blue saturation, and binary speckle summaries
+  mode2_visuals.py     # synthetic cards and comparison grids
+  ocr.py               # PaddleOCR adapter, character error rate, and edit counts
+  records.py           # result record writer (work/results/)
+  simulate.py          # cataract / AMD simulation filters (versioned parameters)
+  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
+tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
+```
+
+## 共用資料型別（`src/findsee/types.py`）
+
+所有紀錄型別皆為不可變（frozen）。建立五種模式一與語音紀錄時，若欄位無效會拋出 `ValueError`。
+
+| 型別 | 欄位 | 說明 |
+|---|---|---|
+| `Snapshot` | `path: Path`, `taken_at: datetime`, `location: str`, `camera_id: str` | 須含具時區資訊的時間戳記（timezone-aware）與非空白之地點及攝影機 ID。拍攝快照存放於 git 忽略的 `data/runtime/snapshots/`。 |
+| `Detection` | `label: str`, `score: float`, `box: tuple[int, int, int, int]` | 非空白標籤，且信心分數為介於 [0, 1] 的有限浮點數。半開區間像素邊界框 `(x1, y1, x2, y2)` 須為整數座標，且寬高皆須大於零。 |
+| `Sighting` | `snapshot: Snapshot`, `detection: Detection` | 將具型別的 `Snapshot` 與 `Detection` 配對封裝。 |
+| `Transcript` | `text: str`, `language: str = "zh"`, `audio_seconds: float = 0.0`, `asr_seconds: float = 0.0` | 空字串代表靜音。`language` 不得為空白，且各時間長度須為非負的有限數值。 |
+| `Query` | `item: str \| None`, `raw_text: str` | 成功比對時 `item` 為非空白字串；未比對到時 `item=None` 並保留原始文字。 |
+| `Preset` | `name: str`, `zoom: float`, `denoise: str`, `clahe_clip: float`, `clahe_tile: int`, `sharpen_amount: float`, `display: str` ("binary_dark" \| "color_precomp" \| "plain"), `blue_gain: float` | 定義於 `types.py` 的類別（經欄位驗證且不可變）；具名預設組則定義於 `src/findsee/mode2/presets.py`。 |
+
+## 共用設定（`src/findsee/config.py`）
+
+- `REPO_ROOT` 錨定預設的資料、模型與快取路徑。資料路徑涵蓋 `raw/`、`runtime/`、`runtime/snapshots/`、`manifests/` 與 `presets.json`。匯入此模組不會建立任何資料夾或檔案。
+- `TARGET_ITEMS` 存放分工規劃中的七個標準物品標籤。`ITEM_SYNONYMS` 為唯讀對應表，將標準標籤、繁體中文同義詞與小寫英文別名對應至標準標籤。
+- 預設值為：快照保留 24 小時、快照拍攝間隔 300 秒、偵測分數門檻值 0.30。
+- `ENV_VAR_NAMES` 列出環境變數設定名稱。`get_data_dir()` 於呼叫時僅讀取 `FINDSEE_DATA_DIR`，去除前後空白後，若有設定則回傳該路徑，否則回傳程式碼儲存庫中的 `data/` 路徑。詳見[資料政策](DATA_POLICY.md)。
+
+## 函式契約
+
+| 部分 | 函式 | 輸入 → 輸出 | 規則 |
+|---|---|---|---|
+| A | `take_snapshot(camera_id, location) -> Snapshot` | 攝影機 → 儲存為 JPEG | 絕不覆寫既有檔案；檔名為 `<UTC stamp>_<camera>.jpg` |
+| A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → 偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；分數門檻值定義於 `config.py` |
+| A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
+| B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz 單聲道 WAV → 文字 | 每筆結果皆須記錄模型名稱與規模 |
+| B | `parse_query(text) -> Query` | 文字 → 物品 | 規劃中之語音意圖解析器。Part D 展示用解析器使用 `config.py` 的共用別名表。 |
+| B | `describe_location(sighting) -> str` | 單張影像 + 單一邊界框 → 簡短繁體中文句子 | 每次提問僅呼叫一次 VLM；僅傳送裁切圖或標註圖（審查 H4） |
+| B | `speak(text, out_path) -> Path` | 文字 → 音訊檔案 | zh-TW 語音；語速較預設慢 |
+| C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3（H, W >= 8）→ 同形狀之 BGR `uint8`；`preset` 可為 `Preset` 或名稱字串 | 純函式、無 I/O；相同輸入與預設組具決定性；無效影像拋出 `ValueError`，未知預設組名稱拋出 `KeyError` |
+| C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` 影格 + 偵測框 → BGR `uint8` 裁切圖或增強後裁切圖，附來源邊界 | 邊界框為半開區間 `(x1, y1, x2, y2)`。裁切會外擴邊距並夾限於影像範圍內。增強函式接受選填之縮放倍率與輸出尺寸覆寫。 |
+| D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | 文字提問或離線音訊備案 → 解析後查詢與回答 | 找到物品時包含目擊紀錄、框選圖與獨立的原始 BGR 影像；未比對到或未曾目擊時回傳文字備案。 |
+| D | `AppController.handoff_to_mode2(answer, preset_name="cataract", ...) -> HandoffResult` | 模式一回答 → 目擊紀錄、夾限邊界框、裁切圖、增強影像、預設組與免責聲明 | 從原始 BGR 影像裁切。預設外擴邊距為 0.15，預設 ROI 縮放覆寫為 1.0。缺少目擊紀錄或來源影像時拋出 `ValueError`。 |
+| D | `AppController.enhance_mode2(image_bgr, preset_name="cataract", ..., run_ocr=False) -> Mode2Result` | BGR 照片 → 增強後 BGR 影像、預設組、選填 OCR 文字與免責聲明 | OCR 透過注入的可呼叫物件或延遲載入的 OCR 轉接器於增強後影像上執行。每筆 OCR 輸出皆須經過 `format_ocr_output`。 |
+| D | `app.main.build_app(controller=None) -> gr.Blocks` | 控制器或預設展示控制器 → Gradio 應用程式 | 建立兩個分頁但不啟動伺服器。BGR 處理與 RGB 顯示於回呼函式邊界轉換。 |
+| D | `app.main.main(argv=None) -> int` | 命令列參數 → 結束狀態碼 | 預設綁定 `127.0.0.1:7860`。接受連接埠 1–65535。`--share` 顯式啟用公開分享，`--no-launch` 僅建構介面而不啟動 HTTP 伺服器。 |
+
+Gradio 應用程式會顯示已框選的離線模式一目擊影像。按下「放大看」會切換至模式二，並帶入原始目擊裁切圖與其增強結果。模式二亦可載入內建範例或接收使用者上傳影像，提供白內障與黃斑部病變預設組，以及縮放、CLAHE 截斷上限、銳化強度、顯示模式、降噪方式與藍光增益等控制項。用藥免責聲明於模式二中常駐顯示，並隨附於所有 OCR 輸出文字。
+
+## 評估契約
+
+[模式二評估簡報](MODE2_EVAL_BRIEF.md)在資料蒐集開始前即凍結了主要 AMD 決策規則、開發集與測試集場次配置、對抗平衡（counterbalanced）受測者閱讀計畫與稽核欄位。其內容遵循[評估協定](EVALUATION_PROTOCOL.md)與[資料政策](DATA_POLICY.md)。
+
+- `eval/simulate.py` 提供 `simulate(image, condition, params_version) -> image`。每筆紀錄皆標明參數表中的版本號。
+- `eval/ocr.py` 提供 `read_text(image) -> str`，於每筆紀錄中具名固定之 OCR 引擎與語言設定。`compute_cer_details(reference, hypothesis, *, ignore_whitespace=True)` 回傳 `cer`、`ref_len`、`edit_distance` 與 `null_reason`。若正規化後的參考文字為空，則 CER 與編輯距離皆為 `null`，原因為 `empty_normalized_reference`。`compute_cer(...)` 僅回傳 CER 數值。
+- `eval/eval_mode2_ocr.py` 記錄每張照片各比較組（arm）的編輯次數、場次、裁切覆蓋率與配對 CER 差值。每組預設組結果皆包含由 `summarize_by_session(items)` 產出的 `session_summary`：於各字級區間內對有效差值取平均，完整場次對三個字級區間給予相等權重，若任一字級區間缺乏有效配對，則該場次平均值與勝出狀態皆保持 `null`。存檔的資料集中繼資料包含 `session_count`。CLI 支援以 `--zoom`、`--clahe-clip`、`--sharpen`、`--display`、`--denoise` 與 `--blue-gain` 覆寫預設組參數；`--denoisers` 在固定其他設定下比較不同降噪演算法，與 `--denoise` 互斥。
+- `eval/dev_pilot.py` 接收 OCR 逐張照片指標與選填之計畫清冊，依檔名關聯。回報裁切覆蓋率、配對勝率邊界、基準與增強後 CER 下限，以及場次變異數與留一場次交叉敏感度（leave-one-session-out）。`evaluate_dev_pilot` 依序檢查前導規則並回傳第一個符合的開發集配置行動。CLI 可選擇 OCR 變體並依資料切分篩選清冊，輸出 ASCII JSON 且不寫入任何檔案。
+- `eval/binary_probe.py` 於顯示轉換前的增強灰階平面上，量測高斯局部平均減去像素強度之差值。針對標記好的紙面與筆畫框回報門檻值跨越比例與可分離截斷區間。其 CLI 可對實際影像或合成測試卡掃描降噪、銳化與區塊大小組合，輸出 ASCII JSON 且不寫入任何檔案。
+- `eval/mode2_diagnostics.py` 輸出 ASCII JSON，包含中心裁切邊界、保留面積比例與亮度統計；針對色彩預補償附加藍光通道飽和指標，針對黑底二值化輸出則附加連通元件數量。可接受影像檔案或合成測試卡，且不寫入任何檔案。
+- `eval/legibility.py generate` 產生四種模擬表單與比較組組合。`answer_key.json` 記錄圖表雜湊值以及 `sim_first` 與 `enhanced_first` 兩套施測順序表。`audit_legibility_scores(entries)` 保留去識別化配對紀錄，含表單、順序、裁切覆蓋率、圖表雜湊值與顯示設定；區分已讀、無法辨識與缺漏圖表，並依眼疾條件與呈現順序回報完整配對的勝出次數。`score` 指令會將此稽核結果與舊版分數摘要一併發布，並在選擇寫入結果紀錄時納入存檔。
+- `eval/records.py` 提供 `write_record(dict) -> Path`。`work/results/` 底下的結果紀錄皆不可變。
