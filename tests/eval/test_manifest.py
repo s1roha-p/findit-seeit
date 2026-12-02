@@ -32,7 +32,7 @@ def manifest_rows(tmp_path):
             "session": session,  # Multiple files may belong to the same capture session.
             "split": split,  # Keep every file from one session on the same side.
             "sha256": hashlib.sha256(payload).hexdigest(),  # Digest of exact image bytes.
-            "consent": "synthetic fixture",  # Generated media contains no personal data.
+            "consent": "mockup",  # Coded consent taxonomy (self, resident-spoken, mockup).
             "size_band": band,  # Expected text-size aggregation bucket.
             "ground_truth": "\u6e2c\u8a66\nSample, card",  # UTF-8 quoting round trip.
         })
@@ -85,8 +85,8 @@ def test_assign_session_splits_rejects_invalid_inputs(sessions, options):
         manifest.assign_session_splits(sessions, **options)
 
 
-def test_write_manifest_round_trip_and_explicit_overwrite(tmp_path, manifest_rows):
-    """Keep required headers first, sort extras, and preserve UTF-8 field values."""
+def test_write_manifest_round_trip_and_write_once_immutability(tmp_path, manifest_rows):
+    """Keep required headers first, sort extras, preserve UTF-8 values, and enforce write-once (A-016)."""
     destination = tmp_path / "nested" / "manifest.csv"  # Parent initially absent.
     rows = [{**row, "z_extra": "extra-z", "a_extra": "extra-a"} for row in manifest_rows]
     assert manifest.write_manifest(rows, str(destination)) == destination
@@ -98,9 +98,8 @@ def test_write_manifest_round_trip_and_explicit_overwrite(tmp_path, manifest_row
     with pytest.raises(FileExistsError):
         manifest.write_manifest(rows[:1], destination)
     assert destination.read_bytes() == before
-    assert manifest.write_manifest(rows[:1], destination, overwrite=True) == destination
     # Resolve image paths against the explicit base after moving the CSV one level deeper.
-    assert manifest.validate_manifest(destination, base_dir=str(tmp_path))["total_rows"] == 1
+    assert manifest.validate_manifest(destination, base_dir=str(tmp_path))["total_rows"] == 4
 
 
 def test_validate_manifest_returns_protocol_summary(tmp_path, manifest_rows):
@@ -241,3 +240,118 @@ def test_split_sessions_cli_prints_mapping(capsys):
     with pytest.raises(SystemExit) as caught:
         manifest.main(["split-sessions", "--sessions", "one,two", "--dev-ratio", "0"])
     assert caught.value.code != 0
+
+
+def test_validate_manifest_rejects_bad_consent_bad_session_surplus_cells_and_exif(tmp_path, manifest_rows):
+    """Reject free-text consent, non-neutral sessions, surplus CSV columns, and JPEG EXIF (A-001/A-004/A-005)."""
+    from PIL import Image
+
+    # 1. Free-text consent note is rejected under VALID_CONSENT_CODES.
+    bad_consent = tmp_path / "bad_consent.csv"
+    _write_csv(bad_consent, [{**manifest_rows[0], "consent": "grandma spoken yes"}])
+    with pytest.raises(ValueError, match="consent"):
+        manifest.validate_manifest(bad_consent, base_dir=tmp_path)
+
+    # 2. Session ID with whitespace or uppercase is rejected under NEUTRAL_SESSION_RE.
+    for bad_sid in ("Room 1", "WangFamily"):
+        bad_sess = tmp_path / "bad_sess.csv"
+        _write_csv(bad_sess, [{**manifest_rows[0], "session": bad_sid}])
+        with pytest.raises(ValueError, match="session"):
+            manifest.validate_manifest(bad_sess, base_dir=tmp_path)
+
+    # 3. Unquoted comma producing surplus columns (None key) is rejected cleanly.
+    surplus_csv = tmp_path / "surplus.csv"
+    r0 = manifest_rows[0]
+    surplus_csv.write_text(
+        ",".join(COLUMNS)
+        + f"\n{r0['file']},{r0['session']},{r0['split']},{r0['sha256']},{r0['consent']},{r0['size_band']},a,b\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="column"):
+        manifest.validate_manifest(surplus_csv, base_dir=tmp_path)
+
+    # 4. JPEG carrying EXIF orientation + metadata fails validation, and sanitize strips it with baked pixels.
+    exif_jpg = tmp_path / "raw_exif.jpg"
+    src_img = Image.new("RGB", (40, 20), (15, 30, 45))
+    exif = src_img.getexif()
+    exif[274] = 6  # Rotate 90 CW / portrait EXIF tag
+    src_img.save(exif_jpg, format="JPEG", exif=exif)
+    assert manifest.has_image_exif(exif_jpg) is True
+
+    exif_manifest = tmp_path / "exif_manifest.csv"
+    _write_csv(
+        exif_manifest,
+        [
+            {
+                "file": exif_jpg.name,
+                "session": "s01",
+                "split": "dev",
+                "sha256": hashlib.sha256(exif_jpg.read_bytes()).hexdigest(),
+                "consent": "self",
+                "size_band": "small",
+                "ground_truth": "ABC",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="EXIF"):
+        manifest.validate_manifest(exif_manifest)
+
+    # Sanitize writes a metadata-free rotated portrait image (20x40) with zero EXIF.
+    clean_jpg = tmp_path / "clean.jpg"
+    clean_sha = manifest.sanitize_image_strip_metadata(exif_jpg, clean_jpg)
+    assert manifest.has_image_exif(clean_jpg) is False
+    with Image.open(clean_jpg) as clean_im:
+        assert clean_im.size == (20, 40)
+    clean_manifest = tmp_path / "clean_manifest.csv"
+    _write_csv(
+        clean_manifest,
+        [
+            {
+                "file": clean_jpg.name,
+                "session": "s01",
+                "split": "dev",
+                "sha256": clean_sha,
+                "consent": "self",
+                "size_band": "small",
+                "ground_truth": "ABC",
+            }
+        ],
+    )
+    assert manifest.validate_manifest(clean_manifest)["total_rows"] == 1
+
+
+def test_assign_session_splits_pinned_dev_keeps_pilot_sessions_in_dev(tmp_path, capsys):
+    """Pinning dev sessions keeps pilot sessions out of test even when new sessions arrive (A-008)."""
+    planned = [f"s{idx:02d}" for idx in range(1, 16)]
+    pinned = ("s01", "s02")
+    mapping = manifest.assign_session_splits(planned, dev_ratio=0.6, seed=0, pinned_dev=pinned)
+    assert mapping["s01"] == "dev" and mapping["s02"] == "dev"
+    assert sum(1 for v in mapping.values() if v == "test") == 6
+
+    # Adding two extra sessions leaves pinned_dev sessions in dev.
+    extended = [*planned, "s16", "s17"]
+    mapping_ext = manifest.assign_session_splits(extended, dev_ratio=0.6, seed=0, pinned_dev=pinned)
+    assert mapping_ext["s01"] == "dev" and mapping_ext["s02"] == "dev"
+
+    # CLI --pinned-dev + --out records metadata exclusively and refuses overwrite.
+    out_json = tmp_path / "split_plan.json"
+    assert (
+        manifest.main(
+            [
+                "split-sessions",
+                "--sessions",
+                ",".join(planned),
+                "--pinned-dev",
+                "s01,s02",
+                "--out",
+                str(out_json),
+            ]
+        )
+        == 0
+    )
+    saved = json.loads(out_json.read_text(encoding="utf-8"))
+    assert saved["pinned_dev"] == ["s01", "s02"]
+    assert saved["splits"] == mapping
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        manifest.main(["split-sessions", "--sessions", "s01,s02", "--out", str(out_json)])

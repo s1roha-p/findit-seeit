@@ -41,15 +41,16 @@
 
 ## 2. 同意紀錄與無路人入鏡規則
 
-- **明確同意紀錄（`consent` 欄位）**：
-  - 居家或書桌場景照片須由居住於該處之組員拍攝，或事前取得住戶口頭同意。
-  - 若有志願者協助（例如長輩親屬），須經本人同意且有家屬在場。
-  - 標註 CSV 的 `consent` 欄位**不可留白**，須填入簡明同意註記（例如 `team_member_self_2026-12-02` 或 `resident_spoken_consent_2026-12-02`）；該欄位內容絕不會被腳本印出至終端機 JSON 摘要。
+- **代碼化同意標記與中性識別碼（`A-004`）：**
+  - 標註 CSV 的 `consent` 欄位**不可留白**，限填三種核可代碼：`self`、`resident-spoken` 或 `mockup`；真實姓名與日期一律離庫記錄於本組私人同意紀錄冊，該欄位絕不出現於終端機 JSON 摘要。
+  - `session` ID（`^[a-z0-9][a-z0-9_-]*$`）與相對 `file` 路徑區段須全面使用中性小寫／ASCII 命名（不可含空白或真實姓名）。
+- **雜湊前清除 EXIF／GPS（`A-005`）：** 計算雜湊與 `init-labels` 前，須先透過 `scripts/build_manifest.py sanitize` 將照片依旋轉標籤重編碼並剝除 EXIF／GPS／XMP；驗證器會拒絕仍含 EXIF 之原始照片。
 - **零路人與人臉入鏡**：
   - 畫面中**禁止出現任何未同意者之人臉或旁觀者**；若不慎入鏡，須立即刪除並重拍。
-- **原始照片存放位置**：
-  - 所有原始照片僅存放於本機 `data/raw/<session>/`（受 `.gitignore` 排除，絕不提交至 git），組員間請透過本組私人雲端硬碟共享。
-  - 若有組員或志願者撤回同意，依 [`DATA_POLICY.md`](DATA_POLICY.md) 立即自 `data/raw/` 與私人雲端刪除檔案、自清單移除對應列，並於 `PROGRESS.md` 留下紀錄。
+- **原始照片與側錄檔存放位置**：
+  - 所有 sanitized 原始照片僅存放於本機 `data/raw/<session>/`（受 `.gitignore` 排除，絕不提交至 git），組員間請透過本組私人雲端硬碟共享。
+  - `data/private/` 用於存放真實非模擬 `drug_bag` 的 `--ground-truth-sidecar` JSON 側錄檔（`split.csv` 僅留存 `sha256:<64hex>`）以及由 `data/raw/` 衍生之影像（`ensure_safe_derived_output`，`A-007`）。
+  - 若有組員或志願者撤回同意，依 [`DATA_POLICY.md`](DATA_POLICY.md) 立即自 `data/raw/`、`data/private/` 與私人雲端刪除檔案、以新清單移除對應列，並於 `PROGRESS.md` 留下紀錄。
 
 ---
 
@@ -70,8 +71,8 @@
 模式二在啟用 `cataract`（預設 2 倍放大）與 `amd`（預設 3 倍放大）時，會以影像中心區域為基準進行裁切放大（詳見 [`eval/mode2_diagnostics.py`](../../eval/mode2_diagnostics.py) 與 [`eval/dev_pilot.py`](../../eval/dev_pilot.py)）：
 
 1. **將目標文字置中**：拍攝時請將欲辨識的目標文字段落置於畫面中央安全區，避免文字過於貼近畫面四邊，以免 2x／3x 中心裁切後目標文字掉出視野。
-2. **如實記錄 `target_in_crop`**：在標註 CSV 中可填入 `true`、`false` 或 `unknown`。若於實際放大檢視時發現目標文字已被裁切流失，應誠實標記為 `false`，交由 [`eval/dev_pilot.py`](../../eval/dev_pilot.py) 的第 2 列構圖規則觸發 `prioritize_framing` 檢核，**切勿事後依 OCR 分數挑選或刪除照片**。
-3. **撰寫標準答案（`ground_truth`）**：每張照片僅需人工輸入一次目標區域的正確文字（支援完整繁體中文 UTF-8），並與畫面實際文字一致。
+2. **填寫 `target_box` 與如實記錄 `target_in_crop`**：建議填入來源像素座標 `target_box`（`"x1,y1,x2,y2"`），讓 [`eval/eval_mode2_ocr.py`](../../eval/eval_mode2_ocr.py) 依各預設縮放倍率自動計算幾何裁切覆蓋（`A-011`）。亦可手動填入 `true`、`false` 或 `unknown`，交由 [`eval/dev_pilot.py`](../../eval/dev_pilot.py) 的第 2 列構圖規則觸發 `prioritize_framing` 檢核，**切勿事後依 OCR 分數挑選或刪除照片**。
+3. **撰寫標準答案（`ground_truth`）**：每張照片依由上而下、由左而右閱讀順序鍵入一次目標區域正確文字（UTF-8）。OCR 評分預設採 `--cer-normalization nfkc_no_whitespace` 自動正規化全形／半形標點與空白（`A-009`），且可僅於 `dev` 檢視 `cer_original` 排除鍵入錯誤。
 
 ---
 
@@ -113,6 +114,16 @@ data/raw/
     ...
 ```
 
+### 步驟 0.5：清除 EXIF／GPS 並套用旋轉方向（`sanitize`，`A-005`）
+
+計算雜湊值與產出標註範本前，請先為所有實拍照片套用旋轉標籤並剝除 EXIF／GPS／XMP：
+
+```powershell
+conda run -n findsee --no-capture-output python scripts/build_manifest.py sanitize `
+  --raw-dir work/tmp/unsanitized_raw `
+  --out-dir data/raw
+```
+
 ### 步驟 1：產生標註範本 CSV（`init-labels`）
 
 掃描 `data/raw/` 並驗證每張影像皆可由 Pillow 正常解碼、計算 SHA-256 雜湊值，同時回報重複檔案群組（`duplicate_sha256_groups`）：
@@ -134,19 +145,20 @@ conda run -n findsee --no-capture-output python scripts/build_manifest.py init-l
 | `file` | 自動產生 | 相對於 `raw_dir` 之 POSIX 路徑（如 `s01_roomA_20261202/small_01.jpg`），勿改為絕對路徑或 `..` |
 | `session` | 自動產生 | 獨立場次識別碼（如 `s01_roomA_20261202`） |
 | `sha256` | 自動產生 | 64 字元小寫十六進位雜湊值（若清空則建置時自動重算；若留存須與檔案一致） |
-| `consent` | **必填** | 同意紀錄註記（不可留白，如 `team_member_self_2026-12-02`） |
+| `consent` | **必填** | 限填代碼：`self`、`resident-spoken` 或 `mockup`（真實姓名另置庫外同意紀錄冊，`A-004`） |
 | `size_band` | **必填** | 限填 `small`、`medium` 或 `large` |
-| `ground_truth` | **必填** | 目標區域正確文字（UTF-8 繁體中文，不可留白） |
+| `ground_truth` | **必填** | 目標區域正確文字（UTF-8 繁體中文，不可留白；真實 `drug_bag` 請搭配側錄檔） |
 | `doc_type` | 選填 | 限填 `drug_bag`、`appointment_slip`、`menu`、`price_tag`、`other` |
 | `redacted_checked` | **必填** | 完成實體遮蔽檢核後方可填 `yes`（其他值皆會被阻擋） |
 | `target_in_crop` | 選填 | 限填 `true`、`false` 或 `unknown` |
+| `target_box` | 選填 | 目標文字來源座標 `"x1,y1,x2,y2"`，供不同縮放倍率自動計算幾何裁切（`A-011`） |
 | `notes` | 選填 | 拍攝光線、距離或異常狀況備註 |
 
-> 若希望手動指定各場次的 `dev`／`test` 切分，可於標註 CSV 新增 `split` 欄位並為**每一列**填寫 `dev` 或 `test`（同一場次不可跨切分）；若未提供 `split` 欄位，下一步會自動呼叫 [`eval/manifest.py`](../../eval/manifest.py) 的 `assign_session_splits` 以預設 `60/40` 比例進行場次切分。
+> 若希望手動指定各場次的 `dev`／`test` 切分，可於標註 CSV 新增 `split` 欄位並為**每一列**填寫 `dev` 或 `test`（同一場次不可跨切分）；若未提供 `split` 欄位，下一步會自動呼叫 [`eval/manifest.py`](../../eval/manifest.py) 的 `assign_session_splits` 以預設 `60/40` 比例進行場次切分（新增場次時可加 `--pinned-dev` 鎖定既有 `dev` 場次，`A-008`）。
 
 ### 步驟 3：建置不可覆寫之資料清單（`build`）
 
-將填妥的標註 CSV 驗證並建置為正式清單 `data/manifests/split.csv`（請先確認已取得使用者同意寫入 `data/`）：
+將填妥的標註 CSV 驗證並建置為正式清單 `data/manifests/split.csv`（請先確認已取得使用者同意寫入 `data/`；若含真實非模擬 `drug_bag` 藥袋照片，請額外傳入 `--ground-truth-sidecar data/private/gt_sidecar.json`）：
 
 ```powershell
 conda run -n findsee --no-capture-output python scripts/build_manifest.py build `
@@ -176,7 +188,7 @@ conda run -n findsee --no-capture-output python scripts/build_manifest.py check-
 
 ### 步驟 5：銜接 `E1` 開發集評估、先導決策與人工閱讀測試
 
-1. **執行 `E1` 開發集三臂 OCR 評估（[`eval/eval_mode2_ocr.py`](../../eval/eval_mode2_ocr.py)）**：
+1. **執行 `E1` 開發集三臂 OCR 評估（[`eval/eval_mode2_ocr.py`](../../eval/eval_mode2_ocr.py)，預設 `--working-max-side 1280` 與 `--cer-normalization nfkc_no_whitespace`；`--split test` 僅限乾淨提交下搭配 `--tier E2 --write-record`）：**
 
    ```powershell
    conda run -n findsee --no-capture-output python eval/eval_mode2_ocr.py `
@@ -220,9 +232,10 @@ conda run -n findsee --no-capture-output python scripts/build_manifest.py check-
      --preset amd `
      --out-dir work/tmp/charts_amd
 
-   # 依讀者實測紀錄計分與稽核（區分 read / unreadable / missing）
+   # 依讀者實測紀錄計分與稽核（區分 read / unreadable / missing；配合 --answer-key 核對表單雜湊）
    conda run -n findsee --no-capture-output python eval/legibility.py score `
      --input work/tmp/reader_scores.json `
+     --answer-key work/tmp/charts_amd/answer_key.json `
      --tier E1
    ```
 

@@ -3,6 +3,7 @@
 import csv  # Write temporary UTF-8 manifests with the standard CSV dialect.
 import hashlib  # Compute fixture digests independently of the evaluator.
 import json  # Inspect CLI output and saved records without relying on formatting.
+import subprocess  # Build temporary git repositories for real E2 provenance tests.
 from dataclasses import asdict, replace  # Compare frozen preset fields across variants.
 from datetime import datetime, timezone  # Freeze the test record ID across two invocations.
 from pathlib import Path  # Compare resolved fixture and record paths.
@@ -15,8 +16,8 @@ import pytest  # Supply fixtures, exception assertions and parametrized cases.
 from eval import eval_mode2_ocr as evaluator  # The module under test.
 from findsee.mode2.presets import get_preset  # Obtain a known frozen baseline.
 
-# Declare the frozen manifest columns independently of the script's constants.
-FIELDS = ("file", "session", "split", "sha256", "size_band", "ground_truth")
+# Declare the canonical 7-column manifest schema independently of the script's constants.
+FIELDS = ("file", "session", "split", "sha256", "consent", "size_band", "ground_truth")
 
 
 def _card(path, *, level=30):
@@ -31,13 +32,15 @@ def _card(path, *, level=30):
     return frame  # Lossless formats should decode to these exact pixels.
 
 
-def _entry(path, *, split="dev", band="small", reference="AB"):
+def _entry(path, *, split="dev", band="small", reference="AB", session=None, consent="mockup"):
     """Label a fixture with its current encoded hash and synthetic ground truth."""
+    resolved_session = session if session is not None else ("synthetic-dev" if split == "dev" else "synthetic-test")
     return {
-        "file": path.name,  # Relative to the manifest unless the caller overrides the base.
-        "session": "synthetic-session",  # All default fixtures share one capture session.
+        "file": path.name,  # Relative neutral ASCII path beside base_dir / manifest.
+        "session": resolved_session,  # Neutral lowercase ASCII session identifier (no leakage).
         "split": split,  # Dataset subset the fixture contributes to.
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),  # Digest of encoded bytes.
+        "consent": consent,  # Coded consent provenance (A-004).
         "size_band": band,  # Text-size band used for grouping.
         "ground_truth": reference,  # Fake text used for CER.
     }
@@ -63,21 +66,113 @@ def _cli_args(manifest, *, split="dev", condition="cataract"):
     ]
 
 
-def test_load_manifest_validates_only_selected_split_and_resolves_unicode_path(tmp_path):
-    """An explicit base resolves a Unicode image while unselected errors are ignored."""
-    # Place the image away from the manifest to exercise explicit base resolution.
-    base = tmp_path / "images"
+def test_load_manifest_validates_whole_file_and_resolves_unicode_dir(tmp_path):
+    """An explicit Unicode base resolves neutral files cleanly when the whole CSV is valid."""
+    # Place the image in a Unicode base directory away from the manifest.
+    base = tmp_path / "images_\u6e2c\u8a66"
     base.mkdir()
-    photo = base / "card_\u6e2c\u8a66.png"  # Encode the filename with escapes in source.
+    photo = base / "card.png"
+    other = base / "other.png"
     _card(photo)
-    # Include quoted Unicode multiline text and a malformed row in the other split.
-    selected = _entry(photo, reference="\u6e2c\u8a66,\nAB")
-    excluded = dict(selected, file="absent.png", split="test", size_band="bad")
-    manifest = _manifest(tmp_path, [excluded, selected])
+    _card(other, level=40)
+    # Include quoted Unicode multiline text and a valid second-split row with its own session.
+    selected = _entry(photo, reference="\u6e2c\u8a66,\nAB", session="s01")
+    unselected = _entry(other, split="test", session="s02")
+    manifest = _manifest(tmp_path, [unselected, selected])
     rows = evaluator.load_manifest(str(manifest), split="dev", base_dir=str(base))
     assert len(rows) == 1  # Only the development image is returned.
     assert all(rows[0][key] == value for key, value in selected.items())  # CSV values survive parsing.
     assert Path(rows[0]["resolved_path"]) == photo.resolve()  # Absolute Unicode target.
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        "blank_consent",
+        "cross_split_leak",
+        "mistyped_split",
+        "surplus_csv_cell",
+        "duplicate_file",
+        "invalid_unselected_crop",
+        "invalid_unselected_box",
+    ],
+)
+def test_load_manifest_rejects_whole_file_and_unselected_defects(tmp_path, defect):
+    """Every A-001 / whole-file invariant is enforced regardless of which split holds the defect."""
+    p1 = tmp_path / "a.png"
+    p2 = tmp_path / "b.png"
+    _card(p1, level=30)
+    _card(p2, level=40)
+    d1 = hashlib.sha256(p1.read_bytes()).hexdigest()
+    d2 = hashlib.sha256(p2.read_bytes()).hexdigest()
+
+    header = "file,session,split,sha256,consent,size_band,ground_truth"
+    if defect == "invalid_unselected_crop":
+        header += ",target_in_crop"
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,AB,yes",
+            f"b.png,s02,test,{d2},mockup,small,AB,bad_token",
+        ]
+    elif defect == "invalid_unselected_box":
+        header += ",target_box"
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,AB,",
+            f"b.png,s02,test,{d2},mockup,small,AB,not_a_box",
+        ]
+    elif defect == "blank_consent":
+        lines = [
+            f"a.png,s01,dev,{d1},,small,AB",
+            f"b.png,s02,test,{d2},mockup,small,AB",
+        ]
+    elif defect == "cross_split_leak":
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,AB",
+            f"b.png,s01,test,{d2},mockup,small,AB",
+        ]
+    elif defect == "mistyped_split":
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,AB",
+            f"b.png,s02,Test,{d2},mockup,small,AB",
+        ]
+    elif defect == "surplus_csv_cell":
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,take three,after meals",
+            f"b.png,s02,test,{d2},mockup,small,AB",
+        ]
+    else:  # duplicate_file
+        lines = [
+            f"a.png,s01,dev,{d1},mockup,small,AB",
+            f"a.png,s01,dev,{d1},mockup,small,AB",
+        ]
+    manifest = tmp_path / "bad_split.csv"
+    manifest.write_text("\n".join([header, *lines]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        evaluator.load_manifest(manifest, split="dev")
+
+
+def test_load_manifest_resolves_sidecar_and_rejects_missing_or_mismatch(tmp_path):
+    """Sidecar sha256 pointers resolve verified plaintext only when a matching sidecar is supplied."""
+    photo = tmp_path / "rx.png"
+    _card(photo, level=35)
+    img_sha = hashlib.sha256(photo.read_bytes()).hexdigest()
+    secret_gt = "\u6bcf\u65e5\u4e00\u6b21"
+    gt_sha = hashlib.sha256(secret_gt.encode("utf-8")).hexdigest()
+    manifest = _manifest(
+        tmp_path,
+        [_entry(photo, consent="self", reference=f"sha256:{gt_sha}")],
+    )
+    with pytest.raises(ValueError, match="ground_truth_sidecar"):
+        evaluator.load_manifest(manifest, split="dev")
+
+    bad_sidecar = tmp_path / "bad_sidecar.json"
+    bad_sidecar.write_text(json.dumps({img_sha: "tampered"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        evaluator.load_manifest(manifest, split="dev", ground_truth_sidecar=bad_sidecar)
+
+    sidecar = tmp_path / "sidecar.json"
+    sidecar.write_text(json.dumps({img_sha: secret_gt}, ensure_ascii=True), encoding="utf-8")
+    rows = evaluator.load_manifest(manifest, split="dev", ground_truth_sidecar=sidecar)
+    assert rows[0]["ground_truth"] == secret_gt
 
 
 def test_load_manifest_uses_repo_fallback(tmp_path, monkeypatch):
@@ -130,8 +225,8 @@ def test_load_manifest_rejects_invalid_inputs(tmp_path, monkeypatch, problem):
         evaluator.load_manifest(manifest, split=split, verify_hashes=False)
 
 
-def test_load_manifest_accepts_optional_crop_labels_only_for_selected_rows(tmp_path):
-    """Validate crop label aliases while preserving the loader's string values."""
+def test_load_manifest_accepts_optional_crop_labels_for_valid_manifest(tmp_path):
+    """Validate crop label aliases across the whole CSV while returning only the selected split."""
     assert evaluator.MANIFEST_FIELDS == FIELDS  # A crop annotation is never a required CSV column.
     labels = ("TrUe", "1", "YeS", "FaLsE", "0", "nO", "", " \t ")  # True, false, and unspecified aliases.
     selected = []  # Keep a distinct image for each selected CSV row.
@@ -139,11 +234,13 @@ def test_load_manifest_accepts_optional_crop_labels_only_for_selected_rows(tmp_p
         photo = tmp_path / f"crop_{index}.png"  # Use only synthetic cards.
         _card(photo, level=30 + index)  # Distinct input bytes and digest for each label.
         selected.append(dict(_entry(photo), target_in_crop=label))
-    excluded = dict(selected[0], split="test", file="other.png", target_in_crop="unknown")
+    other = tmp_path / "other.png"
+    _card(other, level=99)
+    unselected = dict(_entry(other, split="test", session="other-test"), target_in_crop="false")
     fields = (*FIELDS, "target_in_crop")  # This manifest opts in to the extra column.
-    manifest = _manifest(tmp_path, [excluded, *selected], fields=fields)
+    manifest = _manifest(tmp_path, [unselected, *selected], fields=fields)
     rows = evaluator.load_manifest(manifest, split="dev")
-    assert len(rows) == len(labels)  # The malformed row belongs to the other split.
+    assert len(rows) == len(labels)  # Only the requested dev split rows are returned.
     assert all(isinstance(row["target_in_crop"], str) for row in rows)
     result = evaluator.evaluate_preset(rows, condition="amd", preset="amd", ocr_backend=lambda _image: "AB")
     assert [item["target_in_crop"] for item in result["per_item"]] == [
@@ -301,7 +398,7 @@ def test_evaluate_preset_arms_and_summary(tmp_path, monkeypatch):
             "file", "size_band", "cer_original", "cer_original_sim", "cer_enhanced_sim", "improved",
             "session", "target_in_crop", *audit_fields,
         }
-        assert item["session"] == "synthetic-session"  # Preserve the source session identifier.
+        assert item["session"] == "synthetic-dev"  # Preserve the source session identifier.
         assert item["target_in_crop"] is None  # These rows use the legacy CSV columns.
     assert outcome["session_summary"] == evaluator.summarize_by_session(items)  # Public top-level audit.
 
@@ -469,7 +566,7 @@ def test_compare_denoisers_reuses_each_rows_baselines(tmp_path, monkeypatch):
     for result in actual.values():
         # Exercise the audit fields in both serialized parity paths with non-default labels.
         assert [item["target_in_crop"] for item in result["per_item"]] == [True, False]
-        assert list(result["session_summary"]["sessions"]) == ["second-session", "synthetic-session"]
+        assert list(result["session_summary"]["sessions"]) == ["second-session", "synthetic-dev"]
     assert json.dumps(actual) == json.dumps(expected)  # Preserve values, nulls, schemas, and key order.
 
 
@@ -490,13 +587,35 @@ def test_main_rejects_unverified_or_development_e2(tmp_path, split, extra):
     assert list(tmp_path.iterdir()) == []  # No output files appear on this path.
 
 
+@pytest.mark.parametrize(
+    "args_builder",
+    [
+        lambda m: _cli_args(m, split="test", condition="amd"),
+        lambda m: _cli_args(m, split="test", condition="amd") + ["--tier", "E2"],
+        lambda m: _cli_args(m, split="test", condition="amd") + ["--tier", "E2", "--write-record", "--zoom", "1.5"],
+        lambda m: _cli_args(m, split="test", condition="amd") + ["--tier", "E2", "--write-record", "--denoisers", "median,nlm"],
+        lambda m: _cli_args(m, split="dev", condition="amd") + ["--supersedes", "20261205T000000Z_C_mode2-ocr-amd"],
+    ],
+)
+def test_main_enforces_e2_and_sealed_test_gates_before_manifest(tmp_path, monkeypatch, args_builder):
+    """Sealed test split, unregistered E2 presets, and un-persisted E2 fail before manifest I/O."""
+    read_manifest = Mock(side_effect=AssertionError("unexpected manifest read"))
+    monkeypatch.setattr(evaluator, "load_manifest", read_manifest)
+    with pytest.raises(SystemExit) as error:
+        evaluator.main(args_builder(tmp_path / "missing.csv"), results_dir=tmp_path)
+    assert error.value.code != 0
+    read_manifest.assert_not_called()
+
+
 @pytest.mark.parametrize("suffix,extra", [(".png", []), (".bmp", ["--denoisers", "median,nlm"])])
 def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
     """Unicode paths decode losslessly and stdout contains JSON metrics without a saved record."""
-    # Use a Unicode path in both the single-preset and comparison CLI routes.
-    photo = tmp_path / ("card_\u6e2c\u8a66" + suffix)
+    # Place the manifest and neutral ASCII photo inside a Unicode folder to verify Unicode I/O.
+    work_dir = tmp_path / "unicode_\u6e2c\u8a66"
+    work_dir.mkdir()
+    photo = work_dir / ("card" + suffix)
     original = _card(photo)  # Reference pixels expected in the shared original arm.
-    manifest = _manifest(tmp_path, [_entry(photo, reference="private-reference")])
+    manifest = _manifest(work_dir, [_entry(photo, reference="private-reference")])
     seen = []
 
     def fake_ocr(image):
@@ -505,10 +624,10 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
         return "private-hypothesis"  # Sentinel to check that transcripts are omitted.
 
     # Compare file snapshots including existing fixture bytes to detect unexpected writes.
-    before = {path: path.read_bytes() for path in tmp_path.iterdir()}
+    before = {path: path.read_bytes() for path in work_dir.iterdir()}
     args = _cli_args(manifest, condition="amd") + extra
     assert evaluator.main(args, ocr_backend=fake_ocr, results_dir=tmp_path / "results") == 0
-    raw = capsys.readouterr().out  # JSON must be ASCII-safe even with the Unicode label.
+    raw = capsys.readouterr().out  # JSON must be ASCII-safe even with the Unicode path.
     assert raw.isascii()
     output = json.loads(raw)
     assert output["record_id"] is None  # Persistence requires explicit opt-in.
@@ -516,53 +635,69 @@ def test_main_prints_ascii_json_without_writes(tmp_path, capsys, suffix, extra):
     assert "private-reference" not in raw and "private-hypothesis" not in raw
     assert len(seen) == (4 if extra else 3)  # Two baselines plus one call per requested variant.
     assert any(np.array_equal(frame, original) for frame in seen)  # An original arm decodes losslessly.
-    assert set(tmp_path.iterdir()) == set(before)  # No new files or directories.
+    assert set(work_dir.iterdir()) == set(before)  # No new files or directories.
     assert all(path.read_bytes() == content for path, content in before.items())  # No overwrites.
 
 
-def test_main_opt_in_record_is_immutable(tmp_path, capsys, monkeypatch):
-    """The opted-in run records protocol metadata and rejects a duplicate ID."""
-    rows = []  # Three held-out photos belong to only two distinct sessions.
+def test_main_opt_in_record_is_immutable_and_supersedes_gated(tmp_path, capsys, monkeypatch):
+    """Persisted E2 records log provenance, block un-superseded repeats, and support --supersedes."""
+    rows = []  # Three held-out photos belong to two distinct sessions.
     for index, session in enumerate(("session-one", "session-two", "session-one")):
         photo = tmp_path / f"card_{index}.png"  # Give each row a distinct synthetic fixture.
         _card(photo, level=30 + index)  # Distinct input bytes and digest for every held-out row.
-        rows.append(dict(_entry(photo, split="test", reference="private-reference"), session=session))
-    manifest = _manifest(tmp_path, rows)  # Use the legacy columns to exercise record compatibility.
+        rows.append(_entry(photo, split="test", reference="private-reference", session=session))
+    manifest = _manifest(tmp_path, rows)
     result_dir = tmp_path / "results"  # Write only to a descendant of tmp_path.
     real_make_id = evaluator.make_record_id  # Public ID helper remains in use.
 
     def frozen_id(part, slug):
-        """Use a fixed UTC second to exercise collision handling deterministically."""
+        """Use a fixed UTC second for the initial persisted record."""
         return real_make_id(part, slug, utc_now=datetime(2026, 12, 5, tzinfo=timezone.utc))
+
+    def next_id(part, slug):
+        """Advance UTC timestamp by 1 minute for explicit supersession."""
+        return real_make_id(part, slug, utc_now=datetime(2026, 12, 5, 0, 1, tzinfo=timezone.utc))
 
     def fake_ocr(image):
         """Return a sentinel transcript so the record can be checked for leakage."""
         return "private-hypothesis"
 
     monkeypatch.setattr(evaluator, "make_record_id", frozen_id)
+    monkeypatch.setattr(evaluator, "_git_revision", lambda: "a" * 40)
+    monkeypatch.setattr(evaluator, "_manifest_git_blob", lambda _p: "b" * 40)
     args = _cli_args(manifest, split="test") + ["--tier", "E2", "--write-record"]
     assert evaluator.main(args, ocr_backend=fake_ocr, results_dir=result_dir) == 0
     output = json.loads(capsys.readouterr().out)  # Reported record location and ID.
     record_path = Path(output["record_path"])
     assert record_path == result_dir / f"{output['record_id']}.json"
-    content = record_path.read_bytes()  # Preserve exact bytes for the repeat invocation.
+    content = record_path.read_bytes()  # Preserve exact bytes across failed repeat runs.
     record = json.loads(content)
     assert record["id"] == output["record_id"]
     assert record["part"] == "C" and record["tier"] == "E2"
     assert record["dataset"]["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert record["dataset"]["manifest_git_blob"] == "b" * 40
     assert record["dataset"]["split"] == "test" and record["dataset"]["n"] == 3
     assert record["dataset"]["session_count"] == 2  # Distinct sessions, independent of photo count.
     assert record["config"]["preset"] == "cataract"  # Default preset follows the condition.
     assert record["config"]["ocr_engine"] == "paddleocr:chinese_cht"
+    assert record["config"]["cer_normalization"] == "nfkc_no_whitespace"
+    assert record["config"]["working_max_side"] == 1280
     assert record["runs"] == 1
     for field in ("git_commit", "machine", "environment", "limitations", "command"):
         assert isinstance(record[field], str) and record[field].strip()  # Required evidence metadata.
     assert b'"ground_truth"' not in content  # The persisted report also omits the reference field.
     assert b"private-reference" not in content and b"private-hypothesis" not in content
+    # Duplicate E2 without --supersedes must fail even at a new timestamp.
+    monkeypatch.setattr(evaluator, "make_record_id", next_id)
     with pytest.raises(FileExistsError):
         evaluator.main(args, ocr_backend=fake_ocr, results_dir=result_dir)
     assert list(result_dir.iterdir()) == [record_path]  # One opted-in record survives.
-    assert record_path.read_bytes() == content  # Duplicate ID left the first record byte-identical.
+    assert record_path.read_bytes() == content
+    # Explicit --supersedes links the prior E2 record cleanly at a new timestamp.
+    assert evaluator.main(args + ["--supersedes", output["record_id"]], ocr_backend=fake_ocr, results_dir=result_dir) == 0
+    out2 = json.loads(capsys.readouterr().out)
+    rec2 = json.loads(Path(out2["record_path"]).read_bytes())
+    assert rec2["supersedes"] == output["record_id"]
 
 
 # Each option changes a different field from the AMD base, including explicit zero sharpening.
@@ -646,3 +781,120 @@ def test_cli_reports_preset_resolution_key_error_before_manifest(tmp_path, monke
     assert error.value.code != 0
     resolve.assert_called_once()
     read_manifest.assert_not_called()
+
+
+def test_main_write_record_failure_emits_metrics_to_stderr(tmp_path, capsys, monkeypatch):
+    """If write_record fails after OCR completes, stderr still preserves computed metrics."""
+    photo = tmp_path / "card.png"
+    _card(photo)
+    manifest = _manifest(tmp_path, [_entry(photo)])
+    monkeypatch.setattr(evaluator, "write_record", Mock(side_effect=OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        evaluator.main(_cli_args(manifest) + ["--write-record"], ocr_backend=lambda _img: "AB")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    err_payload = json.loads(captured.err)
+    assert err_payload["record_id"] is None
+    assert "disk full" in err_payload["record_error"]
+    assert err_payload["metrics"]["n"] == 1
+
+
+def test_main_e2_real_git_repo_clean_vs_dirty_provenance(tmp_path, capsys, monkeypatch):
+    """E2 requires a clean committed tree and committed manifest in a real git checkout (A-003)."""
+    repo = tmp_path / "repo"
+    manifests_dir = repo / "data" / "manifests"
+    images_dir = repo / "data" / "raw" / "s01"
+    manifests_dir.mkdir(parents=True)
+    images_dir.mkdir(parents=True)
+    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "tester@example.com"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Tester"], cwd=repo, check=True, capture_output=True)
+    (repo / ".gitignore").write_text("data/raw/\nwork/\n", encoding="utf-8")
+
+    photo = images_dir / "card.png"
+    _card(photo)
+    img_sha = hashlib.sha256(photo.read_bytes()).hexdigest()
+    manifest = manifests_dir / "split.csv"
+    with manifest.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow({
+            "file": "data/raw/s01/card.png",
+            "session": "s01",
+            "split": "test",
+            "sha256": img_sha,
+            "consent": "mockup",
+            "size_band": "small",
+            "ground_truth": "AB",
+        })
+    subprocess.run(["git", "add", ".gitignore", "data/manifests/split.csv"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    monkeypatch.setattr(evaluator, "REPO_ROOT", repo)
+    results_dir = repo / "work" / "results"
+    args = _cli_args(manifest, split="test", condition="amd") + ["--tier", "E2", "--write-record"]
+    assert evaluator.main(args, ocr_backend=lambda _img: "AB", results_dir=results_dir) == 0
+    rec_path = Path(json.loads(capsys.readouterr().out)["record_path"])
+    saved = json.loads(rec_path.read_text(encoding="utf-8"))
+    assert saved["dataset"]["manifest"] == "data/manifests/split.csv"
+    assert isinstance(saved["dataset"]["manifest_git_blob"], str) and len(saved["dataset"]["manifest_git_blob"]) == 40
+    assert "+" not in saved["git_commit"]
+
+    # Dirtying a tracked file causes E2 to refuse cleanly before touching manifest/OCR.
+    (repo / "notes.txt").write_text("untracked", encoding="utf-8")
+    with pytest.raises(SystemExit) as dirty_err:
+        evaluator.main(args, ocr_backend=lambda _img: "AB", results_dir=results_dir)
+    assert dirty_err.value.code != 0
+
+
+def test_main_cer_normalization_and_working_max_side(tmp_path, capsys, monkeypatch):
+    """CLI respects --cer-normalization and downscales oversized photos to working_max_side (A-009, A-010)."""
+    large_photo = tmp_path / "large.png"
+    large = np.full((1920, 2560, 3), 40, dtype=np.uint8)
+    large[400:1500, 600:1900] = 220
+    ok, enc = cv2.imencode(".png", large)
+    assert ok
+    large_photo.write_bytes(enc.tobytes())
+    manifest = _manifest(tmp_path, [_entry(large_photo, reference="A\uff11 B")])
+    seen_shapes = []
+
+    def observe_ocr(image):
+        seen_shapes.append(image.shape)
+        return "A1B"
+
+    # Default nfkc_no_whitespace normalizes full-width digits and strips whitespace -> CER 0.0.
+    assert evaluator.main(_cli_args(manifest, condition="amd"), ocr_backend=observe_ocr) == 0
+    out_norm = json.loads(capsys.readouterr().out)
+    assert out_norm["metrics"]["cer_original"] == 0.0
+    assert out_norm["metrics"]["cer_normalization"] == "nfkc_no_whitespace"
+    assert out_norm["metrics"]["working_max_side"] == 1280
+    assert seen_shapes and all(max(shape[:2]) == 1280 for shape in seen_shapes)
+
+    # Raw normalization keeps full-width digit + space distinct -> non-zero CER.
+    assert evaluator.main(
+        _cli_args(manifest, condition="amd") + ["--cer-normalization", "raw"],
+        ocr_backend=observe_ocr,
+    ) == 0
+    out_raw = json.loads(capsys.readouterr().out)
+    assert out_raw["metrics"]["cer_original"] > 0.0
+    assert out_raw["metrics"]["cer_normalization"] == "raw"
+
+
+def test_evaluate_preset_derives_target_in_crop_from_target_box_by_zoom(tmp_path):
+    """A target box inside 2x crop but outside 3x crop evaluates True at 2x and False at 3x (A-011)."""
+    photo = tmp_path / "framed.png"
+    frame = np.full((120, 120, 3), 30, dtype=np.uint8)
+    ok, enc = cv2.imencode(".png", frame)
+    assert ok
+    photo.write_bytes(enc.tobytes())
+    # 120x120 -> 2x crop [30, 90) vs 3x crop [40, 80); box (32, 32, 48, 48) fits 2x only.
+    manifest = _manifest(
+        tmp_path,
+        [dict(_entry(photo), target_box="32,32,48,48")],
+        fields=(*FIELDS, "target_box"),
+    )
+    rows = evaluator.load_manifest(manifest, split="dev")
+    res_2x = evaluator.evaluate_preset(rows, condition="cataract", preset="cataract", ocr_backend=lambda _img: "AB")
+    res_3x = evaluator.evaluate_preset(rows, condition="amd", preset="amd", ocr_backend=lambda _img: "AB")
+    assert res_2x["per_item"][0]["target_in_crop"] is True
+    assert res_3x["per_item"][0]["target_in_crop"] is False

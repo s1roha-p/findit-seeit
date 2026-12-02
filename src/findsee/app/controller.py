@@ -34,7 +34,7 @@ from findsee.mode2 import (  # Mode 2 enhancement, ROI handoff, presets, and med
     get_preset,
 )
 from findsee.mode2.cli import build_preset_from_args  # Unified preset + 6-override builder.
-from findsee.mode2.pipeline import _validate_image  # Shared (H, W, 3) uint8 H,W>=8 image validator.
+from findsee.mode2.pipeline import MIN_SIDE, _crop_center, _validate_image  # Crop and size invariants.
 from findsee.types import (  # Frozen shared dataclasses across Parts A, B, C, and D.
     Detection,
     Preset,
@@ -870,15 +870,24 @@ class AppController:
         # Run deterministic Mode 2 enhancement pipeline (never mutates image_bgr).
         enhanced_bgr: np.ndarray = enhance(image_bgr, preset)
 
-        # Execute optional OCR lazily and attach the mandatory medication safety disclaimer (B-17).
+        # Execute optional OCR lazily on the unmodified center crop matching preset.zoom (A-013),
+        # keeping thin Zh-TW strokes uncorrupted by binary_dark/sharpen filters plus B-17 disclaimer.
         if run_ocr:
+            ocr_crop_bgr: np.ndarray = _crop_center(image_bgr, preset.zoom).copy()
+            crop_h, crop_w = ocr_crop_bgr.shape[:2]
+            if crop_h < MIN_SIDE or crop_w < MIN_SIDE:
+                ocr_crop_bgr = cv2.resize(
+                    ocr_crop_bgr,
+                    (max(MIN_SIDE, crop_w), max(MIN_SIDE, crop_h)),
+                    interpolation=cv2.INTER_CUBIC,
+                )
             if self._ocr_fn is not None:
-                raw_ocr: str = self._ocr_fn(enhanced_bgr)
+                raw_ocr: str = self._ocr_fn(ocr_crop_bgr)
             else:
                 # Lazy import keeps controller startup and non-OCR paths free of paddleocr/eval.ocr.
                 from eval.ocr import read_text
 
-                raw_ocr = read_text(enhanced_bgr, lang="chinese_cht")
+                raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht")
             ocr_text: str | None = format_ocr_output(raw_ocr, include_disclaimer=True)
         else:
             ocr_text = None

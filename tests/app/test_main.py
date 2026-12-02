@@ -1,6 +1,7 @@
 """Check the Part D Gradio entry points without starting a server."""
 
 import asyncio
+from pathlib import Path
 import runpy
 import socket
 from unittest.mock import Mock
@@ -10,7 +11,8 @@ import pytest
 
 import findsee.app as app
 import findsee.app.main as app_main
-from findsee.app.controller import create_demo_controller
+from findsee.app.controller import AppController, DemoBackend, create_demo_controller
+from findsee.config import get_runtime_data_dir
 
 
 @pytest.fixture
@@ -123,3 +125,73 @@ def test_module_entrypoint_propagates_main_exit_code(monkeypatch: pytest.MonkeyP
         runpy.run_module("findsee.app", run_name="__main__")
     assert error.value.code == 23
     main.assert_called_once_with()
+
+
+def test_source_image_reset_and_sample_load_clear_outputs_without_change_hook(
+    guarded_build: Mock,
+) -> None:
+    """Loading sample or editing/clearing source image clears enhanced preview and OCR box (A-012)."""
+    demo = app_main.build_app()
+    fns = list(demo.fns.values())
+
+    # Identify the sample-button click and interactive source-image reset callbacks.
+    sample_fns = [fn for fn in fns if getattr(fn.fn, "__name__", "") == "_on_load_sample"]
+    reset_fns = [fn for fn in fns if getattr(fn.fn, "__name__", "") == "_on_source_image_reset"]
+    assert len(sample_fns) == 1
+    assert len(reset_fns) == 3
+
+    sample_fn = sample_fns[0]
+    assert len(sample_fn.outputs) == 4
+    sample_out = sample_fn.fn()
+    assert sample_out[0] is not None and sample_out[1] is None and sample_out[2] == ""
+
+    # Confirm interactive events use input/upload/clear (never .change) and include enhanced+OCR outputs.
+    triggers = {t[1] for fn in reset_fns for t in fn.targets}
+    assert triggers == {"input", "upload", "clear"}
+    for fn in reset_fns:
+        assert [type(comp).__name__ for comp in fn.outputs] == ["Image", "Textbox", "Textbox"]
+        assert fn.fn(None) == (None, "", "")
+
+    # Confirm clicking handoff switches tabs without a .change reset destroying enhanced handoff.
+    handoff_fns = [fn for fn in fns if getattr(fn.fn, "__name__", "") == "_on_handoff"]
+    assert len(handoff_fns) == 1
+    assert not any(
+        getattr(comp, "label", "") and "Mode 2" in getattr(comp, "label", "")
+        and any(t[1] == "change" for t in fn.targets)
+        for fn in fns
+        for comp in fn.inputs
+    )
+    guarded_build.assert_not_called()
+
+
+def test_privacy_cache_scoping_audio_visibility_and_share_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Scope Gradio cache under data/runtime, hide stub mic, and gate --share on non-stub (A-014)."""
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path / "data"))
+
+    stub_demo = app_main.build_app(controller=create_demo_controller())
+    assert stub_demo.GRADIO_CACHE == str(get_runtime_data_dir() / "gradio_cache")
+    assert not Path(stub_demo.GRADIO_CACHE).exists()  # Construction creates no dirs on disk.
+    stub_audio = [comp for comp in stub_demo.blocks.values() if isinstance(comp, gr.Audio)]
+    assert len(stub_audio) == 1 and stub_audio[0].visible is False
+
+    real_backend = DemoBackend()
+    real_backend.is_stub = False
+    real_controller = AppController(backend=real_backend)
+    real_demo = app_main.build_app(controller=real_controller)
+    real_audio = [comp for comp in real_demo.blocks.values() if isinstance(comp, gr.Audio)]
+    assert len(real_audio) == 1 and real_audio[0].visible is True
+
+    # Non-stub backend must reject --share before launching Gradio.
+    launch = Mock()
+    monkeypatch.setattr(gr.Blocks, "launch", launch)
+    with pytest.raises(SystemExit) as share_err:
+        app_main.main(["--share"], controller=real_controller)
+    assert share_err.value.code != 0
+    launch.assert_not_called()
+
+    # Non-stub without --share succeeds cleanly and cleans temporary upload directory on exit.
+    assert app_main.main([], controller=real_controller) == 0
+    launch.assert_called_once()
+    assert not (get_runtime_data_dir() / "gradio_tmp").exists()

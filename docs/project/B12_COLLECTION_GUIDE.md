@@ -41,12 +41,14 @@ Every personal field must be **physically covered** (with opaque paper, sticky n
 Follow [`DATA_POLICY.md`](DATA_POLICY.md) strictly:
 
 - **Who may be photographed / recorded:** Photos must be taken in a team member's own home or a staged desk/shelf scene by a member who lives there or with the resident's **spoken consent**. Never capture a non-consenting person's face.
-- **Record consent in every row:** Fill the `consent` column with a short, non-empty provenance note (for example: `self-staged desk, member A` or `resident spoken consent 2026-12-02, member B`). Do not put full legal names or phone numbers in `consent`.
+- **Coded consent & neutral identifiers (`A-004`):** Fill the `consent` column with one of the three policy codes (`self`, `resident-spoken`, or `mockup`) while keeping full participant names/dates off-repository in the private consent log. Use neutral lowercase ASCII `session` IDs (`^[a-z0-9][a-z0-9_-]*$`) and neutral ASCII relative filenames (`^[A-Za-z0-9][A-Za-z0-9._-]*$`).
+- **Strip EXIF/GPS before hashing (`A-005`):** Always sanitize raw camera photos (`scripts/build_manifest.py sanitize`) to bake pixel orientation and strip EXIF/GPS/XMP metadata before running `init-labels` or `build`. Validators reject raw images carrying EXIF/XMP metadata.
 - **Where files live:**
-  - `data/raw/<session>/` holds original photos and is **git-ignored** — never commit raw photos to git. Share raw photos between teammates via the team's private drive only.
-  - `data/manifests/split.csv` holds the write-once manifest (`file, session, split, sha256, consent, size_band, ground_truth` plus optional metadata) and **is** tracked in git once verified.
+  - `data/raw/<session>/` holds sanitized original photos and is **git-ignored** — never commit raw photos to git. Share raw photos and private sidecars between teammates via the team's private drive only.
+  - `data/private/` holds `--ground-truth-sidecar` JSON files (required for real non-mockup `drug_bag` ground truth, leaving only `sha256:<64hex>` in `split.csv`) and any derived visual images created from `data/raw/` (`ensure_safe_derived_output`, `A-007`).
+  - `data/manifests/split.csv` holds the write-once 7-column manifest (`file, session, split, sha256, consent, size_band, ground_truth` plus optional metadata) and **is** tracked in git once verified.
   - `scripts/build_manifest.py` never writes under `data/` automatically; you always pass `--output` explicitly, and CLI JSON output never prints `ground_truth` or `consent` strings.
-- **Consent withdrawal:** If any member or volunteer withdraws consent, delete their files from `data/raw/` and the private drive, remove their rows in a new versioned manifest (`split_v2.csv`), mark affected result records as superseded with a new record, and log the action in `PROGRESS.md`.
+- **Consent withdrawal:** If any member or volunteer withdraws consent, delete their files from `data/raw/`, `data/private/`, and the private drive, remove their rows in a new versioned manifest (`split_v2.csv`), mark affected result records as superseded with a new record, and log the action in `PROGRESS.md`.
 
 ---
 
@@ -60,17 +62,14 @@ Every photo must be labelled with exactly one `size_band` value (`small`, `mediu
 - **`medium`**: Standard body text (e.g., main medication name/instructions, menu item names, standard appointment details).
 - **`large`**: Headings, prices, aisle/menu titles, or bold high-visibility labels.
 
-Type the exact visible target text once into `ground_truth` (UTF-8). Avoid leaving `ground_truth` blank or punctuation-only, because an empty normalized reference yields `null` (`empty_normalized_reference`) rather than a valid CER score (`MODE2_EVAL_BRIEF.md` §1).
+Type the exact visible target text once into `ground_truth` (UTF-8, matching the screen/card line reading order top-to-bottom). OCR scoring defaults to `--cer-normalization nfkc_no_whitespace` so full-width and half-width punctuation/digits normalize consistently (`A-009`), and you should review `cer_original` on `dev` only to catch ground-truth transcription mistakes. Avoid leaving `ground_truth` blank or punctuation-only, because an empty normalized reference yields `null` (`empty_normalized_reference`) rather than a valid CER score (`MODE2_EVAL_BRIEF.md` §1).
 
-### Framing for Center-Crop Retention (`target_in_crop`)
+### Framing for Center-Crop Retention (`target_in_crop` & optional `target_box`)
 
 Mode 2 enlargement (`1x` / `2x` / `3x`) zooms into the **center** of the frame (`eval/mode2_diagnostics.py` / `eval/dev_pilot.py`). If the target text sits near an edge or corner, `2x` or `3x` zoom will clip it out of the enhanced image.
 
 - **Field framing rule:** Center the target text block in the middle third of the camera frame, hold the camera roughly parallel to the surface to minimize perspective skew, and avoid harsh specular glare.
-- **Record `target_in_crop`:** In the labels CSV, set `target_in_crop` to:
-  - `true` — target text is comfortably retained inside the center crop at the evaluated zoom level,
-  - `false` — target text is partially or fully clipped by the center crop, or
-  - `unknown` — not yet checked (note: `eval/dev_pilot.py` Rule 1 requires resolving `unknown` flags before variance-based allocation).
+- **Record `target_box` / `target_in_crop`:** Prefer annotating `target_box` (`"x1,y1,x2,y2"` in source pixels) so `eval/eval_mode2_ocr.py` derives `target_in_crop` geometrically for each preset zoom (`2x` vs `3x`, `A-011`). You can also set manual `target_in_crop` (`true` / `false` / `unknown`); `eval/dev_pilot.py` Rule 1 requires resolving `unknown` flags before variance-based allocation.
 
 ---
 
@@ -118,6 +117,16 @@ Run all commands from the repository root (`C:\git\findit-seeit`) with the proje
 conda activate findsee
 ```
 
+### Step 0.5: Strip EXIF/GPS Metadata & Apply Orientation (`sanitize`, `A-005`)
+
+Before hashing or labeling camera photos, re-encode every raw image with EXIF/GPS/XMP stripped and orientation tags baked into pixels:
+
+```powershell
+python scripts/build_manifest.py sanitize `
+  --raw-dir work/tmp/unsanitized_raw `
+  --out-dir data/raw
+```
+
 ### Step 1: Discover Raw Photos & Generate the Labels Worksheet (`init-labels`)
 
 Scans `data/raw/<session>/`, verifies every image decodes cleanly with Pillow, computes SHA-256 digests, reports any exact duplicate hashes, and writes a clean UTF-8 CSV template:
@@ -134,19 +143,20 @@ python scripts/build_manifest.py init-labels `
 
 Open `work/tmp/b12_labels.csv` in a UTF-8 editor or Excel (UTF-8 BOM is handled automatically by `build`) and fill in every row:
 
-- `consent` — non-empty consent note (required)
+- `consent` — coded provenance value: `self`, `resident-spoken`, or `mockup` (required, `A-004`)
 - `size_band` — `small`, `medium`, or `large` (required)
-- `ground_truth` — exact visible target text (required, non-empty)
+- `ground_truth` — exact visible target text (required, non-empty; use `--ground-truth-sidecar` in `build` when `doc_type=drug_bag` with real photos)
 - `doc_type` — `drug_bag`, `appointment_slip`, `menu`, `price_tag`, or `other` (recommended)
 - `redacted_checked` — `yes` **only after** verifying every personal field is physically covered (required)
 - `target_in_crop` — `true`, `false`, or `unknown` (recommended for `eval/dev_pilot.py`)
+- `target_box` — optional pixel bounding box `"x1,y1,x2,y2"` in source coordinates for per-zoom crop geometry (`A-011`)
 - `notes` — optional capture notes (lighting, surface glare, etc.)
 
 Do **not** edit `file`, `session`, or `sha256` unless you re-run `init-labels` after moving/replacing a file.
 
 ### Step 3: Build the Write-Once Split Manifest (`build`)
 
-Validates redaction, consent, relative path containment, Pillow decoding, SHA-256 integrity, and cross-split duplicate blocking, assigns deterministic session splits (`--dev-ratio 0.6 --seed 0`), writes `data/manifests/split.csv` once, and prints a zero-PII readiness JSON summary:
+Validates redaction, coded consent, neutral ASCII paths, EXIF-free files, Pillow decoding, SHA-256 integrity, and cross-split duplicate blocking, assigns deterministic session splits (`--dev-ratio 0.6 --seed 0`; pass `--pinned-dev` to keep existing pilot dev sessions pinned when adding new sessions, `A-008`), writes `data/manifests/split.csv` once, and prints a zero-PII readiness JSON summary:
 
 ```powershell
 python scripts/build_manifest.py build `
@@ -157,7 +167,7 @@ python scripts/build_manifest.py build `
   --seed 0
 ```
 
-If `data/manifests/split.csv` already exists, `build` refuses to overwrite it (`FileExistsError`). For a revised split, write to `data/manifests/split_v2.csv`.
+For non-mockup `drug_bag` photos, also pass `--ground-truth-sidecar data/private/gt_sidecar.json` so plaintext references stay in `data/private/` (`A-004`). If `data/manifests/split.csv` already exists, `build` refuses to overwrite it (`FileExistsError`). For a revised split, write to `data/manifests/split_v2.csv`.
 
 ### Step 4: Audit Dev Pilot & Confirmatory Test Readiness (`check-readiness`)
 
@@ -173,18 +183,20 @@ python scripts/build_manifest.py check-readiness `
 
 ### Step 5: Run E1 Mode 2 OCR Evaluation on `dev` (`eval/eval_mode2_ocr.py`)
 
-Run **dev only** while tuning presets (`--split dev`). Keep `--split test` sealed until presets freeze:
+Run **dev only** while tuning presets (`--split dev`). Keep `--split test` sealed until presets freeze and require a clean git commit plus `--tier E2 --write-record`. Default flags evaluate at working size `--working-max-side 1280` (`A-010`) with `--cer-normalization nfkc_no_whitespace` (`A-009`):
 
 ```powershell
 python eval/eval_mode2_ocr.py `
   --manifest data/manifests/split.csv `
   --split dev `
+  --condition amd `
   --preset amd `
   --tier E1
 
 python eval/eval_mode2_ocr.py `
   --manifest data/manifests/split.csv `
   --split dev `
+  --condition cataract `
   --preset cataract `
   --tier E1
 ```

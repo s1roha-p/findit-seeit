@@ -15,6 +15,9 @@ Gradio 6.32.0 rules:
 from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
+import atexit  # Register cleanup of Gradio temporary upload cache on exit (A-014).
+import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
+import shutil  # Remove scoped Gradio temporary uploads on shutdown (A-014).
 
 import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
 import numpy as np  # RGB image arrays exchanged across Gradio gr.Image callbacks.
@@ -26,6 +29,7 @@ from findsee.app.controller import (  # UI-agnostic controller, result types, an
     create_demo_controller,
     rgb_to_bgr,
 )
+from findsee.config import get_runtime_data_dir  # Active runtime data root for ephemeral caches.
 from findsee.mode2 import (  # Medication disclaimer, named presets, and preset lookup.
     MEDICATION_DISCLAIMER,
     PRESETS,
@@ -96,9 +100,13 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
     preset_choices: list[str] = list(PRESETS.keys())
     demo_items: tuple[str, ...] = active_controller.known_demo_items()
 
-    # Build top-level Gradio 6 Blocks container (never pass theme= or css= to gr.Blocks in Gradio 6;
-    # analytics_enabled=False prevents background telemetry pings during offline / test runs).
-    with gr.Blocks(analytics_enabled=False, title="FindSee") as demo:
+    # Build top-level Gradio 6 Blocks container with bounded cache retention (A-014).
+    # Never pass theme= or css= to gr.Blocks in Gradio 6; analytics_enabled=False prevents telemetry.
+    with gr.Blocks(analytics_enabled=False, title="FindSee", delete_cache=(3600, 86400)) as demo:
+        # Keep Gradio cache location pointed under runtime data without creating dirs on construction.
+        demo.GRADIO_CACHE = str(get_runtime_data_dir() / "gradio_cache")
+        # Record active controller metadata cleanly so main() can gate --share safely.
+        demo._findsee_controller = active_controller  # type: ignore[attr-defined]
         # Shared per-session state holding the latest Mode1Answer for the Mode 1 -> Mode 2 handoff.
         last_answer_state = gr.State(value=None)
 
@@ -120,7 +128,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             # Tab 1: Mode 1 (Find Things)
             # -------------------------------------------------------------------------------------------
             with gr.Tab(label="\u6a21\u5f0f\u4e00\uff1a\u627e\u6771\u897f (Mode 1)", id="mode1"):
-                # Text question input and optional microphone/file audio input.
+                # Text question input and optional microphone/file audio input (hidden until Part B is wired).
                 with gr.Row():
                     mode1_question = gr.Textbox(
                         label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c",
@@ -130,6 +138,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         label="\u8a9e\u97f3\u8f38\u5165\uff08\u9078\u586b\uff09",
                         sources=["microphone", "upload"],
                         type="filepath",
+                        visible=not active_controller.is_stub,
                     )
 
                 # Primary query button and quick demo buttons for each known demo item.
@@ -333,10 +342,19 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             )
             return (gr.update(selected="mode2"), cropped_rgb, enhanced_rgb, "", ok_msg, ok_msg)
 
-        def _on_load_sample() -> tuple[np.ndarray, str]:
-            """Load the offline medicine-bag sample image into Mode 2 as RGB."""
+        def _on_load_sample() -> tuple[np.ndarray, None, str, str]:
+            """Load the offline sample image into Mode 2 and clear stale outputs/OCR (A-012)."""
             sample_bgr: np.ndarray = active_controller.load_sample_mode2_image()
-            return (bgr_to_rgb(sample_bgr), "\u5df2\u8f09\u5165\u85e5\u888b\u6a23\u672c\u5f71\u50cf\u3002")
+            return (
+                bgr_to_rgb(sample_bgr),
+                None,
+                "",
+                "\u5df2\u8f09\u5165\u85e5\u888b\u6a23\u672c\u5f71\u50cf\u3002",
+            )
+
+        def _on_source_image_reset(_image: np.ndarray | None) -> tuple[None, str, str]:
+            """Clear stale enhanced preview, OCR read-out, and status when user replaces/clears source (A-012)."""
+            return (None, "", "")
 
         def _on_preset_change(preset_name: str) -> tuple[float, float, float, str, str, float]:
             """Synchronize the 6 Mode 2 tuning controls when the base preset radio changes."""
@@ -481,8 +499,19 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
         mode2_sample_btn.click(
             fn=_on_load_sample,
             inputs=[],
-            outputs=[mode2_source_image, mode2_status],
+            outputs=[mode2_source_image, mode2_enhanced_image, mode2_ocr_output, mode2_status],
         )
+        # Clear stale enhanced/OCR outputs on interactive upload, input, or clear without wiping handoff.
+        for _source_event in (
+            mode2_source_image.input,
+            mode2_source_image.upload,
+            mode2_source_image.clear,
+        ):
+            _source_event(
+                fn=_on_source_image_reset,
+                inputs=[mode2_source_image],
+                outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+            )
         mode2_preset_radio.change(
             fn=_on_preset_change,
             inputs=[mode2_preset_radio],
@@ -562,14 +591,15 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, controller: AppController | None = None) -> int:
     """Parse CLI arguments, construct the FindSee Gradio app, and optionally launch the server.
 
     Args:
         argv: optional CLI argument list (excluding program name); defaults to ``sys.argv[1:]``.
+        controller: optional ``AppController`` override (refuses ``--share`` unless ``is_stub``).
 
     Returns:
-        Exit code ``0`` on success; invalid port or CLI arguments exit via ``parser.error``.
+        Exit code ``0`` on success; invalid port or disallowed ``--share`` exits via ``parser.error``.
     """
     # Parse CLI arguments and validate TCP port range strictly.
     parser = _build_parser()
@@ -577,19 +607,40 @@ def main(argv: list[str] | None = None) -> int:
     if args.port < 1 or args.port > 65535:
         parser.error(f"--port must be in 1..65535; got {args.port}")
 
-    # Build the Gradio Blocks application.
-    demo: gr.Blocks = build_app()
+    # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
+    if controller is not None and args.share and not controller.is_stub:
+        parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+
+    # Construct Gradio Blocks (pass zero args by default to preserve caller/test expectations).
+    demo: gr.Blocks = build_app() if controller is None else build_app(controller=controller)
+
+    attached_controller = getattr(demo, "_findsee_controller", None)
+    if args.share and isinstance(attached_controller, AppController) and not attached_controller.is_stub:
+        parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
 
     # Exit cleanly without starting a server when --no-launch is requested (e.g. CI / headless check).
     if args.no_launch:
         return 0
 
-    # Launch the Gradio HTTP server with the validated host, port, and share settings.
-    demo.launch(
-        server_name=args.host,
-        server_port=args.port,
-        share=args.share,
-    )
+    # Scope Gradio temporary upload cache inside data/runtime/ and clean up on exit (A-014).
+    gradio_tmp_dir = get_runtime_data_dir() / "gradio_tmp"
+    gradio_tmp_dir.mkdir(parents=True, exist_ok=True)
+    prior_gradio_tmp = os.environ.get("GRADIO_TEMP_DIR")
+    os.environ["GRADIO_TEMP_DIR"] = str(gradio_tmp_dir)
+    atexit.register(shutil.rmtree, gradio_tmp_dir, True)
+    try:
+        # Launch the Gradio HTTP server with exact host, port, and share keyword arguments.
+        demo.launch(
+            server_name=args.host,
+            server_port=args.port,
+            share=args.share,
+        )
+    finally:
+        shutil.rmtree(gradio_tmp_dir, ignore_errors=True)
+        if prior_gradio_tmp is None:
+            os.environ.pop("GRADIO_TEMP_DIR", None)
+        else:
+            os.environ["GRADIO_TEMP_DIR"] = prior_gradio_tmp
     return 0
 
 

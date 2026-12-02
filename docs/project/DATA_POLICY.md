@@ -7,24 +7,31 @@ and every agent. The guard asks before any write under `data/` (`docs/project/HO
 
 - Photos of the team's own homes or a staged desk/shelf scene, taken by a team member who lives there or with the
   resident's spoken consent.
+- Strip all photo metadata (EXIF, GPS, device tags) and apply orientation transforms (`scripts/build_manifest.py sanitize`)
+  before computing SHA-256 hashes or indexing manifests; validators refuse raw photos that retain EXIF/XMP segments.
 - Drug bags, slips and menus with **every personal field covered** before the photo is taken (name, ID number, birth
   date, chart number, phone, address, barcode/QR that encodes them). Prefer printed mock-ups with realistic fonts and
-  layouts.
+  layouts; real `drug_bag` ground truth must stay off tracked files via a git-ignored `--ground-truth-sidecar` JSON
+  inside `data/private/` (leaving only `sha256:<64hex>` in `split.csv`).
 - Voice recordings of team members and of volunteers who agreed (an elder relative only with their agreement and a
   family member present). No recordings of anyone who did not agree, including people in the background.
+- Human legibility test readers (`B-14`) participate only with spoken/written consent logged off-repository alongside the
+  consent ledger; persisted legibility records allow only coded IDs (`^R[0-9]{2}$`), fixed `missing_reason` codes, and
+  numeric-only whitelisted `display_setup` fields (never names or health remarks).
 - No photos in which a non-consenting person's face is visible; crop or retake.
 
 ## Where it lives
 
 | Path | Content | In git? |
 |---|---|---|
-| `data/raw/<session>/` | original photos and recordings | **no** (`.gitignore`) |
-| `data/runtime/` | snapshots and the memory store written by the app | **no** |
-| `data/manifests/*.csv` | file name, session, split, sha256, consent note, size band, ground-truth text | yes |
+| `data/raw/<session>/` | sanitized original photos and recordings | **no** (`.gitignore`) |
+| `data/runtime/` | snapshots, memory store, and Gradio upload cache written by the app | **no** |
+| `data/private/` | ground-truth sidecars and any images derived from `data/raw/` | **no** |
+| `data/manifests/*.csv` | neutral ASCII `file`/`session`, `split`, `sha256`, coded `consent` (`self`, `resident-spoken`, `mockup`), `size_band`, `ground_truth` (or `sha256:<digest>`) | yes |
 | `tests/fixtures/` | a handful of small, fully redacted or synthetic images and clips for unit tests | yes |
-| `work/results/` | numeric result records (no images of people) | yes |
+| `work/results/` | numeric result records (no images of people, no transcript/medical text) | yes |
 
-Share raw data between members through the team's private drive, not the repository.
+Keep the human consent log (names/dates/contact details) off the repository; commit only the three consent provenance codes (`self`, `resident-spoken`, `mockup`). Share raw data and private sidecars between members through the team's private drive, not the repository. Any derived image created from `data/raw/` must be written under `data/private/` (or another git-ignored path) and never into tracked evidence folders.
 
 ## Runtime privacy design (what the slides claim)
 
@@ -32,6 +39,9 @@ Share raw data between members through the team's private drive, not the reposit
   deletes older ones (`MemoryStore.prune`).
 - If a cloud VLM is used, only the single image that answers a question is sent, only when the user asks; periodic
   snapshots never leave the machine. The slide names the provider.
+- The Gradio app (`findsee.app`) refuses public `--share` tunnels when backed by a non-stub live controller, keeps Gradio
+  upload/temp caches under `data/runtime/` (cleaned on exit with `delete_cache=(3600, 86400)`), and hides the Mode 1
+  microphone input while running the offline stub demo.
 - API keys live in `.env` on each member's machine; agents never read it (`CLAUDE.md` rule 2); the variable names are
   in `ENVIRONMENT.md`.
 

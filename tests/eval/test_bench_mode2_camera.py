@@ -266,8 +266,10 @@ def test_invalid_e2_cli_exits_before_camera(tmp_path, fake_camera, option, value
     assert list(tmp_path.iterdir()) == []
 
 
-def test_valid_e2_cli_can_write_one_shared_record(tmp_path, capsys, fake_camera):
-    """The protocol boundaries permit opt-in persistence and record the timed raw mode."""
+def test_valid_e2_cli_can_write_one_shared_record(tmp_path, monkeypatch, capsys, fake_camera):
+    """The protocol boundaries permit opt-in persistence when the checkout is clean."""
+    # Mock clean HEAD revision because unit tests may run while working tree changes are staged.
+    monkeypatch.setattr(bench, "_git_revision", lambda: "a" * 40)
     open_camera, capture = fake_camera  # Run the full raw benchmark on synthetic camera reads.
     args = [*E2_ARGS, "--camera-index", "2", "--modes", "raw", "--no-overlay", "--write-record"]
     assert bench.main(args, results_dir=str(tmp_path)) == 0
@@ -281,11 +283,27 @@ def test_valid_e2_cli_can_write_one_shared_record(tmp_path, capsys, fake_camera)
     assert record_path == tmp_path / f"{record_id}.json"
     record = records.load_record(record_path)
     assert (record["id"], record["part"], record["tier"], record["runs"]) == (record_id, "C", "E2", 1)
+    assert record["git_commit"] == "a" * 40
     assert set(record["metrics"]) == {"raw"}
     assert record["metrics"]["raw"]["frames"] == record["metrics"]["raw"]["loop_n"] == 300
     open_camera.assert_called_once_with(2, 1280, 720)
     assert capture.read.call_count == 330  # Includes 30 untimed reads.
     capture.release.assert_called_once_with()
+
+
+@pytest.mark.parametrize("dirty_rev", ["0123456+dirty", "unknown"])
+def test_e2_cli_refuses_dirty_or_unknown_commit_before_opening_camera(
+    tmp_path, monkeypatch, fake_camera, dirty_rev
+):
+    """Confirmatory E2 camera writes fail before touching the camera if git tree is dirty or unknown."""
+    open_camera, _capture = fake_camera
+    monkeypatch.setattr(bench, "_git_revision", lambda: dirty_rev)
+    args = [*E2_ARGS, "--modes", "raw", "--write-record"]
+    with pytest.raises(SystemExit) as caught:
+        bench.main(args, results_dir=tmp_path)
+    assert caught.value.code != 0
+    open_camera.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_cli_releases_camera_on_read_failure(tmp_path, fake_camera):

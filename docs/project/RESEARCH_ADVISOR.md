@@ -13,8 +13,9 @@ disagree, they win.
   it runs no app, test, evaluation, model, install, download or GPU work; it never edits the workboard, the backlog,
   `PROGRESS.md`, source, data, results or another advisor's folder; its subagents, if any, are the read-only
   `advisor-reader` type.
-- **Launch.** With `FINDSEE_AGENT_ROLE=ADVISOR`, like every Claude advisor, so the guard enforces the write scope. A
-  session that finds itself launched without it says so in its first reply and in its log line.
+- **Launch.** With `FINDSEE_AGENT_ROLE=ADVISOR`, like every Claude advisor, so the guard enforces the write scope. If
+  launched with any other role, announce the mismatch and stop before writing files or invoking subagents (matching
+  `.agents/skills/advisor-research/SKILL.md`).
 - **What it is for.** Questions that need a mechanism or a design rather than a review - why the system behaves as the
   records show, which explanation the records can and cannot separate, the cheapest experiment that would disprove it,
   what to build instead, and what is wrong with MAIN's implementation or reading of it - **and critical vulnerability
@@ -103,12 +104,12 @@ evidence. A defect in third-party code (PyTorch, Ultralytics, Whisper, OpenCV, a
 project-side mitigation; nothing is sent outside and no exploit is written. Whether a clean review becomes a merge
 condition for some code is the user's decision (section 8); by default it is MAIN's request, not a gate.
 
-## 7. Proposed commissions (none commissioned yet)
+## 7. Proposed commissions (`V-1` and `R-1` completed; remaining awaiting commission)
 
-| # | Form | Question or scope | Due |
+| # | Form | Question or scope | Due / Status |
 |---|---|---|---|
-| V-1 | Vulnerability review | The guard's R6 (git rules ask, collected and asked after every non-git check): does it let through any line that a non-git rule should refuse; are the `.git/` confirmations worded so a user can tell a hook or config write apart | Now (the code exists) |
-| R-1 | Adversarial review | Part C's `enhance()` and presets and Part D's simulation and OCR harness, before the first E2 run: format errors, filter choices on thin strokes, tuning leakage | When B-08 and B-11 are done |
+| V-1 | Vulnerability review | The guard's R6 (git rules ask, collected and asked after every non-git check): does it let through any line that a non-git rule should refuse; are the `.git/` confirmations worded so a user can tell a hook or config write apart | Done (`2026-12-01`, `V-1` report, `A-019`–`A-026`) |
+| R-1 | Adversarial review | Part C's `enhance()` and presets and Part D's simulation and OCR harness, before the first E2 run: format errors, filter choices on thin strokes, tuning leakage | Done (`2026-12-01`, `R-1` report, `A-001`–`A-018`) |
 | R-2 | Design | Mode 1's last-seen memory: snapshot cadence, ties, staleness, retention, what the VLM is given - if the first implementation's accuracy is poor | After B-03's E1 |
 | R-3 | Diagnosis | Detection misses on the team's photos (lighting, size, occlusion, class wording) if B-01's recall is poor | After B-01 |
 | V-2 | Vulnerability review | Weight loading and the cloud VLM upload path (Parts A and B) | When that code exists |

@@ -27,8 +27,9 @@ from eval import manifest as eval_manifest  # Protocol manifest validator and sp
 from eval.records import file_sha256  # Independent streaming SHA-256 helper.
 import scripts.build_manifest as bm  # Module under test (imported by contract only).
 
-# Sentinel PII strings used to assert zero leakage into summaries and CLI stdout.
-_CONSENT_SENTINEL: str = "CONSENT-SECRET-MARKER-98765"
+# Sentinel PII strings and valid coded consent used to assert zero leakage into stdout.
+_CONSENT_CODE: str = "mockup"
+_NOTES_PII_SENTINEL: str = "NOTES-SECRET-MARKER-98765"
 _GROUND_TRUTH_ZH: str = "\u98ef\u5f8c\u4e09\u6b21\u6bcf\u6b21\u4e00\u9846"
 _GROUND_TRUTH_SENTINEL: str = "PII-GT-MARKER-43210-" + _GROUND_TRUTH_ZH
 
@@ -80,7 +81,7 @@ def _build_session_images_and_labels(
     raw_dir: pathlib.Path,
     session_bands: Mapping[str, Mapping[str, int]],
     *,
-    consent: str = _CONSENT_SENTINEL,
+    consent: str = _CONSENT_CODE,
     ground_truth_prefix: str = _GROUND_TRUTH_SENTINEL,
     doc_type: str = "drug_bag",
     redacted_checked: str = "yes",
@@ -119,7 +120,7 @@ def _build_session_images_and_labels(
                     "doc_type": doc_type,
                     "redacted_checked": redacted_checked,
                     "target_in_crop": target_in_crop,
-                    "notes": f"synthetic-{counter}",
+                    "notes": f"{_NOTES_PII_SENTINEL}-{counter}",
                 }
                 if split_by_session is not None:
                     row["split"] = split_by_session[session_id]
@@ -139,11 +140,12 @@ def test_public_exports_and_constants_match_contract() -> None:
         "IMAGE_EXTENSIONS",
         "LABEL_TEMPLATE_COLUMNS",
         "VALID_DOC_TYPES",
+        "audit_pilot_readiness",
+        "build_manifest_from_labels",
         "discover_raw_images",
         "init_label_template",
-        "build_manifest_from_labels",
-        "audit_pilot_readiness",
         "main",
+        "sanitize_raw_directory",
     }
     # Every contracted symbol must be listed in __all__ and exist on the module.
     assert set(bm.__all__) == expected_exports
@@ -356,7 +358,7 @@ def test_build_manifest_happy_path_bom_and_zero_pii(tmp_path: pathlib.Path) -> N
     assert result["by_size_band"] == {"small": 5, "medium": 5, "large": 5}
     assert result["base_dir"] == str(tmp_path.resolve())
     serialized = json.dumps(result, ensure_ascii=True)
-    assert _CONSENT_SENTINEL not in serialized
+    assert _NOTES_PII_SENTINEL not in serialized
     assert _GROUND_TRUTH_SENTINEL not in serialized
 
     # Verify auto splits match eval.manifest.assign_session_splits deterministically.
@@ -448,11 +450,13 @@ def test_build_manifest_missing_inputs_and_malformed_csv(tmp_path: pathlib.Path)
         ("redacted_checked", "partial"),
         ("consent", ""),
         ("consent", "   "),
+        ("consent", "free-text consent note"),
         ("size_band", "tiny"),
         ("size_band", ""),
         ("ground_truth", ""),
         ("ground_truth", "  "),
         ("session", ""),
+        ("session", "Bad Session"),
         ("doc_type", "receipt"),
         ("target_in_crop", "maybe"),
     ],
@@ -605,7 +609,7 @@ def test_build_manifest_duplicate_sha256_same_split_and_cross_split(
             "file": rel,
             "session": sess,
             "sha256": digest,
-            "consent": _CONSENT_SENTINEL,
+            "consent": "self",
             "size_band": band,
             "ground_truth": _GROUND_TRUTH_ZH,
             "doc_type": "menu",
@@ -809,7 +813,7 @@ def test_audit_pilot_readiness_deficient_balanced_and_confirmatory(
 
     # Verify zero PII in audit report.
     serialized = json.dumps(rep_full, ensure_ascii=True)
-    assert _CONSENT_SENTINEL not in serialized
+    assert _NOTES_PII_SENTINEL not in serialized
     assert _GROUND_TRUTH_SENTINEL not in serialized
 
 
@@ -841,7 +845,7 @@ def test_audit_pilot_readiness_detects_cross_split_duplicate_hashes(
                         "session": sid,
                         "split": split_name,
                         "sha256": file_sha256(img_path),
-                        "consent": _CONSENT_SENTINEL,
+                        "consent": _CONSENT_CODE,
                         "size_band": band,
                         "ground_truth": f"{_GROUND_TRUTH_SENTINEL}-{counter}",
                     }
@@ -933,7 +937,7 @@ def test_cli_end_to_end_init_build_and_check_readiness(
     out_build = capsys.readouterr().out
     assert out_build.isascii()
     assert len(out_build.strip().splitlines()) == 1
-    assert _CONSENT_SENTINEL not in out_build
+    assert _NOTES_PII_SENTINEL not in out_build
     assert _GROUND_TRUTH_SENTINEL not in out_build
     payload_build = json.loads(out_build)
     assert payload_build["total_rows"] == 15
@@ -945,7 +949,7 @@ def test_cli_end_to_end_init_build_and_check_readiness(
     out_check = capsys.readouterr().out
     assert out_check.isascii()
     assert len(out_check.strip().splitlines()) == 1
-    assert _CONSENT_SENTINEL not in out_check
+    assert _NOTES_PII_SENTINEL not in out_check
     assert _GROUND_TRUTH_SENTINEL not in out_check
     payload_check = json.loads(out_check)
     assert payload_check["pilot_ready"] is True
@@ -971,3 +975,89 @@ def test_cli_errors_exit_nonzero(tmp_path: pathlib.Path) -> None:
     with pytest.raises(SystemExit) as exc_check:
         bm.main(["check-readiness", "--manifest", str(tmp_path / "missing.csv")])
     assert exc_check.value.code != 0
+
+
+def test_sanitize_exif_rejection_and_real_drug_bag_sidecar(
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Exercise sanitize EXIF stripping, EXIF rejection on build, and sidecar-isolated real drug bags."""
+    # Create an EXIF-laden raw photo under raw_dirty/s01/.
+    raw_dirty = tmp_path / "raw_dirty"
+    exif_jpg = raw_dirty / "s01" / "bag.jpg"
+    exif_jpg.parent.mkdir(parents=True)
+    img = Image.new("RGB", (32, 16), (30, 60, 90))
+    exif = img.getexif()
+    exif[274] = 6  # Orientation=6
+    img.save(exif_jpg, format="JPEG", exif=exif)
+
+    # Attempt to build directly from EXIF-laden JPEG without sanitize -> ValueError.
+    dirty_labels = _write_csv(
+        tmp_path / "dirty_labels.csv",
+        bm.LABEL_TEMPLATE_COLUMNS,
+        [
+            {
+                "file": "s01/bag.jpg",
+                "session": "s01",
+                "sha256": file_sha256(exif_jpg),
+                "consent": "self",
+                "size_band": "small",
+                "ground_truth": "Take 1 tab",
+                "doc_type": "menu",
+                "redacted_checked": "yes",
+                "target_in_crop": "true",
+                "notes": "",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="EXIF"):
+        bm.build_manifest_from_labels(dirty_labels, raw_dirty, tmp_path / "split_dirty.csv")
+
+    # Sanitize via CLI into raw_clean/.
+    raw_clean = tmp_path / "raw_clean"
+    assert bm.main(["sanitize", "--input-dir", str(raw_dirty), "--output-dir", str(raw_clean)]) == 0
+    san_out = json.loads(capsys.readouterr().out)
+    assert san_out["image_count"] == 1
+    clean_sha = san_out["files"][0]["sha256"]
+    assert not eval_manifest.has_image_exif(raw_clean / "s01" / "bag.jpg")
+
+    # Real drug_bag with non-mockup consent without sidecar must fail; with sidecar succeeds cleanly.
+    real_labels = _write_csv(
+        tmp_path / "real_labels.csv",
+        bm.LABEL_TEMPLATE_COLUMNS,
+        [
+            {
+                "file": "s01/bag.jpg",
+                "session": "s01",
+                "sha256": clean_sha,
+                "consent": "self",
+                "size_band": "small",
+                "ground_truth": "Secret Clinic Rx",
+                "doc_type": "drug_bag",
+                "redacted_checked": "yes",
+                "target_in_crop": "true",
+                "notes": "",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="sidecar"):
+        bm.build_manifest_from_labels(
+            real_labels,
+            raw_clean,
+            tmp_path / "split_no_sidecar.csv",
+            pinned_dev=["s01"],
+        )
+
+    sidecar_json = tmp_path / "private" / "gt_sidecar.json"
+    split_csv = tmp_path / "split_sidecar.csv"
+    res = bm.build_manifest_from_labels(
+        real_labels,
+        raw_clean,
+        split_csv,
+        pinned_dev=["s01"],
+        ground_truth_sidecar=sidecar_json,
+    )
+    assert res["sessions"] == {"dev": ["s01"], "test": []}
+    assert "Secret Clinic Rx" not in split_csv.read_text(encoding="utf-8")
+    sidecar_data = json.loads(sidecar_json.read_text(encoding="utf-8"))
+    assert sidecar_data[clean_sha] == "Secret Clinic Rx"

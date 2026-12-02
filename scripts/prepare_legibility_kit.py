@@ -198,12 +198,12 @@ def build_scores_template(
                     "sim": digests[files["sim_sheet"]],
                     "enhanced": digests[files["enhanced_sheet"]],
                 },
-                # Leave the proctor a separate setup object for each observation.
+                # Keep numeric-only whitelisted setup metadata so zero free text enters persisted records (A-006).
                 "display_setup": {
-                    "device": "TBD",
                     "viewing_distance_cm": None,
-                    "lighting": "TBD",
-                    "zoom_fit": "100%_actual_pixels",
+                    "screen_dpi": None,
+                    "zoom_percent": 100,
+                    "ambient_lux": None,
                 },
             }
         )
@@ -242,18 +242,21 @@ def render_proctor_guide(
         table_rows.append("| " + " | ".join(escaped_cells) + " |")
     table = "\n".join(table_rows)
 
-    # Show a runnable PowerShell example using the suggested filled copy at the repo root.
+    # Show a runnable PowerShell example using the suggested filled copy and answer keys.
+    allowed_reasons = ", ".join(legibility.VALID_MISSING_REASONS)
+    allowed_keys = ", ".join(legibility.ALLOWED_DISPLAY_SETUP_KEYS)
+    answer_key_flags = " ".join(f"--answer-key {cond}/answer_key.json" for cond in selected)
     return f"""# B-14 human legibility proctor guide
 
 This kit schedules {len(reader_ids)} counterbalanced readers under simulated vision.
 AMD is the primary endpoint. Cataract is descriptive.
-Use only deidentified reader codes and keep answer keys proctor-only.
+Use only coded `R01`-style reader IDs (`{legibility.READER_ID_PATTERN}`) and keep answer keys proctor-only.
 
 ## Set up and administer
 
 1. Open each PNG at 100% actual pixel scale. Disable fit-to-window resizing.
-2. Keep viewing distance and room lighting fixed. Record the device, distance in cm,
-   lighting, and zoom setting in `display_setup` for every observation.
+2. Keep viewing distance and room lighting fixed. Record positive numeric measurements
+   only (`{allowed_keys}`) in `display_setup` (zero free text or names).
 3. Follow the rows in order for each reader. Open both sheets from the directory
    named in the `condition` column. Show one sheet at a time and check the lines
    against that condition's `answer_key.json` without giving accuracy feedback.
@@ -273,16 +276,16 @@ enhanced-then-simulated sheet to `enhanced_status` and `smallest_enhanced_pt`.
 - `unreadable`: The reader attempted the chart and read zero lines accurately.
   Use `null` for the threshold.
 - `missing`: The chart was skipped or unadministered. Use `null` for the threshold
-  and set a deidentified `missing_reason` for the pair. Keep skipped charts coded as `missing`.
+  and set a coded `missing_reason` from {{{allowed_reasons}}}. Keep skipped charts coded as `missing`.
 - Delete `missing_reason` once both arms are `read` or `unreadable`.
 
 ## Validate and score
 
 From the repository root, run the following PowerShell command for a completed
-evaluation. Use the path to your filled JSON if it is saved elsewhere.
+evaluation. Use the path to your filled JSON and answer keys if saved elsewhere.
 
 ```powershell
-conda run -n findsee --no-capture-output python eval/legibility.py score --input reader_scores_filled.json --tier E2 --write-record
+conda run -n findsee --no-capture-output python eval/legibility.py score --input reader_scores_filled.json --tier E2 --write-record {answer_key_flags}
 ```
 """
 
@@ -353,6 +356,12 @@ def prepare_legibility_kit(
     answer_keys: dict[str, Mapping[str, object]] = {}
     condition_dirs = {condition: out_path / condition for condition in selected}
     for condition, chart_dir in condition_dirs.items():
+        # Clear only the 5 known kit chart artifacts on explicit overwrite before exclusive generate (A-016).
+        if overwrite and chart_dir.is_dir():
+            for artifact_name in (_ANSWER_KEY_FILENAME, *_CHART_FILENAMES):
+                artifact_path = chart_dir / artifact_name
+                if artifact_path.exists():
+                    artifact_path.unlink()
         with redirect_stdout(StringIO()):
             legibility.main(
                 [

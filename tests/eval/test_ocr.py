@@ -14,8 +14,10 @@ import pytest
 # Empty module imports let regression tests isolate cached PaddleOCR instances cleanly.
 import eval.ocr as eval_ocr
 from eval.ocr import (
+    DEFAULT_CER_NORMALIZATION,
     DEFAULT_OCR_LANG,
     OCR_ENGINE_NAME,
+    VALID_CER_NORMALIZATIONS,
     compute_cer,
     compute_cer_details,  # Public CER audit fields for all three OCR arms.
     extract_paddle_text,
@@ -319,3 +321,26 @@ def test_read_text_falls_back_to_v2_when_enable_mkldnn_rejected(monkeypatch):
     image = np.zeros((8, 8, 3), dtype=np.uint8)
     assert read_text(image, lang="en") == FIRST_LINE
     assert captured_calls == [{"lang": "en", "use_angle_cls": True}]
+
+
+def test_cer_normalization_modes_handle_fullwidth_width_and_invalid_modes():
+    """NFKC folds full-width digits/colons to half-width under the default mode (A-009)."""
+    assert DEFAULT_CER_NORMALIZATION == "nfkc_no_whitespace"
+    assert VALID_CER_NORMALIZATIONS == ("nfkc_no_whitespace", "no_whitespace", "raw")
+    assert "DEFAULT_CER_NORMALIZATION" in eval_ocr.__all__
+    assert "VALID_CER_NORMALIZATIONS" in eval_ocr.__all__
+
+    # Full-width '12:' in Traditional Chinese vs ASCII '12:' from OCR output.
+    fullwidth_ref = "\uff11\uff12\uff1a"
+    halfwidth_hyp = "12:"
+    assert compute_cer(fullwidth_ref, halfwidth_hyp) == 0.0
+    assert compute_cer(fullwidth_ref, halfwidth_hyp, normalization="nfkc_no_whitespace") == 0.0
+    assert compute_cer(fullwidth_ref, halfwidth_hyp, normalization="no_whitespace") == 1.0
+    assert compute_cer(fullwidth_ref, halfwidth_hyp, normalization="raw") == 1.0
+
+    with pytest.raises(ValueError):
+        compute_cer_details("AB", "AB", normalization="unknown_norm")
+    with pytest.raises(TypeError):
+        compute_cer_details("AB", "AB", normalization=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        compute_cer_details("AB", "AB", normalization="unknown")

@@ -32,9 +32,9 @@ import json  # strict ASCII JSON serialization and UTF-8 JSON loading
 import math  # math.floor for proportional font-size downscaling inside the safe box
 import pathlib  # cross-platform filesystem paths
 import platform  # host OS, CPU architecture, and Python version for immutable result records
+import re  # strict coded reader identifier validation (A-006)
 import shlex  # shell-quoted command string recorded in evaluation records
 import statistics  # exact median computation over numeric legibility thresholds
-import subprocess  # read-only git HEAD revision query when --write-record is requested
 import sys  # standalone sys.path bootstrap and CLI argv fallback
 
 import cv2  # OpenCV RGB -> BGR conversion and PNG encoding
@@ -52,8 +52,9 @@ from eval.mode2_visuals import (  # shared CJK TrueType font candidates and load
     DEFAULT_CJK_FONT_CANDIDATES,
     _load_font,
 )
-from eval.records import (  # immutable evaluation record helpers and file SHA-256 digest
+from eval.records import (  # immutable evaluation record helpers, provenance, and file SHA-256 digest
     file_sha256,
+    get_git_revision,
     make_record_id,
     write_record,
 )
@@ -67,11 +68,39 @@ from findsee.mode2.pipeline import enhance  # Mode 2 enhancement pipeline
 from findsee.mode2.presets import get_preset  # named Mode 2 preset lookup
 from findsee.types import _is_real_number  # finite real-number check (bool excluded)
 
-# Public API exported by ``from eval.legibility import *`` (8 symbols).
+# Strict coded reader ID pattern prohibiting names or free text in deidentified records (A-006).
+READER_ID_PATTERN: str = r"^R[0-9]{2}$"
+# Fixed coded missingness vocabulary prohibiting medical/identifying notes in persisted records (A-006).
+VALID_MISSING_REASONS: tuple[str, ...] = (
+    "not_yet_administered",
+    "not_administered",
+    "fatigue",
+    "equipment_issue",
+    "aborted_by_reader",
+    "protocol_error",
+    "other",
+)
+# Whitelisted numeric-only display/viewing setup metadata keys (A-006).
+ALLOWED_DISPLAY_SETUP_KEYS: tuple[str, ...] = (
+    "viewing_distance_cm",
+    "screen_dpi",
+    "zoom_percent",
+    "ambient_lux",
+    "screen_width_px",
+    "screen_height_px",
+    "display_diagonal_in",
+)
+# Compiled matcher for coded reader IDs.
+_READER_ID_RE: re.Pattern[str] = re.compile(READER_ID_PATTERN)
+
+# Public API exported by ``from eval.legibility import *`` (11 symbols).
 __all__ = [
+    "ALLOWED_DISPLAY_SETUP_KEYS",
     "DEFAULT_FONT_SIZES",
     "DEFAULT_FORM_A_LINES",
     "DEFAULT_FORM_B_LINES",
+    "READER_ID_PATTERN",
+    "VALID_MISSING_REASONS",
     "audit_legibility_scores",
     "make_reader_schedule",
     "main",
@@ -137,6 +166,18 @@ _CHART_TEXT_RGB: tuple[int, int, int] = (20, 20, 20)
 _MAX_FIT_PASSES: int = 3
 
 
+def _validate_reader_id(raw_value: object, context: str) -> str:
+    """Validate and return a coded reader identifier matching ``READER_ID_PATTERN`` (A-006)."""
+    if not isinstance(raw_value, str) or not raw_value.strip():
+        raise ValueError(f"{context} must be a coded reader_id matching {READER_ID_PATTERN}; got {raw_value!r}")
+    stripped = raw_value.strip()
+    if _READER_ID_RE.fullmatch(stripped) is None:
+        raise ValueError(
+            f"{context} must match {READER_ID_PATTERN} (coded ID only, no names); got {raw_value!r}"
+        )
+    return stripped
+
+
 def make_reader_schedule(
     reader_ids: Sequence[str],
     *,
@@ -150,7 +191,7 @@ def make_reader_schedule(
     - odd reader index (1, 3, ...): ``order="enhanced_first"``, ``sim_form="B"``, ``enhanced_form="A"``
 
     Args:
-        reader_ids: non-empty sequence of unique, non-empty stripped reader identifier strings.
+        reader_ids: non-empty sequence of unique coded reader IDs matching ``READER_ID_PATTERN``.
         conditions: non-empty sequence of simulation conditions from ``SUPPORTED_CONDITIONS``.
 
     Returns:
@@ -159,8 +200,8 @@ def make_reader_schedule(
 
     Raises:
         ValueError: ``reader_ids`` or ``conditions`` is not a non-empty sequence, is a bare
-            ``str``/``bytes``/``bytearray``, contains blank/duplicate reader IDs, or contains an
-            unsupported condition name.
+            ``str``/``bytes``/``bytearray``, contains blank/duplicate/non-coded reader IDs,
+            or contains an unsupported condition name.
     """
     # Reject bare string/bytes/bytearray or non-Sequence reader_ids.
     if isinstance(reader_ids, (str, bytes, bytearray)) or not isinstance(reader_ids, Sequence):
@@ -170,15 +211,11 @@ def make_reader_schedule(
     if len(reader_ids) == 0:
         raise ValueError("reader_ids must not be empty")
 
-    # Validate each reader_id is a non-empty stripped string with no duplicates.
+    # Validate each reader_id matches ^R[0-9]{2}$ with no duplicates.
     normalized_readers: list[str] = []
     seen_readers: set[str] = set()
     for idx, raw_reader in enumerate(reader_ids):
-        if not isinstance(raw_reader, str) or not raw_reader.strip():
-            raise ValueError(
-                f"reader_ids[{idx}] must be a non-empty stripped str; got {raw_reader!r}"
-            )
-        reader_id = raw_reader.strip()
+        reader_id = _validate_reader_id(raw_reader, f"reader_ids[{idx}]")
         if reader_id in seen_readers:
             raise ValueError(f"duplicate reader_id {reader_id!r} in reader_ids")
         seen_readers.add(reader_id)
@@ -537,19 +574,17 @@ def summarize_legibility_scores(
     by_cond_pairs: dict[str, list[tuple[float | None, float | None]]] = {
         cond: [] for cond in SUPPORTED_CONDITIONS
     }
+    # Enforce at most one observation per (reader_id, condition) to prevent double-counting.
+    seen_reader_conditions: set[tuple[str, str]] = set()
 
     for idx, entry in enumerate(entries):
         if not isinstance(entry, Mapping):
             raise ValueError(f"entries[{idx}] must be a Mapping; got {type(entry).__name__}")
 
-        # Validate non-empty stripped reader_id string.
+        # Validate coded reader_id matching ^R[0-9]{2}$ (A-006).
         if "reader_id" not in entry:
             raise ValueError(f"entries[{idx}] is missing required key 'reader_id'")
-        reader_id = entry["reader_id"]
-        if not isinstance(reader_id, str) or not reader_id.strip():
-            raise ValueError(
-                f"entries[{idx}]['reader_id'] must be a non-empty stripped str; got {reader_id!r}"
-            )
+        reader_id = _validate_reader_id(entry["reader_id"], f"entries[{idx}]['reader_id']")
 
         # Validate condition against SUPPORTED_CONDITIONS.
         if "condition" not in entry:
@@ -559,6 +594,11 @@ def summarize_legibility_scores(
             raise ValueError(
                 f"entries[{idx}]['condition'] must be one of {SUPPORTED_CONDITIONS}; got {condition!r}"
             )
+        if (reader_id, condition) in seen_reader_conditions:
+            raise ValueError(
+                f"duplicate observation for (reader_id={reader_id!r}, condition={condition!r}) at entries[{idx}]"
+            )
+        seen_reader_conditions.add((reader_id, condition))
 
         # Validate counterbalanced arm order.
         if "order" not in entry:
@@ -839,35 +879,83 @@ def _summarize_audit_slice(
     }
 
 
+def _validate_entry_against_answer_keys(
+    *,
+    condition: str,
+    order: str,
+    sim_form: str | None,
+    enhanced_form: str | None,
+    chart_sha256: str | dict[str, str] | None,
+    answer_keys: Mapping[str, Mapping[str, object]],
+    entry_idx: int,
+) -> None:
+    """Verify counterbalanced forms and sheet SHA-256 digests against ``answer_key.json`` (A-006)."""
+    if condition not in answer_keys:
+        raise ValueError(f"entries[{entry_idx}]: missing answer_key for condition {condition!r}")
+    key_obj = answer_keys[condition]
+    schedules = key_obj.get("schedules")
+    sheets = key_obj.get("sheets")
+    if not isinstance(schedules, Mapping) or not isinstance(sheets, Mapping):
+        raise ValueError(f"answer_key for {condition!r} must contain 'schedules' and 'sheets' mappings")
+    schedule = schedules.get(order)
+    if not isinstance(schedule, Mapping):
+        raise ValueError(f"answer_key for {condition!r} is missing schedule {order!r}")
+    if sim_form is not None and sim_form != schedule.get("sim_form"):
+        raise ValueError(
+            f"entries[{entry_idx}]: sim_form {sim_form!r} disagrees with answer_key {schedule.get('sim_form')!r}"
+        )
+    if enhanced_form is not None and enhanced_form != schedule.get("enhanced_form"):
+        raise ValueError(
+            f"entries[{entry_idx}]: enhanced_form {enhanced_form!r} disagrees with answer_key "
+            f"{schedule.get('enhanced_form')!r}"
+        )
+    digest_by_file: dict[str, str] = {}
+    for sheet_info in sheets.values():
+        if isinstance(sheet_info, Mapping) and isinstance(sheet_info.get("file"), str) and isinstance(sheet_info.get("sha256"), str):
+            digest_by_file[sheet_info["file"]] = sheet_info["sha256"]
+    if isinstance(chart_sha256, Mapping):
+        expected_sim_file = str(schedule.get("sim_sheet", ""))
+        expected_enh_file = str(schedule.get("enhanced_sheet", ""))
+        if expected_sim_file not in digest_by_file or expected_enh_file not in digest_by_file:
+            raise ValueError(f"answer_key for {condition!r} is missing sheet hashes for order {order!r}")
+        if chart_sha256.get("sim") != digest_by_file[expected_sim_file]:
+            raise ValueError(
+                f"entries[{entry_idx}]: chart_sha256['sim'] does not match answer_key {expected_sim_file!r}"
+            )
+        if chart_sha256.get("enhanced") != digest_by_file[expected_enh_file]:
+            raise ValueError(
+                f"entries[{entry_idx}]: chart_sha256['enhanced'] does not match answer_key {expected_enh_file!r}"
+            )
+    elif isinstance(chart_sha256, str):
+        if chart_sha256 not in digest_by_file.values():
+            raise ValueError(
+                f"entries[{entry_idx}]: chart_sha256 {chart_sha256!r} is not listed in answer_key for {condition!r}"
+            )
+
+
 def audit_legibility_scores(
     entries: Sequence[Mapping[str, object]],
+    *,
+    answer_keys: Mapping[str, Mapping[str, object]] | None = None,
 ) -> dict[str, object]:
     """Validate optional audit metadata and compute win/tie/loss/missing legibility aggregates.
 
-    Enforces the same base schema as ``summarize_legibility_scores`` plus optional audit fields
-    (``sim_status``, ``enhanced_status``, ``missing_reason``, ``sim_form``, ``enhanced_form``,
-    ``condition_order``, ``target_in_crop``, ``chart_sha256``, ``display_setup``). Keeps
-    ``"unreadable"`` and ``"missing"`` strictly separate, excludes missing pairs from the
-    ``completed_pairs`` denominator, and stratifies results overall, by condition, and by
-    presentation order.
+    Enforces coded reader IDs (``READER_ID_PATTERN``), unique ``(reader_id, condition)`` pairs,
+    enumerated ``missing_reason`` codes, numeric-only whitelisted ``display_setup`` keys, optional
+    answer-key verification, and separate tracking of ``"unreadable"`` vs ``"missing"`` arms.
 
     Args:
         entries: sequence of mapping entries (may be empty), each containing the base legibility
             score keys and optional audit metadata keys.
+        answer_keys: optional mapping ``{condition: answer_key_dict}`` against which forms and
+            sheet SHA-256 digests are cross-checked.
 
     Returns:
-        Dictionary with keys:
-        - ``"overall"``: always an 11-key audit summary dict (even when ``entries`` is empty).
-        - ``"by_condition"``: mapping from each condition in ``SUPPORTED_CONDITIONS`` to its
-          11-key audit summary dict or ``None`` if no entries match.
-        - ``"by_order"``: mapping from each order in ``("sim_first", "enhanced_first")`` to its
-          11-key audit summary dict or ``None`` if no entries match.
-        - ``"records"``: list of normalized deidentified per-observation dicts preserving the 15
-          audit fields (no extra caller keys are copied).
+        Dictionary with keys ``"overall"``, ``"by_condition"``, ``"by_order"``, and ``"records"``.
 
     Raises:
         ValueError: ``entries`` is not a sequence (or is a bare ``str``/``bytes``/``bytearray``),
-            or any entry violates base or optional audit field validation rules.
+            or any entry violates base, privacy, uniqueness, or answer-key validation rules.
     """
     # Reject bare string/bytes/bytearray or non-Sequence containers.
     if isinstance(entries, (str, bytes, bytearray)) or not isinstance(entries, Sequence):
@@ -883,21 +971,17 @@ def audit_legibility_scores(
     by_order_records: dict[str, list[dict[str, object]]] = {
         order_name: [] for order_name in _VALID_ORDERS
     }
+    # Prevent duplicate observations for the same coded reader and condition (A-006).
+    seen_reader_conditions: set[tuple[str, str]] = set()
 
     for idx, entry in enumerate(entries):
         if not isinstance(entry, Mapping):
             raise ValueError(f"entries[{idx}] must be a Mapping; got {type(entry).__name__}")
 
-        # Validate required base key: reader_id (non-empty stripped string).
+        # Validate required base key: coded reader_id matching ^R[0-9]{2}$ (A-006).
         if "reader_id" not in entry:
             raise ValueError(f"entries[{idx}] is missing required key 'reader_id'")
-        raw_reader_id = entry["reader_id"]
-        if not isinstance(raw_reader_id, str) or not raw_reader_id.strip():
-            raise ValueError(
-                f"entries[{idx}]['reader_id'] must be a non-empty stripped str; "
-                f"got {raw_reader_id!r}"
-            )
-        reader_id = raw_reader_id.strip()
+        reader_id = _validate_reader_id(entry["reader_id"], f"entries[{idx}]['reader_id']")
 
         # Validate required base key: condition against SUPPORTED_CONDITIONS.
         if "condition" not in entry:
@@ -908,6 +992,11 @@ def audit_legibility_scores(
                 f"entries[{idx}]['condition'] must be one of {SUPPORTED_CONDITIONS}; "
                 f"got {condition!r}"
             )
+        if (reader_id, condition) in seen_reader_conditions:
+            raise ValueError(
+                f"duplicate observation for (reader_id={reader_id!r}, condition={condition!r}) at entries[{idx}]"
+            )
+        seen_reader_conditions.add((reader_id, condition))
 
         # Validate required base key: counterbalanced presentation order.
         if "order" not in entry:
@@ -932,13 +1021,13 @@ def audit_legibility_scores(
             entry.get("enhanced_status"), enh_pt, "enhanced_status", idx
         )
 
-        # Validate missing_reason: required non-empty str iff at least one arm is "missing".
+        # Validate missing_reason: must belong to fixed coded vocabulary when an arm is "missing" (A-006).
         raw_missing_reason = entry.get("missing_reason")
         has_missing_arm = (sim_status == "missing") or (enhanced_status == "missing")
         if has_missing_arm:
-            if not isinstance(raw_missing_reason, str) or not raw_missing_reason.strip():
+            if not isinstance(raw_missing_reason, str) or raw_missing_reason.strip() not in VALID_MISSING_REASONS:
                 raise ValueError(
-                    f"entries[{idx}]['missing_reason'] must be a non-empty stripped str when "
+                    f"entries[{idx}]['missing_reason'] must be one of {VALID_MISSING_REASONS} when "
                     f"an arm status is 'missing'; got {raw_missing_reason!r}"
                 )
             missing_reason: str | None = raw_missing_reason.strip()
@@ -986,17 +1075,36 @@ def audit_legibility_scores(
         # Validate optional chart_sha256 (None, non-empty str, or non-empty str->str mapping).
         chart_sha256 = _validate_chart_sha256(entry.get("chart_sha256"), idx)
 
-        # Validate optional display_setup (None or Mapping[str, object], copied to plain dict).
+        # Cross-check assigned forms and SHA-256 hashes when answer keys are supplied.
+        if answer_keys is not None:
+            _validate_entry_against_answer_keys(
+                condition=condition,
+                order=order,
+                sim_form=sim_form,
+                enhanced_form=enhanced_form,
+                chart_sha256=chart_sha256,
+                answer_keys=answer_keys,
+                entry_idx=idx,
+            )
+
+        # Validate optional display_setup: whitelisted numeric-only keys (or None values), zero free text (A-006).
         raw_display_setup = entry.get("display_setup")
         if raw_display_setup is None:
-            display_setup: dict[str, object] | None = None
+            display_setup: dict[str, float | int | None] | None = None
         elif isinstance(raw_display_setup, Mapping):
             display_setup = {}
             for setup_key, setup_val in raw_display_setup.items():
-                if not isinstance(setup_key, str):
+                if not isinstance(setup_key, str) or setup_key not in ALLOWED_DISPLAY_SETUP_KEYS:
                     raise ValueError(
-                        f"entries[{idx}]['display_setup'] keys must be str; got {setup_key!r}"
+                        f"entries[{idx}]['display_setup'] keys must be in {ALLOWED_DISPLAY_SETUP_KEYS}; "
+                        f"got {setup_key!r}"
                     )
+                if setup_val is not None:
+                    if isinstance(setup_val, bool) or not _is_real_number(setup_val) or float(setup_val) <= 0.0:
+                        raise ValueError(
+                            f"entries[{idx}]['display_setup'][{setup_key!r}] must be None or a positive finite number; "
+                            f"got {setup_val!r}"
+                        )
                 display_setup[setup_key] = setup_val
         else:
             raise ValueError(
@@ -1047,26 +1155,19 @@ def audit_legibility_scores(
 
 
 def _git_revision() -> str:
-    """Return the checked-out Git HEAD commit SHA, or ``"unknown"`` if unavailable."""
-    try:
-        revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=_REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-    return revision or "unknown"
+    """Read the checked-out Git HEAD commit SHA with '+dirty' suffix via shared helper (A-003)."""
+    return get_git_revision(_REPO_ROOT)
 
 
 def _write_png(image: np.ndarray, out_path: pathlib.Path) -> None:
-    """Encode a BGR ``uint8`` image to PNG bytes in memory and write via ``pathlib``."""
+    """Encode a BGR ``uint8`` image to PNG bytes and exclusively create ``out_path`` (A-016)."""
+    if out_path.exists() or out_path.is_symlink():
+        raise FileExistsError(f"refusing to overwrite existing chart PNG: {out_path}")
     ok, encoded = cv2.imencode(".png", image)
     if not ok:
         raise RuntimeError(f"cv2.imencode('.png', ...) failed for {out_path}")
-    out_path.write_bytes(encoded.tobytes())
+    with out_path.open("xb") as fh:
+        fh.write(encoded.tobytes())
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -1130,6 +1231,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Path to a UTF-8 JSON file containing an array of reader legibility score objects.",
     )
     score_parser.add_argument(
+        "--answer-key",
+        action="append",
+        default=None,
+        help="Optional answer_key.json path to verify forms and sheet SHA-256 digests (repeatable).",
+    )
+    score_parser.add_argument(
         "--tier",
         choices=("E0", "E1", "E2"),
         default="E1",
@@ -1146,7 +1253,26 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run_generate(args: argparse.Namespace) -> int:
-    """Execute the ``generate`` subcommand, writing all four sheets and ``answer_key.json``."""
+    """Execute the ``generate`` subcommand, writing all four sheets and ``answer_key.json`` exclusively."""
+    # Pre-check all five target files before rendering, directory creation, or writing (A-016).
+    out_dir = pathlib.Path(args.out_dir)
+    if out_dir.exists() and not out_dir.is_dir():
+        raise FileExistsError(f"output directory path is occupied by a non-directory: {out_dir}")
+    form_a_sim_path = out_dir / "form_a_sim.png"
+    form_b_enhanced_sim_path = out_dir / "form_b_enhanced_sim.png"
+    form_b_sim_path = out_dir / "form_b_sim.png"
+    form_a_enhanced_sim_path = out_dir / "form_a_enhanced_sim.png"
+    answer_key_path = out_dir / "answer_key.json"
+    for target in (
+        form_a_sim_path,
+        form_b_enhanced_sim_path,
+        form_b_sim_path,
+        form_a_enhanced_sim_path,
+        answer_key_path,
+    ):
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f"generate output already exists (write-once guard): {target}")
+
     # Validate preset and simulation version before creating any directories or files.
     resolved_preset = get_preset(args.preset)
     get_simulation_params(args.condition, args.simulate_version)
@@ -1175,15 +1301,8 @@ def _run_generate(args: argparse.Namespace) -> int:
     form_a_enhanced = enhance(form_a_chart, resolved_preset)
     form_a_enhanced_sim = simulate(form_a_enhanced, args.condition, args.simulate_version)
 
-    # Create output directory and write all four PNG images plus UTF-8 answer_key.json.
-    out_dir = pathlib.Path(args.out_dir)
+    # Create output directory and write all four PNG images exclusively.
     out_dir.mkdir(parents=True, exist_ok=True)
-    form_a_sim_path = out_dir / "form_a_sim.png"
-    form_b_enhanced_sim_path = out_dir / "form_b_enhanced_sim.png"
-    form_b_sim_path = out_dir / "form_b_sim.png"
-    form_a_enhanced_sim_path = out_dir / "form_a_enhanced_sim.png"
-    answer_key_path = out_dir / "answer_key.json"
-
     _write_png(form_a_sim, form_a_sim_path)
     _write_png(form_b_enhanced_sim, form_b_enhanced_sim_path)
     _write_png(form_b_sim, form_b_sim_path)
@@ -1258,10 +1377,8 @@ def _run_generate(args: argparse.Namespace) -> int:
             },
         },
     }
-    answer_key_path.write_text(
-        json.dumps(answer_key, indent=2, ensure_ascii=True, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    with answer_key_path.open("x", encoding="utf-8") as ak_fh:
+        ak_fh.write(json.dumps(answer_key, indent=2, ensure_ascii=True, allow_nan=False) + "\n")
 
     # Print pure-ASCII JSON summary including all four generated PNG paths to stdout.
     payload: dict[str, object] = {
@@ -1280,10 +1397,40 @@ def _run_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_answer_keys(paths: Sequence[str] | None) -> dict[str, dict[str, object]] | None:
+    """Load repeatable ``--answer-key`` JSON payloads keyed by condition."""
+    if not paths:
+        return None
+    loaded_keys: dict[str, dict[str, object]] = {}
+    for raw_path in paths:
+        key_path = pathlib.Path(raw_path)
+        if not key_path.is_file():
+            raise FileNotFoundError(f"answer_key.json not found: {key_path}")
+        payload = json.loads(key_path.read_text(encoding="utf-8"))
+        if not isinstance(payload, Mapping) or not isinstance(payload.get("condition"), str):
+            raise ValueError(f"invalid answer_key.json structure at {key_path}")
+        condition = str(payload["condition"])
+        if condition in loaded_keys:
+            raise ValueError(f"duplicate --answer-key supplied for condition {condition!r}")
+        loaded_keys[condition] = dict(payload)
+    return loaded_keys
+
+
+def _format_score_input_path(input_path: pathlib.Path) -> str:
+    """Format score input path relative to ``_REPO_ROOT`` when inside repo (A-004)."""
+    resolved_root = _REPO_ROOT.resolve()
+    resolved_input = input_path.resolve()
+    if resolved_input.is_relative_to(resolved_root):
+        return resolved_input.relative_to(resolved_root).as_posix()
+    return str(input_path)
+
+
 def _run_score(
     args: argparse.Namespace,
     raw_argv: list[str],
     results_dir: pathlib.Path | str | None,
+    *,
+    git_commit: str | None = None,
 ) -> int:
     """Execute the ``score`` subcommand, optionally write a Part D record, and print ASCII JSON."""
     # Read and parse UTF-8 JSON input array.
@@ -1295,9 +1442,11 @@ def _run_score(
             f"legibility score input at {input_path} must be a JSON array; got {type(loaded).__name__}"
         )
 
+    answer_keys = _load_answer_keys(args.answer_key)
+
     # Validate entries and compute both backward-compatible summary and audit aggregates.
     summary = summarize_legibility_scores(loaded)
-    audit = audit_legibility_scores(loaded)
+    audit = audit_legibility_scores(loaded, answer_keys=answer_keys)
     output: dict[str, object] = {
         "summary": summary,
         "audit": audit,
@@ -1318,14 +1467,14 @@ def _run_score(
             "id": record_id,
             "part": "D",
             "tier": args.tier,
-            "git_commit": _git_revision(),
+            "git_commit": git_commit if git_commit is not None else _git_revision(),
             "machine": f"{platform.system()} {platform.machine()}, CPU only",
             "environment": (
                 f"{pathlib.Path(sys.prefix).name}, Python {platform.python_version()}, "
                 f"NumPy {np.__version__}, OpenCV {cv2.__version__}"
             ),
             "dataset": {
-                "input": str(input_path),
+                "input": _format_score_input_path(input_path),
                 "input_sha256": file_sha256(input_path),
                 "n": overall["n"],
                 "n_paired": overall["n_paired"],
@@ -1333,6 +1482,7 @@ def _run_score(
             "config": {
                 "conditions": list(SUPPORTED_CONDITIONS),
                 "font_sizes": list(DEFAULT_FONT_SIZES),
+                "answer_keys_checked": sorted(answer_keys) if answer_keys else [],
             },
             "metrics": record_metrics,
             "runs": 1,
@@ -1377,7 +1527,12 @@ def main(
     if args.subcommand == "generate":
         return _run_generate(args)
     if args.subcommand == "score":
-        return _run_score(args, raw_argv, results_dir)
+        git_commit: str | None = None
+        if args.tier == "E2" and args.write_record:
+            git_commit = _git_revision()
+            if git_commit == "unknown" or git_commit.endswith("+dirty"):
+                parser.error(f"E2 --write-record requires a clean committed git tree; got {git_commit!r}")
+        return _run_score(args, raw_argv, results_dir, git_commit=git_commit)
     parser.error(f"unknown subcommand: {args.subcommand!r}")
 
 

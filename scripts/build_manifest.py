@@ -22,9 +22,10 @@ PII fields (``ground_truth`` and ``consent``) are never printed to stdout or ret
 
 from __future__ import annotations
 
-import argparse  # CLI argument parsing for init-labels, build, and check-readiness subcommands
-from collections.abc import Mapping  # abstract mapping validation for session_splits
-import csv  # UTF-8 CSV reading (with optional BOM) and writing
+import argparse  # CLI argument parsing for sanitize, init-labels, build, and check-readiness
+from collections.abc import Mapping, Sequence  # abstract mapping/sequence checks for splits
+import csv  # UTF-8 CSV template writing
+import hashlib  # SHA-256 digests for sidecar-backed real medication ground truth pointers
 import json  # compact pure-ASCII JSON CLI output
 import logging  # structured module logging without printing PII to stdout
 import os  # deterministic directory tree traversal skipping dot-entries
@@ -40,14 +41,22 @@ for _search_path in (str(_REPO_ROOT / "src"), str(_REPO_ROOT)):
 
 from PIL import Image  # Pillow image decoder for corrupt-file verification
 
-from eval.manifest import (  # shared manifest schema, split assignment, validator, and writer
+from eval.manifest import (  # shared manifest schema, EXIF/split/reader/writer helpers
+    NEUTRAL_FILE_SEGMENT_RE,
+    NEUTRAL_SESSION_RE,
+    SIDECAR_GROUND_TRUTH_RE,
+    VALID_CONSENT_CODES,
     VALID_SIZE_BANDS,
     VALID_SPLITS,
     assign_session_splits,
+    has_image_exif,
+    read_manifest_rows,
+    sanitize_image_strip_metadata,
     validate_manifest,
     write_manifest,
 )
 from eval.records import file_sha256  # shared streaming SHA-256 helper
+from findsee.config import ensure_safe_derived_output, get_raw_data_dir  # sidecar containment guard
 
 # Module logger; callers/CLI may configure handlers as needed.
 logger = logging.getLogger(__name__)
@@ -57,11 +66,12 @@ __all__ = [
     "IMAGE_EXTENSIONS",
     "LABEL_TEMPLATE_COLUMNS",
     "VALID_DOC_TYPES",
+    "audit_pilot_readiness",
+    "build_manifest_from_labels",
     "discover_raw_images",
     "init_label_template",
-    "build_manifest_from_labels",
-    "audit_pilot_readiness",
     "main",
+    "sanitize_raw_directory",
 ]
 
 # Supported raw image filename extensions (matched case-insensitively on suffix.lower()).
@@ -105,6 +115,7 @@ _OPTIONAL_METADATA_COLUMNS: tuple[str, ...] = (
     "doc_type",
     "redacted_checked",
     "target_in_crop",
+    "target_box",
     "notes",
 )
 
@@ -261,9 +272,13 @@ def discover_raw_images(
             f"no supported image files ({', '.join(IMAGE_EXTENSIONS)}) found under {raw_path}"
         )
 
-    # Verify every discovered image decodes cleanly via Pillow and compute its SHA-256 digest.
+    # Validate every session entry matches neutral ASCII identifier rules (A-004).
     results: list[dict[str, str]] = []
     for session_id, rel_posix, file_path in discovered:
+        if NEUTRAL_SESSION_RE.fullmatch(session_id) is None:
+            raise ValueError(
+                f"session ID {session_id!r} must match {NEUTRAL_SESSION_RE.pattern}"
+            )
         _verify_image_file(file_path)
         digest = file_sha256(file_path)
         results.append(
@@ -278,6 +293,57 @@ def discover_raw_images(
     results.sort(key=lambda item: (item["session"], item["file"]))
     logger.debug("Discovered %d verified raw images under %s", len(results), raw_path)
     return results
+
+
+def sanitize_raw_directory(
+    input_dir: pathlib.Path | str,
+    output_dir: pathlib.Path | str,
+    *,
+    default_session: str | None = None,
+    quality: int = 95,
+) -> dict[str, object]:
+    """Re-encode raw photos into ``output_dir`` with EXIF baked/stripped before hashing (A-005).
+
+    Args:
+        input_dir: source raw photo root organised by neutral session folders.
+        output_dir: destination directory mirroring relative ``<session>/...`` layout.
+        default_session: optional fallback neutral session ID for top-level photos in ``input_dir``.
+        quality: JPEG encoding quality (``1..100``).
+
+    Returns:
+        Zero-PII summary dictionary with ``input_dir``, ``output_dir``, ``image_count``,
+        and ``files`` (list of ``{"file", "session", "sha256"}``).
+    """
+    in_root = pathlib.Path(input_dir).resolve()
+    out_root = pathlib.Path(output_dir).resolve()
+    if in_root == out_root:
+        raise ValueError(f"output_dir must differ from input_dir: {out_root}")
+
+    discovered = discover_raw_images(in_root, default_session=default_session)
+    # Fail fast before writing anything if any destination file already exists.
+    for item in discovered:
+        dst_file = out_root / item["file"]
+        if dst_file.exists():
+            raise FileExistsError(f"sanitized output file already exists: {dst_file}")
+
+    sanitized_entries: list[dict[str, str]] = []
+    for item in discovered:
+        src_file = in_root / item["file"]
+        dst_file = out_root / item["file"]
+        clean_sha = sanitize_image_strip_metadata(src_file, dst_file, quality=quality)
+        sanitized_entries.append(
+            {
+                "file": item["file"],
+                "session": item["session"],
+                "sha256": clean_sha,
+            }
+        )
+    return {
+        "input_dir": str(pathlib.Path(input_dir)),
+        "output_dir": str(pathlib.Path(output_dir)),
+        "image_count": len(sanitized_entries),
+        "files": sanitized_entries,
+    }
 
 
 def init_label_template(
@@ -365,29 +431,17 @@ def _resolve_session_splits(
     dev_ratio: float,
     seed: int,
     session_splits: Mapping[str, str] | None,
+    pinned_dev: Sequence[str] | None = None,
 ) -> dict[str, str]:
     """Determine the ``"dev"`` / ``"test"`` split assignment for every unique session.
 
     Precedence:
     1. Explicit ``session_splits`` mapping argument when provided.
     2. Pre-filled ``split`` column in the labels CSV when present and populated on any row.
-    3. Deterministic ``assign_session_splits`` using ``dev_ratio`` and ``seed``.
-
-    Args:
-        parsed_rows: validated intermediate row dicts containing ``"session"`` and ``"csv_split"``.
-        has_split_col: whether ``"split"`` was present in the labels CSV header.
-        dev_ratio: target dev fraction passed to ``assign_session_splits`` if auto-splitting.
-        seed: deterministic seed passed to ``assign_session_splits`` if auto-splitting.
-        session_splits: optional caller-provided session-to-split mapping.
-
-    Returns:
-        Dictionary mapping every session present in ``parsed_rows`` to ``"dev"`` or ``"test"``.
-
-    Raises:
-        ValueError: invalid ``session_splits``, partial/invalid CSV ``split`` values, cross-split
-            session leakage in CSV ``split`` values, or invalid ``dev_ratio``/``seed``.
+    3. Deterministic ``assign_session_splits`` using ``dev_ratio``, ``seed``, and optional ``pinned_dev``.
     """
     unique_sessions = sorted({str(row["session"]) for row in parsed_rows})
+    pinned_set = set(pinned_dev) if pinned_dev is not None else set()
 
     # Precedence 1: caller-supplied session_splits mapping.
     if session_splits is not None:
@@ -397,9 +451,9 @@ def _resolve_session_splits(
             )
         # Validate every key and value in the supplied mapping.
         for key, val in session_splits.items():
-            if not isinstance(key, str) or not key.strip():
+            if not isinstance(key, str) or NEUTRAL_SESSION_RE.fullmatch(key) is None:
                 raise ValueError(
-                    f"session_splits keys must be non-empty strings; got {key!r}"
+                    f"session_splits keys must match {NEUTRAL_SESSION_RE.pattern}; got {key!r}"
                 )
             if not isinstance(val, str) or val not in VALID_SPLITS:
                 raise ValueError(
@@ -411,6 +465,11 @@ def _resolve_session_splits(
             raise ValueError(
                 f"session_splits is missing sessions present in labels CSV: {missing_sessions}"
             )
+        for pin_id in sorted(pinned_set):
+            if session_splits.get(pin_id) != "dev":
+                raise ValueError(
+                    f"pinned_dev session {pin_id!r} conflicts with session_splits assignment"
+                )
         return {s: session_splits[s] for s in unique_sessions}
 
     # Precedence 2: CSV "split" column when present and any row provides a non-blank split.
@@ -435,10 +494,20 @@ def _resolve_session_splits(
             raise ValueError(
                 f"cross-split session leakage in labels CSV for sessions: {sorted(leaking_sessions)}"
             )
+        for pin_id in sorted(pinned_set):
+            if session_to_split.get(pin_id) != "dev":
+                raise ValueError(
+                    f"pinned_dev session {pin_id!r} conflicts with CSV split column"
+                )
         return session_to_split
 
-    # Precedence 3: deterministic session-level split assignment.
-    return assign_session_splits(unique_sessions, dev_ratio=dev_ratio, seed=seed)
+    # Precedence 3: deterministic session-level split assignment (preserving pinned_dev).
+    return assign_session_splits(
+        unique_sessions,
+        dev_ratio=dev_ratio,
+        seed=seed,
+        pinned_dev=pinned_dev,
+    )
 
 
 def build_manifest_from_labels(
@@ -449,36 +518,18 @@ def build_manifest_from_labels(
     dev_ratio: float = 0.6,
     seed: int = 0,
     session_splits: Mapping[str, str] | None = None,
+    pinned_dev: Sequence[str] | None = None,
     path_base: pathlib.Path | str | None = None,
     allow_duplicate_hashes: bool = False,
+    ground_truth_sidecar: pathlib.Path | str | None = None,
 ) -> dict[str, object]:
     """Validate a human-filled labels CSV and write a write-once split manifest CSV.
 
-    Enforces physical redaction confirmation (``redacted_checked == "yes"``), non-empty consent,
-    strict path containment inside ``raw_dir``, Pillow image verification, SHA-256 verification,
-    write-once immutability on ``output_csv``, and unconditional cross-split duplicate blocking.
-
-    Args:
-        labels_csv: path to the filled labels CSV (UTF-8 or UTF-8 with BOM).
-        raw_dir: root directory containing the referenced raw image files.
-        output_csv: destination path for the new split manifest CSV (must not already exist).
-        dev_ratio: target fraction of sessions assigned to ``"dev"`` when auto-splitting.
-        seed: deterministic PRNG seed for session-level split assignment.
-        session_splits: optional explicit mapping of ``session -> "dev" | "test"``.
-        path_base: optional existing directory relative to which output ``file`` paths are written.
-        allow_duplicate_hashes: when False (default), reject within-split duplicate SHA-256 images.
-            Cross-split duplicate SHA-256 images are always rejected regardless of this flag.
-
-    Returns:
-        Zero-PII summary dictionary with keys ``output_csv``, ``base_dir``, ``total_rows``,
-        ``splits``, ``sessions``, ``by_size_band``, and ``readiness``.
-
-    Raises:
-        FileExistsError: ``output_csv`` already exists (manifests are write-once; create a new file
-            such as ``split_v2.csv``).
-        FileNotFoundError: ``labels_csv``, ``raw_dir``, or a referenced image file does not exist.
-        ValueError: any schema, redaction, consent, path traversal, Pillow decode, SHA-256,
-            duplicate-file, duplicate-hash, split, or ``path_base`` violation.
+    Enforces physical redaction confirmation (``redacted_checked == "yes"``), coded consent
+    (``VALID_CONSENT_CODES``), neutral session/file identifiers, EXIF metadata rejection,
+    relative path containment, Pillow image verification, SHA-256 verification, optional sidecar
+    isolation for real drug-bag ground truth, write-once immutability on ``output_csv``, and
+    unconditional cross-split duplicate blocking.
     """
     # 1. Write-once immutability guard (EVALUATION_PROTOCOL.md section 2).
     out_path = pathlib.Path(output_csv)
@@ -487,6 +538,17 @@ def build_manifest_from_labels(
             f"manifest output already exists and is write-once (create a new file such as "
             f"split_v2.csv instead): {out_path}"
         )
+
+    # Validate optional ground-truth sidecar path early (write-once & ignored-path check).
+    sidecar_path: pathlib.Path | None = (
+        pathlib.Path(ground_truth_sidecar) if ground_truth_sidecar is not None else None
+    )
+    if sidecar_path is not None:
+        if sidecar_path.exists():
+            raise FileExistsError(
+                f"ground_truth_sidecar already exists and is write-once: {sidecar_path}"
+            )
+        ensure_safe_derived_output(get_raw_data_dir() / "sidecar_guard", sidecar_path)
 
     # 2. Verify labels_csv and raw_dir exist and have the expected filesystem types.
     labels_path = pathlib.Path(labels_csv)
@@ -508,158 +570,173 @@ def build_manifest_from_labels(
             raise ValueError(f"path_base must be an existing directory: {base_candidate}")
         explicit_base = base_candidate.resolve()
 
-    # 3. Read labels_csv with utf-8-sig so Excel UTF-8 BOM exports parse cleanly.
+    # 3. Read labels_csv via shared utf-8-sig reader (surplus/missing cell rejection, A-001).
     parsed_rows: list[dict[str, object]] = []
     seen_norm_files: set[str] = set()
-    present_optional_cols: list[str] = []
-    has_split_col = False
+    fieldnames, raw_rows = read_manifest_rows(labels_path)
+    missing_required = [
+        col for col in _REQUIRED_LABEL_COLUMNS if col not in fieldnames
+    ]
+    if missing_required:
+        raise ValueError(
+            f"labels CSV {labels_path} is missing required columns: {missing_required}"
+        )
 
-    with labels_path.open("r", encoding="utf-8-sig", newline="") as fh:
-        reader = csv.DictReader(fh)
-        if reader.fieldnames is None:
-            raise ValueError(f"labels CSV has no header row: {labels_path}")
+    has_sha256_col = "sha256" in fieldnames
+    has_split_col = "split" in fieldnames
+    present_optional_cols = [
+        col for col in _OPTIONAL_METADATA_COLUMNS if col in fieldnames
+    ]
 
-        fieldnames = list(reader.fieldnames)
-        missing_required = [
-            col for col in _REQUIRED_LABEL_COLUMNS if col not in fieldnames
-        ]
-        if missing_required:
+    # Validate every data row (CSV line numbers start at 2 after the header row).
+    for row_num, raw_row in enumerate(raw_rows, start=2):
+        row_label = f"row {row_num}"
+
+        # Validate file path: non-blank, strictly relative, contained within raw_dir, existing.
+        file_str = raw_row["file"].strip()
+        if not file_str:
+            raise ValueError(f"{row_label}: 'file' must be a non-empty string")
+        rel_path = pathlib.Path(file_str)
+        if rel_path.is_absolute() or rel_path.anchor != "":
             raise ValueError(
-                f"labels CSV {labels_path} is missing required columns: {missing_required}"
+                f"{row_label}: 'file' must be a relative path inside raw_dir; got {file_str!r}"
+            )
+        candidate = (resolved_raw / rel_path).resolve()
+        if not candidate.is_relative_to(resolved_raw):
+            raise ValueError(
+                f"{row_label}: 'file' escapes raw_dir (path traversal rejected): {file_str!r}"
+            )
+        if not candidate.is_file():
+            raise FileNotFoundError(
+                f"{row_label}: referenced image file not found under raw_dir: {candidate}"
             )
 
-        has_sha256_col = "sha256" in fieldnames
-        has_split_col = "split" in fieldnames
-        present_optional_cols = [
-            col for col in _OPTIONAL_METADATA_COLUMNS if col in fieldnames
-        ]
-
-        # Validate every data row (CSV line numbers start at 2 after the header row).
-        for row_num, raw_row in enumerate(reader, start=2):
-            row_label = f"row {row_num}"
-
-            # Reject truncated rows (None value) or rows with extra unlabelled columns (None key).
-            if None in raw_row or any(val is None for val in raw_row.values()):
-                raise ValueError(
-                    f"{row_label}: malformed or truncated CSV row (column count mismatch)"
-                )
-
-            # Validate file path: non-blank, strictly relative, contained within raw_dir, existing.
-            file_str = raw_row["file"].strip()
-            if not file_str:
-                raise ValueError(f"{row_label}: 'file' must be a non-empty string")
-            rel_path = pathlib.Path(file_str)
-            if rel_path.is_absolute() or rel_path.anchor != "":
-                raise ValueError(
-                    f"{row_label}: 'file' must be a relative path inside raw_dir; got {file_str!r}"
-                )
-            candidate = (resolved_raw / rel_path).resolve()
-            if not candidate.is_relative_to(resolved_raw):
-                raise ValueError(
-                    f"{row_label}: 'file' escapes raw_dir (path traversal rejected): {file_str!r}"
-                )
-            if not candidate.is_file():
-                raise FileNotFoundError(
-                    f"{row_label}: referenced image file not found under raw_dir: {candidate}"
-                )
-
-            # Reject duplicate normalized file paths across rows.
-            norm_rel = candidate.relative_to(resolved_raw).as_posix()
-            if norm_rel in seen_norm_files:
-                raise ValueError(f"{row_label}: duplicate 'file' entry {norm_rel!r}")
-            seen_norm_files.add(norm_rel)
-
-            # Validate mandatory metadata fields (never echoing PII values in errors).
-            session_val = raw_row["session"].strip()
-            if not session_val:
-                raise ValueError(f"{row_label}: 'session' must be a non-empty string")
-
-            consent_val = raw_row["consent"].strip()
-            if not consent_val:
-                raise ValueError(f"{row_label}: 'consent' must be non-empty")
-
-            size_band_val = raw_row["size_band"].strip()
-            if size_band_val not in VALID_SIZE_BANDS:
-                raise ValueError(
-                    f"{row_label}: 'size_band' must be one of {VALID_SIZE_BANDS}; got {size_band_val!r}"
-                )
-
-            ground_truth_val = raw_row["ground_truth"].strip()
-            if not ground_truth_val:
-                raise ValueError(f"{row_label}: 'ground_truth' must be non-empty")
-
-            # Enforce physical redaction confirmation gate before any photo enters a manifest.
-            redacted_val = raw_row["redacted_checked"].strip().lower()
-            if redacted_val != "yes":
-                raise ValueError(
-                    f"{row_label}: 'redacted_checked' must be 'yes' to confirm physical PII redaction; "
-                    f"got {raw_row['redacted_checked'].strip()!r}"
-                )
-
-            # Validate optional metadata columns when present in the labels CSV.
-            optional_values: dict[str, str] = {}
-            if "redacted_checked" in present_optional_cols:
-                optional_values["redacted_checked"] = redacted_val
-
-            if "doc_type" in present_optional_cols:
-                doc_type_val = raw_row["doc_type"].strip()
-                if doc_type_val and doc_type_val not in VALID_DOC_TYPES:
-                    raise ValueError(
-                        f"{row_label}: 'doc_type' must be one of {VALID_DOC_TYPES}; got {doc_type_val!r}"
-                    )
-                optional_values["doc_type"] = doc_type_val
-
-            if "target_in_crop" in present_optional_cols:
-                tic_val = raw_row["target_in_crop"].strip().lower()
-                if tic_val and tic_val not in _VALID_TARGET_IN_CROP:
-                    raise ValueError(
-                        f"{row_label}: 'target_in_crop' must be one of "
-                        f"{sorted(_VALID_TARGET_IN_CROP)}; got {raw_row['target_in_crop'].strip()!r}"
-                    )
-                optional_values["target_in_crop"] = tic_val
-
-            if "notes" in present_optional_cols:
-                optional_values["notes"] = raw_row["notes"].strip()
-
-            # Verify the image decodes cleanly via Pillow and compute its actual SHA-256 digest.
-            _verify_image_file(candidate)
-            actual_sha256 = file_sha256(candidate)
-
-            # If the labels CSV supplies a non-blank sha256 value, verify exact lowercase match.
-            if has_sha256_col:
-                csv_sha256 = raw_row["sha256"].strip()
-                if csv_sha256 and csv_sha256 != actual_sha256:
-                    raise ValueError(
-                        f"{row_label}: 'sha256' mismatch for {norm_rel!r}: "
-                        f"expected {csv_sha256!r}, computed {actual_sha256!r}"
-                    )
-
-            parsed_rows.append(
-                {
-                    "row_label": row_label,
-                    "candidate": candidate,
-                    "norm_rel": norm_rel,
-                    "session": session_val,
-                    "consent": consent_val,
-                    "size_band": size_band_val,
-                    "ground_truth": ground_truth_val,
-                    "sha256": actual_sha256,
-                    "csv_split": raw_row["split"].strip() if has_split_col else "",
-                    "optional_values": optional_values,
-                }
+        # Normalize relative POSIX path and reject duplicate file rows or non-neutral path segments.
+        norm_rel = candidate.relative_to(resolved_raw).as_posix()
+        if any(NEUTRAL_FILE_SEGMENT_RE.fullmatch(seg) is None for seg in norm_rel.split("/")):
+            raise ValueError(
+                f"{row_label}: relative 'file' segments must match {NEUTRAL_FILE_SEGMENT_RE.pattern}; "
+                f"got {norm_rel!r}"
             )
+        if norm_rel in seen_norm_files:
+            raise ValueError(f"{row_label}: duplicate 'file' entry {norm_rel!r}")
+        seen_norm_files.add(norm_rel)
+
+        # Validate neutral session ID and coded consent taxonomy (A-004).
+        session_val = raw_row["session"].strip()
+        if NEUTRAL_SESSION_RE.fullmatch(session_val) is None:
+            raise ValueError(
+                f"{row_label}: 'session' must match {NEUTRAL_SESSION_RE.pattern}; got {session_val!r}"
+            )
+
+        consent_val = raw_row["consent"].strip()
+        if consent_val not in VALID_CONSENT_CODES:
+            raise ValueError(
+                f"{row_label}: 'consent' must be one of {VALID_CONSENT_CODES}; got {consent_val!r}"
+            )
+
+        size_band_val = raw_row["size_band"].strip()
+        if size_band_val not in VALID_SIZE_BANDS:
+            raise ValueError(
+                f"{row_label}: 'size_band' must be one of {VALID_SIZE_BANDS}; got {size_band_val!r}"
+            )
+
+        ground_truth_val = raw_row["ground_truth"].strip()
+        if not ground_truth_val:
+            raise ValueError(f"{row_label}: 'ground_truth' must be non-empty")
+
+        # Enforce physical redaction confirmation gate before any photo enters a manifest.
+        redacted_val = raw_row["redacted_checked"].strip().lower()
+        if redacted_val != "yes":
+            raise ValueError(
+                f"{row_label}: 'redacted_checked' must be 'yes' to confirm physical PII redaction; "
+                f"got {raw_row['redacted_checked'].strip()!r}"
+            )
+
+        # Validate optional metadata columns when present in the labels CSV.
+        optional_values: dict[str, str] = {}
+        if "redacted_checked" in present_optional_cols:
+            optional_values["redacted_checked"] = redacted_val
+
+        doc_type_val = ""
+        if "doc_type" in present_optional_cols:
+            doc_type_val = raw_row["doc_type"].strip()
+            if doc_type_val and doc_type_val not in VALID_DOC_TYPES:
+                raise ValueError(
+                    f"{row_label}: 'doc_type' must be one of {VALID_DOC_TYPES}; got {doc_type_val!r}"
+                )
+            optional_values["doc_type"] = doc_type_val
+
+        # Real drug-bag ground truth must never enter tracked manifests in plaintext (A-004).
+        if (
+            doc_type_val == "drug_bag"
+            and consent_val != "mockup"
+            and SIDECAR_GROUND_TRUTH_RE.fullmatch(ground_truth_val) is None
+            and sidecar_path is None
+        ):
+            raise ValueError(
+                f"{row_label}: real 'drug_bag' photos (consent={consent_val!r}) require "
+                "--ground-truth-sidecar (under data/private/) or consent='mockup'"
+            )
+
+        if "target_in_crop" in present_optional_cols:
+            tic_val = raw_row["target_in_crop"].strip().lower()
+            if tic_val and tic_val not in _VALID_TARGET_IN_CROP:
+                raise ValueError(
+                    f"{row_label}: 'target_in_crop' must be one of "
+                    f"{sorted(_VALID_TARGET_IN_CROP)}; got {raw_row['target_in_crop'].strip()!r}"
+                )
+            optional_values["target_in_crop"] = tic_val
+
+        if "target_box" in present_optional_cols:
+            optional_values["target_box"] = raw_row["target_box"].strip()
+
+        if "notes" in present_optional_cols:
+            optional_values["notes"] = raw_row["notes"].strip()
+
+        # Verify clean Pillow decoding, absence of EXIF metadata (A-005), and exact SHA-256.
+        _verify_image_file(candidate)
+        if has_image_exif(candidate):
+            raise ValueError(
+                f"{row_label}: EXIF metadata detected in {norm_rel!r}; run 'sanitize' first"
+            )
+        actual_sha256 = file_sha256(candidate)
+
+        if has_sha256_col:
+            csv_sha256 = raw_row["sha256"].strip()
+            if csv_sha256 and csv_sha256 != actual_sha256:
+                raise ValueError(
+                    f"{row_label}: 'sha256' mismatch for {norm_rel!r}: "
+                    f"expected {csv_sha256!r}, computed {actual_sha256!r}"
+                )
+
+        parsed_rows.append(
+            {
+                "row_label": row_label,
+                "candidate": candidate,
+                "norm_rel": norm_rel,
+                "session": session_val,
+                "consent": consent_val,
+                "size_band": size_band_val,
+                "ground_truth": ground_truth_val,
+                "sha256": actual_sha256,
+                "csv_split": raw_row["split"].strip() if has_split_col else "",
+                "optional_values": optional_values,
+            }
+        )
 
     # Reject labels CSV files that have a valid header but zero data rows.
     if not parsed_rows:
         raise ValueError(f"labels CSV contains zero data rows: {labels_path}")
 
-    # 4. Resolve dev/test split assignment per session.
+    # 4. Resolve dev/test split assignment per session (respecting pinned_dev when set).
     resolved_splits = _resolve_session_splits(
         parsed_rows,
         has_split_col=has_split_col,
         dev_ratio=dev_ratio,
         seed=seed,
         session_splits=session_splits,
+        pinned_dev=pinned_dev,
     )
 
     # 5. Enforce content-hash duplicate guards across and within splits.
@@ -672,7 +749,6 @@ def build_manifest_from_labels(
         files_by_hash.setdefault(digest, []).append(norm_rel)
         splits_by_hash.setdefault(digest, set()).add(split_val)
 
-    # Cross-split identical images are ALWAYS forbidden (even if allow_duplicate_hashes=True).
     cross_split_dups = sorted(
         sorted(files_by_hash[digest])
         for digest, split_set in splits_by_hash.items()
@@ -684,7 +760,6 @@ def build_manifest_from_labels(
             f"{cross_split_dups}"
         )
 
-    # Within-split duplicate images are rejected unless allow_duplicate_hashes=True.
     within_split_dups = sorted(
         sorted(files) for files in files_by_hash.values() if len(files) >= 2
     )
@@ -694,10 +769,9 @@ def build_manifest_from_labels(
             f"only if intentional): {within_split_dups}"
         )
 
-    # 6. Resolve output base directory for storing relative POSIX 'file' paths.
+    # 6. Resolve output base directory for storing relative POSIX 'file' paths (neutral segments only).
     candidates = [pathlib.Path(row["candidate"]) for row in parsed_rows]
     if explicit_base is not None:
-        # Caller-specified path_base must contain every referenced image file.
         for candidate in candidates:
             if not candidate.is_relative_to(explicit_base):
                 raise ValueError(
@@ -705,7 +779,6 @@ def build_manifest_from_labels(
                 )
         resolved_base = explicit_base
     else:
-        # Choose the first candidate base directory containing every image file in priority order.
         candidate_bases = (
             out_path.resolve().parent,
             _REPO_ROOT.resolve(),
@@ -714,32 +787,55 @@ def build_manifest_from_labels(
         resolved_base = resolved_raw
         for base_option in candidate_bases:
             if all(candidate.is_relative_to(base_option) for candidate in candidates):
-                resolved_base = base_option
-                break
+                rel_ok = all(
+                    all(
+                        NEUTRAL_FILE_SEGMENT_RE.fullmatch(seg) is not None
+                        for seg in candidate.relative_to(base_option).as_posix().split("/")
+                    )
+                    for candidate in candidates
+                )
+                if rel_ok:
+                    resolved_base = base_option
+                    break
 
-    # 7. Construct normalized manifest rows and write via eval.manifest.write_manifest.
+    # 7. Construct normalized manifest rows (optionally offloading ground truth to sidecar).
     out_rows: list[dict[str, str]] = []
+    sidecar_entries: dict[str, str] = {}
     for row in parsed_rows:
         candidate = pathlib.Path(row["candidate"])
         session_val = str(row["session"])
+        gt_raw = str(row["ground_truth"])
+        img_sha = str(row["sha256"])
+        if sidecar_path is not None and SIDECAR_GROUND_TRUTH_RE.fullmatch(gt_raw) is None:
+            gt_digest = hashlib.sha256(gt_raw.encode("utf-8")).hexdigest()
+            sidecar_entries[img_sha] = gt_raw
+            gt_manifest_val = f"sha256:{gt_digest}"
+        else:
+            gt_manifest_val = gt_raw
+
         out_row: dict[str, str] = {
             "file": candidate.relative_to(resolved_base).as_posix(),
             "session": session_val,
             "split": resolved_splits[session_val],
-            "sha256": str(row["sha256"]),
+            "sha256": img_sha,
             "consent": str(row["consent"]),
             "size_band": str(row["size_band"]),
-            "ground_truth": str(row["ground_truth"]),
+            "ground_truth": gt_manifest_val,
         }
-        # Preserve present optional metadata columns from the labels CSV.
         optional_values = row["optional_values"]
         if isinstance(optional_values, dict):
             for col in present_optional_cols:
                 out_row[col] = str(optional_values.get(col, ""))
         out_rows.append(out_row)
 
-    # Write the validated manifest CSV (write_manifest also enforces overwrite=False).
-    write_manifest(out_rows, out_path, overwrite=False)
+    # Write sidecar exclusively before write-once manifest creation when sidecar mode is enabled.
+    if sidecar_path is not None:
+        sidecar_path.parent.mkdir(parents=True, exist_ok=True)
+        with sidecar_path.open("x", encoding="utf-8") as sfh:
+            sfh.write(json.dumps(sidecar_entries, indent=2, ensure_ascii=True) + "\n")
+
+    # Write the validated manifest CSV exclusively (write-once policy, A-016).
+    write_manifest(out_rows, out_path)
 
     # 8. Run immediate readiness audit against the newly written manifest with hash verification.
     readiness = audit_pilot_readiness(
@@ -755,7 +851,7 @@ def build_manifest_from_labels(
         readiness["pilot_ready"],
         readiness["confirmatory_test_ready"],
     )
-    return {
+    summary_out: dict[str, object] = {
         "output_csv": str(out_path),
         "base_dir": str(resolved_base),
         "total_rows": readiness["total_rows"],
@@ -764,6 +860,9 @@ def build_manifest_from_labels(
         "by_size_band": readiness["by_size_band"],
         "readiness": readiness,
     }
+    if sidecar_path is not None:
+        summary_out["ground_truth_sidecar"] = str(sidecar_path)
+    return summary_out
 
 
 def audit_pilot_readiness(
@@ -833,29 +932,26 @@ def audit_pilot_readiness(
     has_target_in_crop_col = False
     unknown_target_in_crop_count = 0
 
-    # Re-read the validated manifest CSV to compute cell counts and content-hash groups.
-    manifest = pathlib.Path(manifest_path)
-    with manifest.open("r", encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh)
-        fieldnames = list(reader.fieldnames or [])
-        has_target_in_crop_col = "target_in_crop" in fieldnames
+    # Re-read the validated manifest CSV via shared utf-8-sig reader to compute cell counts.
+    fieldnames, validated_rows = read_manifest_rows(manifest_path)
+    has_target_in_crop_col = "target_in_crop" in fieldnames
 
-        for row in reader:
-            session_id = row["session"]
-            split_val = row["split"]
-            band = row["size_band"]
-            file_val = row["file"]
-            digest = row["sha256"]
+    for row in validated_rows:
+        session_id = row["session"]
+        split_val = row["split"]
+        band = row["size_band"]
+        file_val = row["file"]
+        digest = row["sha256"]
 
-            session_band_counts[session_id][band] += 1
-            file_hash_pairs.append((file_val, digest))
-            files_by_hash.setdefault(digest, []).append(file_val)
-            splits_by_hash.setdefault(digest, set()).add(split_val)
+        session_band_counts[session_id][band] += 1
+        file_hash_pairs.append((file_val, digest))
+        files_by_hash.setdefault(digest, []).append(file_val)
+        splits_by_hash.setdefault(digest, set()).add(split_val)
 
-            if has_target_in_crop_col:
-                tic_val = row.get("target_in_crop", "").strip().lower()
-                if tic_val not in ("true", "false"):
-                    unknown_target_in_crop_count += 1
+        if has_target_in_crop_col:
+            tic_val = row.get("target_in_crop", "").strip().lower()
+            if tic_val not in ("true", "false"):
+                unknown_target_in_crop_count += 1
 
     # Classify sessions by completeness (>= 1 per band) and dev pilot balance (>= min_cell per band).
     complete_dev_sessions = [
@@ -963,6 +1059,33 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    # Subcommand 0: sanitize
+    san_parser = subparsers.add_parser(
+        "sanitize",
+        help="Re-encode raw photos with orientation baked in and EXIF/GPS metadata stripped.",
+    )
+    san_parser.add_argument(
+        "--input-dir",
+        required=True,
+        help="Source directory containing raw session subdirectories or photo files.",
+    )
+    san_parser.add_argument(
+        "--output-dir",
+        required=True,
+        help="Destination directory for metadata-stripped photo copies.",
+    )
+    san_parser.add_argument(
+        "--default-session",
+        default=None,
+        help="Optional neutral session ID for top-level photos directly inside --input-dir.",
+    )
+    san_parser.add_argument(
+        "--quality",
+        type=int,
+        default=95,
+        help="JPEG encoding quality 1..100 when saving JPEG outputs (default: 95).",
+    )
+
     # Subcommand 1: init-labels
     init_parser = subparsers.add_parser(
         "init-labels",
@@ -1033,6 +1156,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Allow identical image SHA-256 digests within the same split (cross-split still blocked).",
     )
+    build_parser.add_argument(
+        "--pinned-dev",
+        default=None,
+        help="Optional comma-separated neutral session IDs kept pinned in 'dev' (A-008).",
+    )
+    build_parser.add_argument(
+        "--ground-truth-sidecar",
+        default=None,
+        help="Optional write-once git-ignored JSON path storing real drug-bag ground truth outside CSV.",
+    )
 
     # Subcommand 3: check-readiness
     check_parser = subparsers.add_parser(
@@ -1089,7 +1222,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if args.command == "init-labels":
+        if args.command == "sanitize":
+            result = sanitize_raw_directory(
+                args.input_dir,
+                args.output_dir,
+                default_session=args.default_session,
+                quality=args.quality,
+            )
+        elif args.command == "init-labels":
             result = init_label_template(
                 args.raw_dir,
                 args.output,
@@ -1097,14 +1237,21 @@ def main(argv: list[str] | None = None) -> int:
                 overwrite=args.overwrite,
             )
         elif args.command == "build":
+            pinned_list = (
+                [token.strip() for token in args.pinned_dev.split(",") if token.strip()]
+                if args.pinned_dev is not None
+                else None
+            )
             result = build_manifest_from_labels(
                 args.labels,
                 args.raw_dir,
                 args.output,
                 dev_ratio=args.dev_ratio,
                 seed=args.seed,
+                pinned_dev=pinned_list,
                 path_base=args.path_base,
                 allow_duplicate_hashes=args.allow_duplicate_hashes,
+                ground_truth_sidecar=args.ground_truth_sidecar,
             )
         elif args.command == "check-readiness":
             result = audit_pilot_readiness(

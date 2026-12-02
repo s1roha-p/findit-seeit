@@ -205,3 +205,43 @@ def test_package_entry_point_leaves_ocr_unimported_without_a_request(tmp_path, c
     report = json.loads(completed.stdout.decode("ascii"))
     assert report["ocr_text"] is None and report["disclaimer_included"] is False
     assert target.is_file()
+
+
+def test_photo_refuses_in_place_overwrite_existing_file_and_unignored_raw_derived_output(
+    tmp_path, clean_card_bgr, monkeypatch
+):
+    """Photo writer refuses same-path overwrite, existing output, and tracked derived raw outputs (A-007, A-016)."""
+    import findsee.config as cfg
+
+    source = tmp_path / "source.png"
+    _write_png(source, clean_card_bgr)
+    orig_bytes = source.read_bytes()
+
+    with pytest.raises(ValueError, match="differ from input_path"):
+        cli.enhance_image_file(source, source, "cataract")
+    assert source.read_bytes() == orig_bytes
+
+    occupied = tmp_path / "occupied.png"
+    occupied.write_bytes(b"keep-me")
+    with pytest.raises(FileExistsError):
+        cli.enhance_image_file(source, occupied, "cataract")
+    assert occupied.read_bytes() == b"keep-me"
+
+    # Non-ignored outputs derived from data/raw/ must be blocked; data/private/ is allowed.
+    repo = tmp_path / "repo"
+    (repo / ".gitignore").parent.mkdir(parents=True)
+    (repo / ".gitignore").write_text("data/raw/\ndata/private/\n", encoding="utf-8")
+    raw_in = repo / "data" / "raw" / "s01" / "card.png"
+    raw_in.parent.mkdir(parents=True)
+    _write_png(raw_in, clean_card_bgr)
+    monkeypatch.setattr(cfg, "REPO_ROOT", repo)
+    monkeypatch.setattr(cfg, "RAW_DATA_DIR", repo / "data" / "raw")
+
+    unsafe_out = repo / "work" / "evidence" / "card.png"
+    with pytest.raises(ValueError, match="ignored"):
+        cli.enhance_image_file(raw_in, unsafe_out, "cataract")
+    assert not unsafe_out.exists()
+
+    safe_out = repo / "data" / "private" / "card.png"
+    cli.enhance_image_file(raw_in, safe_out, "cataract")
+    assert safe_out.is_file()

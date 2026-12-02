@@ -16,6 +16,7 @@ import hashlib  # streaming SHA-256 digest computation
 import json  # strict JSON serialization (allow_nan=False, ensure_ascii=True)
 import pathlib  # cross-platform filesystem paths
 import re  # strict slug and record ID validation patterns
+import subprocess  # read-only git HEAD, cleanliness, and blob SHA queries
 
 # Public API exported by ``from eval.records import *``.
 __all__ = [
@@ -24,6 +25,8 @@ __all__ = [
     "VALID_PARTS",
     "VALID_TIERS",
     "file_sha256",
+    "get_git_blob_sha",
+    "get_git_revision",
     "load_record",
     "make_record_id",
     "validate_record",
@@ -108,6 +111,109 @@ def file_sha256(path: pathlib.Path | str) -> str:
             digest.update(chunk)
     # Return lowercase 64-character hexadecimal representation.
     return digest.hexdigest()
+
+
+def get_git_revision(repo_root: pathlib.Path | str | None = None) -> str:
+    """Return ``<sha>`` on a clean git tree, ``<sha>+dirty`` when uncommitted changes exist, or ``"unknown"``.
+
+    Args:
+        repo_root: repository directory to inspect (defaults to ``_REPO_ROOT``).
+
+    Returns:
+        Full HEAD commit SHA (appended with ``"+dirty"`` if ``git status --porcelain`` is non-empty
+        or fails), or ``"unknown"`` when ``git rev-parse HEAD`` cannot resolve a commit.
+    """
+    # Resolve target git checkout directory once for both read-only git queries.
+    root: pathlib.Path = _REPO_ROOT if repo_root is None else pathlib.Path(repo_root)
+    try:
+        head_proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+    sha: str = head_proc.stdout.strip()
+    if not sha:
+        return "unknown"
+
+    # Check working tree cleanliness (modified, staged, or untracked non-ignored files).
+    try:
+        status_proc = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return f"{sha}+dirty"
+
+    if status_proc.returncode != 0 or status_proc.stdout.strip():
+        return f"{sha}+dirty"
+    return sha
+
+
+def get_git_blob_sha(
+    path: pathlib.Path | str,
+    repo_root: pathlib.Path | str | None = None,
+) -> str | None:
+    """Return the committed git blob SHA at ``HEAD`` for ``path``, or ``None`` if uncommitted/dirty.
+
+    Args:
+        path: file path to verify against ``HEAD`` in ``repo_root``.
+        repo_root: repository directory to inspect (defaults to ``_REPO_ROOT``).
+
+    Returns:
+        Lowercase hex git blob SHA if ``path`` is tracked and byte-identical to ``HEAD``, else ``None``.
+    """
+    # Normalize repository root and candidate file path cleanly.
+    root: pathlib.Path = (_REPO_ROOT if repo_root is None else pathlib.Path(repo_root)).resolve()
+    target: pathlib.Path = pathlib.Path(path).resolve()
+    if not target.is_relative_to(root):
+        return None
+    rel_posix: str = target.relative_to(root).as_posix()
+
+    try:
+        # Step 1: confirm the file is tracked in the git index.
+        ls_proc = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", rel_posix],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ls_proc.returncode != 0:
+            return None
+
+        # Step 2: confirm the working-tree file has zero uncommitted diffs relative to HEAD.
+        diff_proc = subprocess.run(
+            ["git", "diff", "--quiet", "HEAD", "--", rel_posix],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if diff_proc.returncode != 0:
+            return None
+
+        # Step 3: read the committed object hash at HEAD:<rel_posix>.
+        blob_proc = subprocess.run(
+            ["git", "rev-parse", f"HEAD:{rel_posix}"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if blob_proc.returncode != 0:
+            return None
+        blob_sha: str = blob_proc.stdout.strip()
+        return blob_sha or None
+    except OSError:
+        return None
 
 
 def make_record_id(
@@ -243,6 +349,15 @@ def validate_record(record: Mapping[str, object]) -> None:
                 f"record[{field!r}] must be a non-empty string; got {val!r}"
             )
 
+    # 6b. Confirmatory E2 records require a clean, known git commit (A-003).
+    if tier == "E2":
+        commit_val = str(record["git_commit"]).strip()
+        if commit_val == "unknown" or commit_val.endswith("+dirty"):
+            raise ValueError(
+                f"E2 record requires a clean committed git_commit (neither 'unknown' nor '+dirty'); "
+                f"got {commit_val!r}"
+            )
+
     # 7. Strict JSON serializability check (forbids NaN, Infinity, -Infinity, and non-JSON types; allows None).
     normalized = _normalize_for_json(record)
     try:
@@ -258,7 +373,7 @@ def write_record(
     *,
     results_dir: pathlib.Path | str | None = None,
 ) -> pathlib.Path:
-    """Validate and atomically write an immutable JSON evaluation record.
+    """Validate and exclusive-create an immutable JSON evaluation record.
 
     Args:
         record: evaluation record mapping satisfying ``validate_record``.

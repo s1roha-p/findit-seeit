@@ -3,6 +3,7 @@
 from dataclasses import FrozenInstanceError, replace
 from datetime import datetime, timezone, tzinfo
 from pathlib import Path
+import subprocess
 from types import MappingProxyType
 
 import pytest
@@ -207,8 +208,10 @@ def test_config_exports_and_defaults() -> None:
     assert config.__all__ == [
         "CACHE_DIR", "DATA_DIR", "DEFAULT_DETECTION_SCORE_THRESHOLD", "DEFAULT_RETENTION_HOURS",
         "DEFAULT_SNAPSHOT_CADENCE_SECONDS", "ENV_VAR_NAMES", "ITEM_SYNONYMS", "MANIFESTS_DIR",
-        "MODELS_DIR", "PRESETS_FILE", "RAW_DATA_DIR", "REPO_ROOT", "RUNTIME_DATA_DIR",
-        "SNAPSHOTS_DIR", "TARGET_ITEMS", "get_data_dir",
+        "MODELS_DIR", "PRESETS_FILE", "PRIVATE_DATA_DIR", "RAW_DATA_DIR", "REPO_ROOT",
+        "RUNTIME_DATA_DIR", "SNAPSHOTS_DIR", "TARGET_ITEMS", "ensure_safe_derived_output",
+        "get_data_dir", "get_manifests_dir", "get_presets_file", "get_private_data_dir",
+        "get_raw_data_dir", "get_runtime_data_dir", "get_snapshots_dir",
     ]
     assert config.DEFAULT_DETECTION_SCORE_THRESHOLD == 0.30
     assert config.DEFAULT_RETENTION_HOURS == 24  # Hours.
@@ -230,6 +233,7 @@ def test_config_paths() -> None:
     assert config.RUNTIME_DATA_DIR == data / "runtime"
     assert config.SNAPSHOTS_DIR == data / "runtime" / "snapshots"
     assert config.MANIFESTS_DIR == data / "manifests"
+    assert config.PRIVATE_DATA_DIR == data / "private"
     assert config.PRESETS_FILE == data / "presets.json"
     assert config.MODELS_DIR == root / "models"
     assert config.CACHE_DIR == root / ".cache"
@@ -277,3 +281,66 @@ def test_get_data_dir_uses_only_trimmed_override(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("FINDSEE_DATA_DIR", "  demo_data/subdir  ")
     assert config.get_data_dir() == Path("demo_data") / "subdir"
     assert config.DATA_DIR == config.REPO_ROOT / "data"
+
+
+def test_config_derived_path_helpers_follow_findsee_data_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Derive every data subpath dynamically from FINDSEE_DATA_DIR while keeping constants fixed."""
+    # Unset override resolves each helper to the default DATA_DIR subpath.
+    monkeypatch.delenv("FINDSEE_DATA_DIR", raising=False)
+    assert config.get_raw_data_dir() == config.DATA_DIR / "raw"
+    assert config.get_runtime_data_dir() == config.DATA_DIR / "runtime"
+    assert config.get_snapshots_dir() == config.DATA_DIR / "runtime" / "snapshots"
+    assert config.get_manifests_dir() == config.DATA_DIR / "manifests"
+    assert config.get_private_data_dir() == config.DATA_DIR / "private"
+    assert config.get_presets_file() == config.DATA_DIR / "presets.json"
+
+    # Overridden data dir redirects every runtime helper uniformly (A-015).
+    custom_root = tmp_path / "custom_data"
+    monkeypatch.setenv("FINDSEE_DATA_DIR", f"  {custom_root}  ")
+    assert config.get_raw_data_dir() == custom_root / "raw"
+    assert config.get_runtime_data_dir() == custom_root / "runtime"
+    assert config.get_snapshots_dir() == custom_root / "runtime" / "snapshots"
+    assert config.get_manifests_dir() == custom_root / "manifests"
+    assert config.get_private_data_dir() == custom_root / "private"
+    assert config.get_presets_file() == custom_root / "presets.json"
+    # Module-level constants remain anchored at the repository root.
+    assert config.DATA_DIR == config.REPO_ROOT / "data"
+
+
+def test_ensure_safe_derived_output_blocks_tracked_paths_and_allows_private(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refuse tracked or non-private repo outputs for data/raw/ inputs while allowing data/private/."""
+    # Initialize an isolated temporary git repository with .gitignore matching project data rules.
+    repo = tmp_path / "repo"
+    (repo / "data" / "raw" / "s01").mkdir(parents=True)
+    (repo / "data" / "private").mkdir(parents=True)
+    (repo / "work" / "evidence").mkdir(parents=True)
+    (repo / ".gitignore").write_text("data/raw/\ndata/runtime/\ndata/private/\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+
+    raw_photo = repo / "data" / "raw" / "s01" / "bag.png"
+    raw_photo.write_bytes(b"png")
+
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(repo / "data"))
+    # Tracked evidence path inside repo must be refused for raw inputs (A-007).
+    with pytest.raises(ValueError, match="data/private"):
+        config.ensure_safe_derived_output(
+            raw_photo, repo / "work" / "evidence" / "grid.png", repo_root=repo
+        )
+    # Non-private data/ manifests path must also be refused.
+    with pytest.raises(ValueError, match="data/private"):
+        config.ensure_safe_derived_output(
+            raw_photo, repo / "data" / "manifests" / "leak.png", repo_root=repo
+        )
+    # Git-ignored data/private/ destination is explicitly allowed.
+    config.ensure_safe_derived_output(
+        raw_photo, repo / "data" / "private" / "grid.png", repo_root=repo
+    )
+    # Non-raw input may write into tracked repo folders normally.
+    fixture_img = repo / "work" / "evidence" / "synth.png"
+    config.ensure_safe_derived_output(
+        fixture_img, repo / "work" / "evidence" / "grid.png", repo_root=repo
+    )

@@ -40,6 +40,7 @@ from eval.simulate import (  # versioned low-vision degradation filters and para
     get_simulation_params,
     simulate,
 )
+from findsee.config import ensure_safe_derived_output  # guard non-ignored derived raw outputs (A-007)
 from findsee.mode2.live import _ascii_label, draw_status  # shared ASCII sanitizer and status overlay
 from findsee.mode2.pipeline import _validate_image, enhance  # shared image validator and Mode 2 pipeline
 from findsee.mode2.presets import get_preset  # preset name -> Preset lookup
@@ -603,6 +604,16 @@ def main(argv: list[str] | None = None) -> int:
     if has_image == bool(args.synthetic):
         parser.error("specify exactly one of --image PATH or --synthetic")
 
+    # Enforce write-once protection, same-path refusal, and raw-derived output containment before I/O.
+    out_path = pathlib.Path(args.output)
+    if has_image:
+        in_path = pathlib.Path(args.image)
+        if in_path.resolve() == out_path.resolve():
+            raise ValueError(f"output path must differ from input path: {out_path}")
+        ensure_safe_derived_output(in_path, out_path)
+    if out_path.exists() or out_path.is_symlink():
+        raise FileExistsError(f"output image already exists: {out_path}")
+
     # Obtain the source BGR uint8 image (either synthetic card or decoded file).
     try:
         if args.synthetic:
@@ -641,13 +652,13 @@ def main(argv: list[str] | None = None) -> int:
     except (FileNotFoundError, KeyError, OSError, TypeError, ValueError) as exc:
         parser.error(str(exc))
 
-    # Encode to PNG bytes in memory and write via pathlib (Unicode-safe on Windows).
+    # Encode to PNG bytes in memory and write exclusively (A-016).
     ok, encoded = cv2.imencode(".png", grid)
     if not ok:
         raise RuntimeError("cv2.imencode('.png', grid) failed")
-    out_path = pathlib.Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(encoded.tobytes())
+    with out_path.open("xb") as out_fh:
+        out_fh.write(encoded.tobytes())
 
     # Emit compact pure-ASCII JSON summary to stdout.
     out_h, out_w, out_c = grid.shape

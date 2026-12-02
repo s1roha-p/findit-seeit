@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping  # typing and safe runtime container checks
 import logging  # package-style logging (never prints)
+import unicodedata  # NFKC normalization for full-width/half-width CER consistency (A-009)
 
 import numpy as np  # array type for image validation and defensive copying
 
@@ -19,8 +20,10 @@ from findsee.mode2.pipeline import _validate_image  # shared BGR uint8 (H, W, 3)
 
 # Public API exported by ``from eval.ocr import *``.
 __all__ = [
+    "DEFAULT_CER_NORMALIZATION",
     "DEFAULT_OCR_LANG",
     "OCR_ENGINE_NAME",
+    "VALID_CER_NORMALIZATIONS",
     "compute_cer",
     "compute_cer_details",
     "extract_paddle_text",
@@ -36,6 +39,10 @@ OCR_ENGINE_NAME: str = "paddleocr"
 
 # Default PP-OCR language model for Traditional Chinese medication bags and slips.
 DEFAULT_OCR_LANG: str = "chinese_cht"
+
+# Named CER normalization modes recorded in config (A-009).
+VALID_CER_NORMALIZATIONS: tuple[str, ...] = ("nfkc_no_whitespace", "no_whitespace", "raw")
+DEFAULT_CER_NORMALIZATION: str = "nfkc_no_whitespace"
 
 # Per-language cache of lazily initialized PaddleOCR instances (populated only when backend is None).
 _OCR_INSTANCES: dict[str, object] = {}
@@ -262,32 +269,43 @@ def read_text(
     return extract_paddle_text(raw_result)
 
 
+def _normalize_cer_text(text: str, normalization: str) -> str:
+    """Normalize ``text`` under the named CER comparison mode (A-009)."""
+    if normalization == "nfkc_no_whitespace":
+        return "".join(unicodedata.normalize("NFKC", text).split())
+    if normalization == "no_whitespace":
+        return "".join(text.split())
+    if normalization == "raw":
+        return text
+    raise ValueError(
+        f"normalization must be one of {VALID_CER_NORMALIZATIONS}; got {normalization!r}"
+    )
+
+
 def compute_cer_details(
     reference: str,
     hypothesis: str,
     *,
     ignore_whitespace: bool = True,
+    normalization: str | None = None,
 ) -> dict[str, object]:
     """Compute character error rate (CER) together with zero-PII character-count audit fields.
 
     Args:
         reference: ground-truth text string. Never included in the returned dictionary.
         hypothesis: OCR-predicted text string. Never included in the returned dictionary.
-        ignore_whitespace: when ``True`` (default), strip all whitespace from both strings before
-            comparing; when ``False``, compare exact raw strings. Must be a ``bool``.
+        ignore_whitespace: fallback switch when ``normalization`` is ``None`` (``True`` selects
+            ``"nfkc_no_whitespace"``; ``False`` selects ``"raw"``). Must be a ``bool``.
+        normalization: optional explicit mode in ``VALID_CER_NORMALIZATIONS``.
 
     Returns:
-        Dictionary with four zero-PII keys:
-        - ``"cer"``: ``float`` CER ``>= 0.0`` (``edit_distance / ref_len``), or ``None`` when
-          ``ref_len == 0``.
-        - ``"ref_len"``: ``int`` normalized reference character count ``>= 0``.
-        - ``"edit_distance"``: ``int`` character-level Levenshtein distance ``>= 0``, or ``None``
-          when ``ref_len == 0``.
-        - ``"null_reason"``: ``"empty_normalized_reference"`` when ``ref_len == 0``, else ``None``.
+        Dictionary with four zero-PII keys: ``"cer"``, ``"ref_len"``, ``"edit_distance"``,
+        and ``"null_reason"``.
 
     Raises:
-        TypeError: ``reference`` or ``hypothesis`` is not a ``str``, or ``ignore_whitespace`` is
-            not a ``bool``.
+        TypeError: ``reference``, ``hypothesis``, or ``normalization`` has wrong type, or
+            ``ignore_whitespace`` is not a ``bool``.
+        ValueError: ``normalization`` is not in ``VALID_CER_NORMALIZATIONS``.
     """
     # Enforce string inputs explicitly so non-strings fail fast instead of producing wrong counts.
     if not isinstance(reference, str):
@@ -303,14 +321,22 @@ def compute_cer_details(
         raise TypeError(
             f"ignore_whitespace must be a bool; got {type(ignore_whitespace).__name__}"
         )
-
-    # Optionally strip all whitespace characters (spaces, tabs, newlines) from both strings.
-    if ignore_whitespace:
-        ref = "".join(reference.split())
-        hyp = "".join(hypothesis.split())
+    if normalization is None:
+        effective_mode = DEFAULT_CER_NORMALIZATION if ignore_whitespace else "raw"
+    elif not isinstance(normalization, str):
+        raise TypeError(
+            f"normalization must be a str or None; got {type(normalization).__name__}"
+        )
+    elif normalization not in VALID_CER_NORMALIZATIONS:
+        raise ValueError(
+            f"normalization must be one of {VALID_CER_NORMALIZATIONS}; got {normalization!r}"
+        )
     else:
-        ref = reference
-        hyp = hypothesis
+        effective_mode = normalization
+
+    # Normalize reference and hypothesis consistently under the chosen policy (A-009).
+    ref = _normalize_cer_text(reference, effective_mode)
+    hyp = _normalize_cer_text(hypothesis, effective_mode)
 
     # Protocol rule: missing / empty reference yields None (null in JSON) with an explicit reason.
     ref_len = len(ref)
@@ -368,6 +394,7 @@ def compute_cer(
     hypothesis: str,
     *,
     ignore_whitespace: bool = True,
+    normalization: str | None = None,
 ) -> float | None:
     """Compute character error rate (CER): character-level Levenshtein distance divided by reference length.
 
@@ -376,23 +403,18 @@ def compute_cer(
     Args:
         reference: ground-truth text string.
         hypothesis: OCR-predicted text string.
-        ignore_whitespace: when ``True`` (default), strip all whitespace from both strings before
-            comparing; when ``False``, compare exact raw strings. Must be a ``bool``.
+        ignore_whitespace: fallback flag when ``normalization`` is ``None``.
+        normalization: optional explicit mode in ``VALID_CER_NORMALIZATIONS``.
 
     Returns:
-        ``float`` CER ``>= 0.0`` (exact ``0.0`` on match; may exceed ``1.0`` if insertions exceed
-        reference length), or ``None`` when the normalized reference is empty (never ``0.0`` or
-        ``ZeroDivisionError``).
-
-    Raises:
-        TypeError: ``reference`` or ``hypothesis`` is not a ``str``, or ``ignore_whitespace`` is
-            not a ``bool``.
+        ``float`` CER ``>= 0.0``, or ``None`` when the normalized reference is empty.
     """
     # Delegate to the canonical detail helper and narrow the CER value for typed callers.
     details = compute_cer_details(
         reference,
         hypothesis,
         ignore_whitespace=ignore_whitespace,
+        normalization=normalization,
     )
     cer = details["cer"]
     return cer if isinstance(cer, float) else None

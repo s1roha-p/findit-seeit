@@ -118,7 +118,7 @@ def test_counterbalanced_template_and_guide(answer_keys: dict[str, dict]) -> Non
         assert entry["missing_reason"] == "not_yet_administered"
         assert entry["target_in_crop"] is True
         assert entry["display_setup"] == {
-            "device": "TBD", "viewing_distance_cm": None, "lighting": "TBD", "zoom_fit": "100%_actual_pixels",
+            "viewing_distance_cm": None, "screen_dpi": None, "zoom_percent": 100, "ambient_lux": None,
         }
         expected_guide_rows.append(
             f"| {reader_id} | {condition_order} | {condition} | {order} | "
@@ -195,8 +195,11 @@ def test_output_cannot_write_into_project_data(tmp_path: Path, monkeypatch: pyte
     assert not (tmp_path / "data").exists()
 
 
-def test_prepare_and_score_round_trip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_prepare_and_score_round_trip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Generate a default kit, verify every file, and score a synthetic completed copy."""
+    monkeypatch.setattr(legibility, "_git_revision", lambda: "b" * 40)
     out_dir = tmp_path / "kit"
     summary = kit.prepare_legibility_kit(out_dir)
     assert summary == {
@@ -259,7 +262,13 @@ def test_prepare_and_score_round_trip(tmp_path: Path, capsys: pytest.CaptureFixt
     filled.write_text(json.dumps(entries), encoding="utf-8")
     results_dir = tmp_path / "records"
     assert legibility.main(
-        ["score", "--input", str(filled), "--tier", "E2", "--write-record"], results_dir=results_dir,
+        [
+            "score", "--input", str(filled),
+            "--answer-key", str(out_dir / "amd" / "answer_key.json"),
+            "--answer-key", str(out_dir / "cataract" / "answer_key.json"),
+            "--tier", "E2", "--write-record",
+        ],
+        results_dir=results_dir,
     ) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["audit"] == audit
@@ -303,13 +312,13 @@ def test_cli_emits_one_ascii_json_summary(tmp_path: Path, capsys: pytest.Capture
     """Check CLI inputs, explicit-reader precedence, and generator stdout suppression."""
     out_dir = tmp_path / "kit"
     assert kit.main([
-        "--out-dir", str(out_dir), "--readers", "4", "--reader-ids", "Q07, Q09",
+        "--out-dir", str(out_dir), "--readers", "4", "--reader-ids", "R07, R09",
         "--conditions", "cataract", "--simulate-version", "v1", "--seed", "7",
     ]) == 0
     captured = capsys.readouterr()
     assert captured.out.isascii() and not captured.err
     summary = json.loads(captured.out)
-    assert summary["reader_ids"] == ["Q07", "Q09"]
+    assert summary["reader_ids"] == ["R07", "R09"]
     assert summary["conditions"] == ["cataract"] and summary["entry_count"] == 2
     paths = [summary["template_path"], summary["guide_path"], summary["manifest_path"]]
     assert all(Path(path).is_file() for path in paths)

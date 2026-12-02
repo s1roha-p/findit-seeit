@@ -394,8 +394,10 @@ def test_enhance_mode2_skips_ocr_and_preserves_source(frame: np.ndarray) -> None
 
 
 @pytest.mark.parametrize("raw_ocr", ["  SAMPLE  ", "  ", f"SAMPLE\n{MEDICATION_DISCLAIMER}"])
-def test_enhance_mode2_formats_ocr_on_enhanced_pixels(frame: np.ndarray, raw_ocr: str) -> None:
-    """Pass enhanced BGR to injected OCR and format blank, normal and labeled output."""
+def test_enhance_mode2_formats_ocr_on_raw_center_crop(frame: np.ndarray, raw_ocr: str) -> None:
+    """Pass unmodified zoom center crop (never enhanced pixels) to OCR and attach disclaimer (A-013)."""
+    from findsee.mode2.pipeline import _crop_center
+
     ocr = Mock(return_value=raw_ocr)
     demo = create_demo_controller(ocr_fn=ocr)
     original = frame.copy()
@@ -406,8 +408,27 @@ def test_enhance_mode2_formats_ocr_on_enhanced_pixels(frame: np.ndarray, raw_ocr
     assert result.ocr_text == format_ocr_output(raw_ocr, include_disclaimer=True)
     assert result.ocr_text.count(MEDICATION_DISCLAIMER) == 1
     assert ocr.call_count == 1
-    np.testing.assert_array_equal(ocr.call_args.args[0], result.enhanced_bgr)
+    np.testing.assert_array_equal(ocr.call_args.args[0], _crop_center(frame, 1.5))
     np.testing.assert_array_equal(frame, original)
+
+
+def test_enhance_mode2_binary_dark_zoom3_and_tiny_frame_ocr(frame: np.ndarray) -> None:
+    """AMD binary_dark zoom=3.0 passes raw un-inverted center crop; tiny 8x8 frames upscale to >= 8."""
+    from findsee.mode2.pipeline import MIN_SIDE, _crop_center
+
+    ocr = Mock(return_value="RX-OK")
+    demo = create_demo_controller(ocr_fn=ocr)
+    res_amd = demo.enhance_mode2(frame, "amd", run_ocr=True)
+    expected_crop = _crop_center(frame, 3.0)
+    passed_crop = ocr.call_args.args[0]
+    np.testing.assert_array_equal(passed_crop, expected_crop)
+    assert not np.array_equal(passed_crop, res_amd.enhanced_bgr)
+
+    tiny = np.full((8, 8, 3), 128, dtype=np.uint8)
+    ocr.reset_mock()
+    demo.enhance_mode2(tiny, "amd", run_ocr=True)
+    tiny_passed = ocr.call_args.args[0]
+    assert tiny_passed.shape[0] >= MIN_SIDE and tiny_passed.shape[1] >= MIN_SIDE
 
 
 def test_enhance_mode2_rejects_invalid_inputs(frame: np.ndarray) -> None:

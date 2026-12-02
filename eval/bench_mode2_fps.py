@@ -21,7 +21,6 @@ import os
 import pathlib
 import platform
 import shlex  # Quote arguments for the replay command stored in each record.
-import subprocess  # Read the Git revision only for opted-in records.
 import sys
 import time
 
@@ -522,18 +521,9 @@ def benchmark_preset(
 
 
 def _git_revision() -> str:
-    """Read the checkout revision, with a fallback for source archives."""
-    try:
-        revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"],  # Ask only for the checkout's commit ID.
-            cwd=_REPO_ROOT,  # Use the checkout that contains this benchmark.
-            capture_output=True,  # Reserve stdout for the JSON summary.
-            text=True,  # Decode Git's response as text.
-            check=True,  # Handle failed Git queries in the fallback below.
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"  # Git or the repository metadata is unavailable.
-    return revision or "unknown"  # Keep the required metadata string nonempty.
+    """Read the checkout revision with '+dirty' status via shared provenance helper (A-003)."""
+    # Delegate to eval.records.get_git_revision so E2 clean-tree rules apply consistently.
+    return records.get_git_revision(_REPO_ROOT)
 
 
 def main(
@@ -555,6 +545,15 @@ def main(
     # Reuse the same arguments for validation and the record's replay command.
     arguments = sys.argv[1:] if argv is None else argv
     args: argparse.Namespace = parse_args(arguments)
+
+    # Gate E2 persisted runs on a clean committed tree before synthesizing frames (A-003).
+    git_commit: str | None = None
+    if args.tier == "E2" and args.write_record:
+        git_commit = _git_revision()
+        if git_commit == "unknown" or git_commit.endswith("+dirty"):
+            raise SystemExit(
+                f"error: E2 --write-record requires a clean committed tree; got {git_commit!r}"
+            )
 
     # The documented fixed seed makes the input repeatable across tier selections.
     seed = 0
@@ -643,7 +642,7 @@ def main(
             "id": record_id,  # Also determines the immutable JSON filename.
             "part": "C",  # Mode 2 owns the reported metrics.
             "tier": args.tier,  # Tier selected by the operator.
-            "git_commit": _git_revision(),  # Checked-out commit ID.
+            "git_commit": git_commit if git_commit is not None else _git_revision(),  # Checked-out commit ID.
             "machine": (
                 f"{summary['platform']}; CPU {summary['machine']}, "
                 f"{summary['cpu_count']} logical CPUs; GPU unused"

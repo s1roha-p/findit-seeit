@@ -56,3 +56,6 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-01T18:45Z - Round 10 B-12/B-14 kits & advisor passes (`part-d/app-shell`) (Gemini + Codex, D)
 - (gemini) Delivered `B-12` kit (`scripts/build_manifest.py`, 36 tests, `B12_COLLECTION_GUIDE.md`), committed Mythos `R-1`/`V-1` (`713ce5a`), ran `3/3` reproducers, recorded Astra `T-4`, noted `D4` Android option, triaged ledgers (`1094/1094`, `findsee`, `change_log/2026-12-01_18-15_part-d-round10-b12-b14-kits-and-advisor-passes.md`).
 - (codex) Delivered `B-14` kit (`scripts/prepare_legibility_kit.py`, 46 tests, `change_log/2026-12-01_18-20_part-d-b14-legibility-proctor-kit.md`).
+
+## 2026-12-01T19:50Z - Round 11 Mythos R-1 code fixes & user-approved policy/protocol gates (`part-d/app-shell`) (Gemini MAIN, D/C)
+- (gemini) Implemented all `R-1` fixes (`A-001`–`A-018` `[DONE]`; `V-1` `A-019`–`A-026` `[OPEN]`): manifest/EXIF/consent/sidecar gates, sealed `--split test` & clean-tree E2 provenance, `nfkc_no_whitespace` + `1280` cap + `target_box`, `^R[0-9]{2}$` legibility hardening, exclusive image/manifest writers, raw-crop OCR, app source-reset & `--share`/cache guards, paired EN/`zh-TW` docs. `1145/1145` pass, `r1_a001` & `r1_a006` `FIXED`, conda `findsee` (`change_log/2026-12-01_19-15_part-d-round11-r1-fixes-and-policy-gates.md`).

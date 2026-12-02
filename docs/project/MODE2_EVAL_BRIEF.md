@@ -26,7 +26,7 @@ The primary confirmatory family evaluates the **frozen `amd` preset** vs its `v1
 
 ## 2. Collection Allocation Plan (`A-006`, `A-009`)
 
-- **Separate held-out test sessions from total (`B-12`):** Plan `S >= 6` independent **held-out test** sessions (separate rooms/days/capture sessions) in `data/manifests/split.csv`, keeping the `~60/40` dev/test split (`>= 15` total sessions overall) so `6/6` session wins remains achievable under `EVALUATION_PROTOCOL.md`.
+- **Separate held-out test sessions from total (`B-12`):** Plan `S >= 6` independent **held-out test** sessions (separate rooms/days/capture sessions) in `data/manifests/split.csv`, keeping the `~60/40` dev/test split (`>= 15` total sessions overall) so `6/6` session wins remains achievable under `EVALUATION_PROTOCOL.md`. Use `--pinned-dev` (or an explicit pre-committed session map) so adding later held-out sessions never shifts tuned `dev` pilot sessions into `test`.
 - **Two-to-four-session real `B-12` dev pilot stop/go decision lookup (`A-009` / `T-7`):**
   - Start with `S = 2` independent **dev** sessions and balanced cells of `2` distinct valid photos per size band per session (`12` photos at `S = 2`, up to `24` at `S = 4`). Keep confirmatory `test` rules (§1) and held-out sessions untouched.
   - Estimator definitions (automated with zero PII in `eval/dev_pilot.py`):
@@ -63,10 +63,10 @@ Hold the test split sealed until presets freeze. On real **dev** photos, test ch
 3. Compare adaptive block sizes `21` / `31` / `45` on dense text and shadowed blank paper.
 Module constants (`ADAPTIVE_C = 10.0`, `ADAPTIVE_BLOCK_SIZE = 31`) and `PRESETS` defaults stay frozen until explicit `Decision: USER` approval.
 
-## 4. Zero-PII Audit Fields & Pilot Tooling (`A-005`, `A-007`, `A-009`)
+## 4. Provenance, Privacy & Pilot Tooling (`A-005`, `A-006`, `A-007`, `A-009`, `A-010`, `A-011`)
 
-Every persisted OCR, legibility, dev-pilot, and binary-probe record retains the zero-PII provenance needed to reconstruct every paired comparison without storing personal text or medical details:
-- **OCR (`eval/ocr.py`, `eval/eval_mode2_ocr.py`):** `session`, `ref_len`, per-arm `edit_distance`, `null_reason`, `target_in_crop`, `paired_diff`, and `session_summary` (`equal_band_mean_diff`, `has_all_bands`, `session_win`), plus manifest SHA-256 and `session_count`.
-- **Dev Pilot Audit (`eval/dev_pilot.py`):** roster reconciliation (`absent_files`, `unexpected_files`, `mismatched_metadata_files`), geometry-specific `target_in_crop` loss bounds, baseline floor counts, variance components with leave-one-session-out sensitivity, and deterministic Row `1..7` decisions.
+Every persisted OCR, legibility, dev-pilot, and binary-probe record retains the deidentified provenance needed to reconstruct every paired comparison without storing personal text or medical details (numeric OCR records hold zero transcripts; reader records allow coded IDs only):
+- **OCR (`eval/ocr.py`, `eval/eval_mode2_ocr.py`):** `nfkc_no_whitespace` CER normalization by default (`cer_normalization` and `working_max_side: 1280` recorded in `config`; inspect `cer_original` on `dev` only to catch transcription typos), geometry-derived per-zoom `target_in_crop` when `target_box` is annotated, `session`, `ref_len`, per-arm `edit_distance`, `null_reason`, `paired_diff`, `session_summary`, repo-relative `manifest`, `manifest_sha256`, `manifest_git_blob`, and `session_count`.
+- **Dev Pilot Audit (`eval/dev_pilot.py`):** accepts `dev` records only, runs roster reconciliation (`absent_files`, `unexpected_files`, `mismatched_metadata_files`), geometry-specific `target_in_crop` loss bounds, baseline floor counts, variance components with leave-one-session-out sensitivity, and deterministic Row `1..7` decisions.
 - **Binary Deficit Probe (`eval/binary_probe.py`):** zero-write region deficit and `[10, 14)` / `[6, 10)` transition counts across pre-marked blank-paper and fine-stroke boxes.
-- **Legibility (`eval/legibility.py`):** all 4 counterbalanced sheets + SHA-256 digests in `answer_key.json`, and `audit_legibility_scores` tracking actual `sim_form`/`enhanced_form`, `sim_status`/`enhanced_status` (`read`/`unreadable`/`missing`), `missing_reason`, `outcome` (`win`/`tie`/`loss`/`missing`), `condition_order`, `target_in_crop`, `chart_sha256`, and `display_setup`.
+- **Legibility (`eval/legibility.py`):** all 4 counterbalanced sheets + SHA-256 digests in `answer_key.json` (write-once `generate`), and `audit_legibility_scores` enforcing coded `^R[0-9]{2}$` reader IDs, unique `(reader_id, condition)`, fixed `missing_reason` codes, numeric-only whitelisted `display_setup` keys, and `--answer-key` form/hash verification alongside `sim_form`/`enhanced_form`, `outcome`, `condition_order`, and `target_in_crop`.

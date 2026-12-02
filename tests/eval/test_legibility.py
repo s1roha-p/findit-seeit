@@ -15,10 +15,10 @@ LINES = ("Sample line A", "Sample line B")
 FONT_SIZES = (24, 16)  # Non-increasing point sizes with one size per line.
 
 
-def _entry(sim, enhanced, *, reader="reader-01", condition="cataract", order="sim_first"):
+def _entry(sim, enhanced, *, reader="R01", condition="cataract", order="sim_first"):
     """Build one pseudonymous, synthetic score row with point values or None."""
     return {
-        "reader_id": reader,  # Synthetic ID unconnected to a person.
+        "reader_id": reader,  # Coded ID unconnected to any person (A-006).
         "condition": condition,  # Simulated vision condition for the paired charts.
         "order": order,  # Reader's assigned presentation order.
         "smallest_sim_pt": sim,  # Smallest readable point size on the simulated chart.
@@ -28,9 +28,10 @@ def _entry(sim, enhanced, *, reader="reader-01", condition="cataract", order="si
 
 def test_default_forms_are_distinct_and_have_one_line_per_font_size():
     """Both forms have six unique lines, with no line shared across forms."""
-    # The audit joins the seven existing public legibility exports.
+    # Check the frozen export contract including privacy constants (A-006).
     assert set(legibility.__all__) == {
-        "DEFAULT_FONT_SIZES", "DEFAULT_FORM_A_LINES", "DEFAULT_FORM_B_LINES", "make_reader_schedule", "main",
+        "ALLOWED_DISPLAY_SETUP_KEYS", "DEFAULT_FONT_SIZES", "DEFAULT_FORM_A_LINES", "DEFAULT_FORM_B_LINES",
+        "READER_ID_PATTERN", "VALID_MISSING_REASONS", "make_reader_schedule", "main",
         "render_legibility_chart", "summarize_legibility_scores", "audit_legibility_scores",
     }
     assert legibility.DEFAULT_FONT_SIZES == (28, 24, 20, 16, 13, 10)
@@ -46,7 +47,7 @@ def test_default_forms_are_distinct_and_have_one_line_per_font_size():
 
 def test_schedule_alternates_by_reader_across_both_conditions():
     """A reader keeps the same order and forms for both conditions, alternating on input order."""
-    readers = ("reader-03", "reader-01", "reader-02")  # Deliberately unsorted IDs distinguish positional parity.
+    readers = ("R03", "R01", "R02")  # Deliberately unsorted coded IDs distinguish positional parity.
     schedule = legibility.make_reader_schedule(readers)
     assert len(schedule) == len(readers) * 2
     orders = (("sim_first", "A", "B"), ("enhanced_first", "B", "A"))  # Order, sim form, enhanced form.
@@ -68,14 +69,15 @@ def test_schedule_alternates_by_reader_across_both_conditions():
 @pytest.mark.parametrize(
     "readers,conditions",
     [
-        ("reader-01", ("amd",)), (b"reader-01", ("amd",)), (bytearray(b"reader-01"), ("amd",)),
+        ("R01", ("amd",)), (b"R01", ("amd",)), (bytearray(b"R01"), ("amd",)),
         ((), ("amd",)), (("   ",), ("amd",)), ((1,), ("amd",)),
-        (("reader-01", "reader-01"), ("amd",)), (("reader-01",), "amd"),
-        (("reader-01",), ()), (("reader-01",), ("unknown",)),
+        (("reader-01",), ("amd",)), (("Wang Mei-ling",), ("amd",)), (("R1",), ("amd",)),
+        (("R01", "R01"), ("amd",)), (("R01",), "amd"),
+        (("R01",), ()), (("R01",), ("unknown",)),
     ],
 )
 def test_schedule_rejects_invalid_reader_or_condition_inputs(readers, conditions):
-    """Schedules require valid reader IDs and a nonempty sequence of supported conditions."""
+    """Schedules require coded reader IDs matching ^R[0-9]{2}$ and valid conditions."""
     with pytest.raises(ValueError):
         legibility.make_reader_schedule(readers, conditions=conditions)
 
@@ -123,11 +125,11 @@ def test_scores_use_only_complete_pairs_for_gain_and_improvement():
     """Keep single-arm reads in arm medians and count only numeric pairs for gain and share."""
     entries = [
         _entry(28, 20),  # Eight-point gain.
-        _entry(16, 16, reader="reader-02", order="enhanced_first"),  # Tie is a pair without a gain.
-        _entry(13, 16, reader="reader-03"),  # Three-point loss.
-        _entry(24, 20, reader="reader-04", order="enhanced_first"),  # Four-point gain.
-        _entry(None, 10, reader="reader-05"),  # Enhanced result only.
-        _entry(24, None, condition="amd"),  # Simulated result only.
+        _entry(16, 16, reader="R02", order="enhanced_first"),  # Tie is a pair without a gain.
+        _entry(13, 16, reader="R03"),  # Three-point loss.
+        _entry(24, 20, reader="R04", order="enhanced_first"),  # Four-point gain.
+        _entry(None, 10, reader="R05"),  # Enhanced result only.
+        _entry(24, None, condition="amd"),  # Simulated result only (distinct condition for R01).
     ]
     summary = legibility.summarize_legibility_scores(entries)
     assert summary["overall"] == {
@@ -160,7 +162,8 @@ def test_scores_preserve_missing_observations_and_empty_conditions():
 @pytest.mark.parametrize(
     "change",
     [
-        {"reader_id": "  "}, {"condition": "unknown"}, {"order": "unknown"},
+        {"reader_id": "  "}, {"reader_id": "Wang Mei-ling"}, {"reader_id": "R1"}, {"reader_id": "R001"},
+        {"condition": "unknown"}, {"order": "unknown"},
         {"smallest_sim_pt": 0}, {"smallest_sim_pt": True}, {"smallest_sim_pt": float("inf")},
         {"smallest_enhanced_pt": -1}, {"smallest_enhanced_pt": "16"}, {"smallest_enhanced_pt": float("nan")},
     ],
@@ -186,9 +189,9 @@ def test_scores_reject_invalid_entry_collections(entries):
 
 def test_audit_scores_reconstruct_paired_outcomes_and_slices():
     """Record threshold outcomes, missingness, and provenance across both slices."""
-    # Two placeholder digests and a synthetic viewing setup identify the administered sheets.
+    # Two placeholder digests and a numeric viewing setup identify the administered sheets (A-006).
     digests = {"sim": "a" * 64, "enhanced": "b" * 64}
-    display = {"distance_cm": 60, "zoom": 1.0}
+    display = {"viewing_distance_cm": 60, "zoom_percent": 100.0}
     entries = [
         {
             **_entry(24, 16),
@@ -198,25 +201,25 @@ def test_audit_scores_reconstruct_paired_outcomes_and_slices():
             "chart_sha256": digests, "display_setup": display,
         },
         {
-            **_entry(None, 13, reader="reader-02", condition="amd", order="enhanced_first"),
+            **_entry(None, 13, reader="R02", condition="amd", order="enhanced_first"),
             "sim_status": None, "enhanced_status": "read",  # Treat null status as an inference request.
             "sim_form": "B", "enhanced_form": "A",  # The reverse pairing uses the opposite forms.
             "chart_sha256": "c" * 64, "target_in_crop": True,  # Accept single and per-arm digests.
         },
         {
-            **_entry(None, None, reader="reader-03", order="enhanced_first"),
+            **_entry(None, None, reader="R03", order="enhanced_first"),
             "sim_status": "unreadable", "enhanced_status": "unreadable",  # Two administered failures tie.
         },
-        _entry(24, None, reader="reader-04", condition="amd"),  # Loss with enhanced unreadable.
-        _entry(16, 16, reader="reader-05"),  # Numeric tie.
-        _entry(13, 16, reader="reader-06", order="enhanced_first"),  # Numeric loss.
+        _entry(24, None, reader="R04", condition="amd"),  # Loss with enhanced unreadable.
+        _entry(16, 16, reader="R05"),  # Numeric tie.
+        _entry(13, 16, reader="R06", order="enhanced_first"),  # Numeric loss.
         {
-            **_entry(None, None, reader="reader-07", condition="amd", order="enhanced_first"),
-            "sim_status": "missing", "missing_reason": "sheet unavailable",  # Enhanced still unreadable.
+            **_entry(None, None, reader="R07", condition="amd", order="enhanced_first"),
+            "sim_status": "missing", "missing_reason": "protocol_error",  # Coded reason only (A-006).
         },
         {
-            **_entry(24, None, reader="reader-08"),
-            "enhanced_status": "missing", "missing_reason": "session interrupted",  # Simulated arm was read.
+            **_entry(24, None, reader="R08"),
+            "enhanced_status": "missing", "missing_reason": "fatigue",  # Coded reason only (A-006).
         },
     ]
     audit = legibility.audit_legibility_scores(entries)
@@ -252,24 +255,24 @@ def test_audit_scores_reconstruct_paired_outcomes_and_slices():
     }
     by_reader = {row["reader_id"]: row for row in audit["records"]}  # Match normalized records by ID.
     assert len(audit["records"]) == len(by_reader) == len(entries)
-    assert by_reader["reader-01"] == {
+    assert by_reader["R01"] == {
         **entries[0], "sim_status": "read", "enhanced_status": "read", "missing_reason": None, "outcome": "win",
     }
-    assert by_reader["reader-02"] == {
+    assert by_reader["R02"] == {
         **entries[1], "sim_status": "unreadable", "missing_reason": None,
         "outcome": "win", "condition_order": None, "display_setup": None,
     }
-    assert by_reader["reader-07"] == {
+    assert by_reader["R07"] == {
         **entries[6], "enhanced_status": "unreadable", "outcome": "missing",
         "sim_form": None, "enhanced_form": None, "condition_order": None, "target_in_crop": None,
         "chart_sha256": None, "display_setup": None,
     }
     # Check the remaining outcome branches without imposing record order.
     assert {reader: row["outcome"] for reader, row in by_reader.items()} == {
-        "reader-01": "win", "reader-02": "win", "reader-03": "tie", "reader-04": "loss",
-        "reader-05": "tie", "reader-06": "loss", "reader-07": "missing", "reader-08": "missing",
+        "R01": "win", "R02": "win", "R03": "tie", "R04": "loss",
+        "R05": "tie", "R06": "loss", "R07": "missing", "R08": "missing",
     }
-    assert by_reader["reader-08"]["missing_reason"] == "session interrupted"
+    assert by_reader["R08"]["missing_reason"] == "fatigue"
 
 
 def test_audit_scores_reports_empty_slices_and_missing_only_denominator():
@@ -277,7 +280,7 @@ def test_audit_scores_reports_empty_slices_and_missing_only_denominator():
     entry = {
         **_entry(None, None),
         "sim_status": "missing", "enhanced_status": "missing",  # Both arms were unadministered.
-        "missing_reason": "session cancelled",
+        "missing_reason": "not_administered",
     }
     audit = legibility.audit_legibility_scores([entry])
     block = {
@@ -313,13 +316,27 @@ def test_audit_scores_reports_empty_slices_and_missing_only_denominator():
         pytest.param(24, 16, {"chart_sha256": {" ": "digest"}}, id="blank-digest-key"),
         pytest.param(24, 16, {"chart_sha256": {"sim": " "}}, id="blank-digest-value"),
         pytest.param(24, 16, {"chart_sha256": {"sim": 1}}, id="non-string-digest-value"),
+        pytest.param(None, 16, {"sim_status": "missing", "missing_reason": "skipped"}, id="free-text-missing-reason"),
         pytest.param(24, 16, {"display_setup": ["60 cm"]}, id="non-mapping-display-setup"),
+        pytest.param(24, 16, {"display_setup": {"device": 1}}, id="disallowed-display-setup-key"),
+        pytest.param(24, 16, {"display_setup": {"viewing_distance_cm": "60 cm"}}, id="non-numeric-display-setup-val"),
+        pytest.param(24, 16, {"display_setup": {"viewing_distance_cm": 0}}, id="non-positive-display-setup-val"),
+        pytest.param(24, 16, {"display_setup": {"viewing_distance_cm": True}}, id="bool-display-setup-val"),
     ],
 )
 def test_audit_scores_rejects_invalid_optional_fields(sim, enhanced, override):
-    """Reject audit labels that make the recorded pairing inconsistent."""
+    """Reject audit labels that make the recorded pairing or privacy fields inconsistent."""
     with pytest.raises(ValueError):
         legibility.audit_legibility_scores([{**_entry(sim, enhanced), **override}])
+
+
+def test_scores_reject_duplicate_reader_and_condition():
+    """Reject duplicate (reader_id, condition) rows so one person cannot count twice (A-006)."""
+    dup_entries = [_entry(20, 10, reader="R01", condition="amd"), _entry(16, 10, reader="R01", condition="amd", order="enhanced_first")]
+    with pytest.raises(ValueError, match="duplicate observation"):
+        legibility.summarize_legibility_scores(dup_entries)
+    with pytest.raises(ValueError, match="duplicate observation"):
+        legibility.audit_legibility_scores(dup_entries)
 
 
 def test_generate_cli_writes_all_charts_and_the_answer_key(tmp_path, capsys):
@@ -366,6 +383,9 @@ def test_generate_cli_writes_all_charts_and_the_answer_key(tmp_path, capsys):
             "enhanced_sheet": "form_a_enhanced_sim.png",
         },
     }
+    # Second generate invocation into an occupied directory must fail write-once (A-016).
+    with pytest.raises(FileExistsError):
+        legibility.main(args)
 
 
 @pytest.mark.parametrize("write_record", [False, True], ids=["stdout-only", "opt-in-record"])
@@ -373,10 +393,10 @@ def test_score_cli_summarizes_and_writes_a_record_on_opt_in(tmp_path, capsys, mo
     """Score UTF-8 JSON and persist one immutable Part D record only when requested."""
     entries = [
         _entry(24, 16),  # One completed win belongs in both summaries.
-        _entry(None, 13, reader="reader-02", order="enhanced_first"),  # Unreadable simulated arm.
+        _entry(None, 13, reader="R02", order="enhanced_first"),  # Unreadable simulated arm.
         {
-            **_entry(24, None, reader="reader-03"),  # Missing observation is separate in the audit.
-            "enhanced_status": "missing", "missing_reason": "sheet unavailable",
+            **_entry(24, None, reader="R03"),  # Missing observation is separate in the audit.
+            "enhanced_status": "missing", "missing_reason": "protocol_error",
         },
     ]
     source = tmp_path / "scores.json"  # Readers and scores are synthetic, independent of generated charts.
@@ -407,3 +427,51 @@ def test_score_cli_summarizes_and_writes_a_record_on_opt_in(tmp_path, capsys, mo
     else:
         assert record_id is None
         assert not results.exists()
+
+
+def test_score_cli_verifies_answer_key_and_gates_dirty_e2(tmp_path, capsys, monkeypatch):
+    """Score --answer-key catches tampered hashes and E2 refuses dirty trees (A-003, A-006)."""
+    chart_dir = tmp_path / "charts"
+    assert legibility.main(
+        ["generate", "--condition", "amd", "--preset", "amd", "--out-dir", str(chart_dir)]
+    ) == 0
+    capsys.readouterr()
+    key_path = chart_dir / "answer_key.json"
+    key = json.loads(key_path.read_text(encoding="utf-8"))
+    digests = {s["file"]: s["sha256"] for s in key["sheets"].values()}
+    good_entries = [{
+        **_entry(20, 10, reader="R01", condition="amd", order="sim_first"),
+        "sim_form": "A",
+        "enhanced_form": "B",
+        "chart_sha256": {
+            "sim": digests[key["schedules"]["sim_first"]["sim_sheet"]],
+            "enhanced": digests[key["schedules"]["sim_first"]["enhanced_sheet"]],
+        },
+    }]
+    scores_path = tmp_path / "scores.json"
+    scores_path.write_text(json.dumps(good_entries), encoding="utf-8")
+
+    # Dirty tree must reject E2 --write-record before reading or writing.
+    monkeypatch.setattr(legibility, "_git_revision", lambda: ("f" * 40) + "+dirty")
+    with pytest.raises(SystemExit) as dirty_err:
+        legibility.main(["score", "--input", str(scores_path), "--tier", "E2", "--write-record"], results_dir=tmp_path / "res")
+    assert dirty_err.value.code != 0
+
+    # Clean tree passes with matching --answer-key.
+    monkeypatch.setattr(legibility, "_git_revision", lambda: "f" * 40)
+    assert legibility.main(
+        ["score", "--input", str(scores_path), "--answer-key", str(key_path), "--tier", "E2", "--write-record"],
+        results_dir=tmp_path / "res",
+    ) == 0
+    capsys.readouterr()
+
+    # Tampered form/hash fails against --answer-key.
+    bad_forms = [{**good_entries[0], "sim_form": "B", "enhanced_form": "A"}]
+    scores_path.write_text(json.dumps(bad_forms), encoding="utf-8")
+    with pytest.raises(ValueError, match="answer_key"):
+        legibility.main(["score", "--input", str(scores_path), "--answer-key", str(key_path)])
+
+    bad_hash = [{**good_entries[0], "chart_sha256": {"sim": "0" * 64, "enhanced": good_entries[0]["chart_sha256"]["enhanced"]}}]
+    scores_path.write_text(json.dumps(bad_hash), encoding="utf-8")
+    with pytest.raises(ValueError, match="answer_key"):
+        legibility.main(["score", "--input", str(scores_path), "--answer-key", str(key_path)])

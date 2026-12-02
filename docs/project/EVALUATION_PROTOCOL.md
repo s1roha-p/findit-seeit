@@ -18,19 +18,20 @@ A number on a slide or in the report must be E2 and cite its record id. Missing 
 
 - Photos and recordings are split **by session** (one room, one day, one person = one session), not by file, so near
   duplicates never sit on both sides. Dev ≈ 60 %, test ≈ 40 % of sessions.
-- The split is written once into `data/manifests/split.csv` (file, session, split, sha256) and not changed after the
+- The split is written once into `data/manifests/split.csv` (`file, session, split, sha256, consent, size_band, ground_truth`; optional `target_in_crop`, `target_box`) using neutral ASCII session/file identifiers and coded consent (`self`, `resident-spoken`, `mockup`), and not changed after the
   first E2 run; a later change creates `split_v2.csv` and new records.
-- Tuning (presets, thresholds, prompts) uses dev only. The test set is opened once per frozen configuration.
+- Tuning (presets, thresholds, prompts) uses dev only (`eval/dev_pilot.py` rejects `test` records). The test set is gated to `--tier E2 --write-record` with registered presets only (no overrides or sweeps), and re-running E2 on the same manifest and condition requires `--supersedes <prior_record_id>`.
 - Consent and redaction rules: [`DATA_POLICY.md`](DATA_POLICY.md).
 
 ## 3. Metrics
 
 **Mode 2 (Part C, harness by D)**
-- Text set: drug bags, appointment slips, menus, price tags; personal fields covered; 3 font-size bands (small,
-  medium, large) labelled in the manifest; ground-truth text typed once per photo.
+- Text set: drug bags, appointment slips, menus, price tags; personal fields covered and EXIF stripped before hashing; 3 font-size bands (small,
+  medium, large) labelled in the manifest; ground-truth text typed once per photo (or stored in a `data/private/` sidecar for real drug bags).
+- Working resolution: images whose longer side exceeds `1280` px are downscaled to `1280` px (`INTER_AREA`, recorded in `config.working_max_side`) before computing all three arms so phone camera resolution does not distort simulated blur.
 - Conditions: `cataract` and `amd` simulation (`eval/simulate.py`, versioned parameters fixed before tuning).
 - Arms per photo: original; simulate(original); simulate(enhance(original, preset)).
-- Metric: **character error rate (CER)** from one named OCR engine and language setting, per arm, per size band;
+- Metric: **character error rate (CER)** using `nfkc_no_whitespace` normalization by default (`cer_normalization` logged in `config`) from one named OCR engine and language setting, per arm, per size band;
   report median and the share of photos where enhancement lowers CER. OCR is a proxy for legibility, not for a human
   eye - say so on the slide.
 - Human check: a legibility test (6-10 readers, smallest correctly read line through the simulation, with and without
@@ -56,11 +57,11 @@ is a new record that cites the old one). Fields:
   "id": "20261205T101500Z_C_mode2-ocr-cataract",
   "part": "C",
   "tier": "E2",
-  "git_commit": "<sha of the code that ran>",
+  "git_commit": "<clean commit sha at E2; dirty trees append +dirty and fail E2 gate>",
   "machine": "<os, cpu, gpu or none>",
   "environment": "conda findsee | .venv, python <version>, key package versions",
-  "dataset": {"manifest": "data/manifests/split.csv", "manifest_sha256": "...", "split": "test", "n": 48},
-  "config": {"preset": "cataract", "simulate_version": "v1", "ocr_engine": "<name and language>"},
+  "dataset": {"manifest": "data/manifests/split.csv", "manifest_sha256": "...", "manifest_git_blob": "<committed git blob sha>", "split": "test", "n": 48},
+  "config": {"preset": "cataract", "simulate_version": "v1", "ocr_engine": "<name and language>", "cer_normalization": "nfkc_no_whitespace", "working_max_side": 1280},
   "metrics": {"cer_original_sim": 0.41, "cer_enhanced_sim": 0.22, "improved_share": 0.83},
   "runs": 1,
   "limitations": "OCR proxy; simulated degradation only; 48 photos from 6 sessions",

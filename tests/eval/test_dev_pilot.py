@@ -602,3 +602,35 @@ def test_cli_reports_nonzero_status_for_bad_inputs(tmp_path, monkeypatch, capsys
         dev_pilot.main(args)
     assert error.value.code != 0
     assert capsys.readouterr().out == ""
+
+
+def test_cli_refuses_test_split_record_and_surplus_roster_cells(tmp_path, capsys):
+    """Refuse test-split OCR records, --split test, and surplus-column CSV rosters (A-001/A-002)."""
+    items = _rows((0.25,))
+    test_record = tmp_path / "test_record.json"
+    test_record.write_text(
+        json.dumps({"dataset": {"split": "test"}, "metrics": {"per_item": items}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as err_rec:
+        dev_pilot.main(["--input", str(test_record)])
+    assert err_rec.value.code != 0
+    assert capsys.readouterr().out == ""
+
+    dev_record = tmp_path / "dev_record.json"
+    dev_record.write_text(
+        json.dumps({"dataset": {"split": "dev"}, "metrics": {"per_item": items}}),
+        encoding="utf-8",
+    )
+    surplus_roster = tmp_path / "surplus_roster.csv"
+    surplus_roster.write_text(
+        "file,session,size_band,split\na.png,s01,small,dev,extra_cell\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as err_csv:
+        dev_pilot.main(["--input", str(dev_record), "--roster", str(surplus_roster)])
+    assert err_csv.value.code != 0
+
+    with pytest.raises(SystemExit) as err_split:
+        dev_pilot.main(["--input", str(dev_record), "--roster", str(surplus_roster), "--split", "test"])
+    assert err_split.value.code != 0
