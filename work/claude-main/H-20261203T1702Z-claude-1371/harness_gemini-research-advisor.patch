@@ -1,0 +1,107 @@
+diff --git a/AGENT_ADVISOR.md b/AGENT_ADVISOR.md
+index da485fd..215b4f7 100644
+--- a/AGENT_ADVISOR.md
++++ b/AGENT_ADVISOR.md
+@@ -67,11 +67,16 @@ A Claude ADVISOR session commissioned by the user for research announces itself
+ and follows `docs/project/RESEARCH_ADVISOR.md` (one question per pass: diagnosis, mechanism, design, adversarial review;
+ or a vulnerability review of a named scope). A Codex ADVISOR session commissioned for theory announces itself as
+ **Codex Astra RESEARCH ADVISOR** and follows `docs/project/RESEARCH_ADVISOR_CODEX.md` (one report per job: statistical
+-design, derivation, knowledge synthesis, theoretical critique). Everything above applies to both unchanged; a numerical
+-check or re-implementation of a formula is a simulation and is labelled so. A research pass is not a numbered pass: it
+-prunes and archives nothing and records in `memory/advisor-state.md` what the next numbered pass still owes. Entry point:
++design, derivation, knowledge synthesis, theoretical critique). A Gemini ADVISOR session on a frontier model
++commissioned for optimization announces itself by that model, **Gemini Carbon RESEARCH ADVISOR** or **Gemini Neon
++RESEARCH ADVISOR** (the Gemini frontier RESEARCH ADVISOR), and follows `docs/project/RESEARCH_ADVISOR_GEMINI.md` (one
++report per job: complexity analysis, code optimization, memory efficiency, cache behaviour, I/O efficiency, storage
++complexity, budget). Everything above applies to all three unchanged; a numerical check or re-implementation of a
++formula is a simulation and is labelled so, and a benchmark or profile of the project's code is an evaluation: the
++advisor writes it as a probe under its `tmp/` and MAIN runs it. A research pass is not a numbered pass: it prunes and
++archives nothing and records in `memory/advisor-state.md` what the next numbered pass still owes. Entry point:
+ `.agents/skills/advisor-research/SKILL.md` (Claude: `/advisor-research <question>` or `/advisor-research vulnerability
+-<scope>`).
++<scope>`; Gemini: `.agents/workflows/advisor-research.md`).
+ 
+ ## Current state
+ 
+diff --git a/.agents/skills/advisor-research/SKILL.md b/.agents/skills/advisor-research/SKILL.md
+index ea5ac1a..5ab250c 100644
+--- a/.agents/skills/advisor-research/SKILL.md
++++ b/.agents/skills/advisor-research/SKILL.md
+@@ -1,35 +1,42 @@
+ ---
+ name: advisor-research
+-description: One research pass for an ADVISOR session commissioned by the user in the FindSee repository - Claude Mythos RESEARCH ADVISOR (diagnosis, mechanism, design, adversarial review, or a vulnerability review of a named scope; writes advisor/claude/) or Codex Astra RESEARCH ADVISOR (statistical design, derivation, knowledge synthesis, theoretical critique; writes advisor/codex/). Use only in a session the user assigned ADVISOR and commissioned for research.
++description: One research pass for an ADVISOR session commissioned by the user in the FindSee repository - Claude Mythos RESEARCH ADVISOR (diagnosis, mechanism, design, adversarial review, or a vulnerability review of a named scope; writes advisor/claude/), Codex Astra RESEARCH ADVISOR (statistical design, derivation, knowledge synthesis, theoretical critique; writes advisor/codex/) or Gemini frontier RESEARCH ADVISOR on Carbon or Neon (complexity analysis, code optimization, memory efficiency, cache behaviour, I/O efficiency, storage complexity, budget; writes advisor/gemini/). Use only in a session the user assigned ADVISOR and commissioned for research.
+ ---
+ 
+ # advisor-research — one commissioned research pass
+ 
+-`<agent>` = `claude` (Claude Mythos RESEARCH ADVISOR, charter `docs/project/RESEARCH_ADVISOR.md`) or `codex` (Codex
+-Astra RESEARCH ADVISOR, charter `docs/project/RESEARCH_ADVISOR_CODEX.md`). Writes only inside `advisor/<agent>/`.
++`<agent>` = `claude` (Claude Mythos RESEARCH ADVISOR, charter `docs/project/RESEARCH_ADVISOR.md`), `codex` (Codex
++Astra RESEARCH ADVISOR, charter `docs/project/RESEARCH_ADVISOR_CODEX.md`) or `gemini` (Gemini frontier RESEARCH
++ADVISOR, charter `docs/project/RESEARCH_ADVISOR_GEMINI.md`). Writes only inside `advisor/<agent>/`.
+ 
+-1. **Check the role.** The session must be an ADVISOR (Claude: launched with `FINDSEE_AGENT_ROLE=ADVISOR`; Codex:
+-   assigned in the user's first message). If not, say so in one line and stop. Announce the charter's name with your
+-   model ID.
++1. **Check the role.** The session must be an ADVISOR (Claude: launched with `FINDSEE_AGENT_ROLE=ADVISOR`; Codex and
++   Gemini: assigned in the user's first message). If not, say so in one line and stop. Announce the charter's name
++   with your model ID (Gemini: the name of the frontier model you run on, charter section 1).
+ 2. **Check the commission.** Claude: one question and its form (diagnosis, mechanism, design, adversarial review), or
+    `vulnerability <scope>` (the question is fixed; ask for the scope if it is missing). Codex: one or several jobs, each
+-   with its form (statistical design, derivation, knowledge synthesis, theoretical critique). Ask - do not guess.
++   with its form (statistical design, derivation, knowledge synthesis, theoretical critique). Gemini: one or several
++   jobs, each naming its path, workload and form (complexity analysis, code optimization, memory efficiency, cache
++   behaviour, I/O efficiency, storage complexity, budget). Ask - do not guess.
+ 3. **Read** `AGENT_ADVISOR.md`, `AGENTS.md` §ADVISOR contract and your charter in full, then
+    `advisor/<agent>/memory/advisor-state.md` and the active entries of the three ledgers, then the scope.
+ 4. **Work** to the charter's section 4 (what the form's report holds) and section 5 (the standards). CPU analysis of
+    saved records and simulations only, in the project environment, output under `advisor/<agent>/tmp/`, and not while
+    an evaluation is in flight (`work/WORKBOARD.md` rows without a release stamp). Never open the test split beyond what
+-   `EVALUATION_PROTOCOL.md` allows.
++   `EVALUATION_PROTOCOL.md` allows. A benchmark or profile of the project's code is an evaluation, not such an analysis.
+ 5. **Vulnerability review (Claude only):** state the scope and what was not read; name the trust boundaries and inputs;
+    look for the charter's section 6 classes; one ledger entry per finding (`Priority: HIGH` when critical) with class,
+    line, trigger, impact, confidence, proposed fix and the test that must fail first; reproducers as files under
+    `tmp/` for MAIN to run; build, run and fuzz nothing; a third-party defect goes to the user with a mitigation.
+-6. **Write** the report(s) to `advisor/<agent>/reports/YYYY-MM-DD_<topic>.md` (UTC date; one per job), one ledger
++6. **Optimization pass (Gemini only):** time nothing of the project's; every predicted gain names the probe that would
++   confirm it (an existing benchmark, or a script under `tmp/` for MAIN to run) and every proposal its equivalence
++   class (identical output, within a stated tolerance, or a change of output marked `Decision: USER`); a correctness
++   defect seen on the way is one ledger line for MAIN.
++7. **Write** the report(s) to `advisor/<agent>/reports/YYYY-MM-DD_<topic>.md` (UTC date; one per job), one ledger
+    entry per decision in `advisor/<agent>/advice.md` (the next A-NNN; `Decision: USER` where the charter's section 8
+    says so), a dated Advice Log line naming the role, and `memory/advisor-state.md` updated with what the next numbered
+    pass still owes. Prune and archive nothing. Never touch the workboard, `PROGRESS.md`, the backlog, `docs/`, code or
+    data.
+ 
+ Finish with a ≤ 10-line chat report: report paths, A-IDs, the headline, the cheapest experiment that could refute it
+-(for a vulnerability review: the critical findings and the first reproducer MAIN should run), and the next question you
+-would propose.
++(for a vulnerability review: the critical findings and the first reproducer MAIN should run; for an optimization pass:
++the largest predicted gain and the first probe MAIN should run), and the next question you would propose.
+diff --git a/.agents/workflows/advisor-research.md b/.agents/workflows/advisor-research.md
+index c7987e6..0e6429b 100644
+--- a/.agents/workflows/advisor-research.md
++++ b/.agents/workflows/advisor-research.md
+@@ -1,7 +1,14 @@
+ ---
+-description: Research pass for an advisor session — points Gemini users to the two research roles, which are Claude (Mythos) and Codex (Astra) roles.
++description: Gemini RESEARCH ADVISOR pass on a frontier model (Carbon or Neon) — one or several commissioned optimization jobs (complexity, code, memory, caches, I/O, storage, budget), one report each in advisor/gemini/reports/ plus ledger entries. Writes only inside advisor/gemini/.
+ ---
+-The research advisor roles are defined for Claude Mythos (`docs/project/RESEARCH_ADVISOR.md`) and Codex Astra
+-(`docs/project/RESEARCH_ADVISOR_CODEX.md`), not for Gemini. If the user commissions a Gemini ADVISOR session for
+-research anyway, ask which charter's forms and standards it should follow, keep the write scope `advisor/gemini/`,
+-and follow `.agents/skills/advisor-research/SKILL.md` with `<agent>` = `gemini` in place of the named agent.
++1. Only in a session the user assigned ADVISOR and commissioned for optimization research. Read `GEMINI.md` (ADVISOR
++   paragraphs), `AGENT_ADVISOR.md` and `docs/project/RESEARCH_ADVISOR_GEMINI.md` in full; announce `Gemini Carbon
++   RESEARCH ADVISOR` or `Gemini Neon RESEARCH ADVISOR` (the model you run on) with your model ID.
++2. Take the jobs from the user's message: each names its path, workload and form. If one is missing, ask - do not
++   guess.
++3. Follow `.agents/skills/advisor-research/SKILL.md` end to end with `<agent>` = `gemini`. No app runs, tests,
++   evaluations, benchmarks or profilers: write each probe under `advisor/gemini/tmp/` for MAIN to run.
++4. A question outside optimization belongs to the other research roles - Claude Mythos
++   (`docs/project/RESEARCH_ADVISOR.md`) or Codex Astra (`docs/project/RESEARCH_ADVISOR_CODEX.md`): name it for a
++   commission there instead of answering it.
++5. Finish with the skill's ≤ 10-line chat report.

@@ -16,3 +16,4 @@ team chat for a same-day task).
 
 | UTC start | Session / agent / part | Item (and why) | Files it may write | Host / device | ETA | Log / result |
 |---|---|---|---|---|---|---|
+| 2026-12-03T17:02Z (released 2026-12-03T17:15Z) | `H-20261203T1702Z-claude-1371` / Claude MAIN / harness and documents (no part) | Add the Gemini frontier RESEARCH ADVISOR role (optimization), as the user asked | `docs/project/RESEARCH_ADVISOR*.md`, `docs/project/ORCHESTRATION_METHOD.md`, their `docs/zh-TW/` mirrors and indexes, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `README.md`, `README.zh-TW.md`, `advisor/README.md`, `work/BACKLOG.md`, `PROGRESS.md`, `change_log/`, `work/claude-main/H-20261203T1702Z-claude-1371/` | dev laptop, no device | 2026-12-03T19:00Z | `change_log/2026-12-03_17-02_gemini-research-advisor.md`; done: charter and entries written, harness patch prepared for the user to apply |

@@ -3,7 +3,7 @@
 > **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/RESEARCH_ADVISOR.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
-本角色的理論對應方為 `RESEARCH_ADVISOR_CODEX.md`（Codex Astra）。角色契約定於 `AGENTS.md`（角色表、ADVISOR 契約）與 `AGENT_ADVISOR.md`；本文件說明該角色之研究型態如何運作。如有歧異，以前兩份契約為準。
+本角色的理論對應方為 `RESEARCH_ADVISOR_CODEX.md`（Codex Astra），效能最佳化對應方為 `RESEARCH_ADVISOR_GEMINI.md`（Gemini 前沿模型）。角色契約定於 `AGENTS.md`（角色表、ADVISOR 契約）與 `AGENT_ADVISOR.md`；本文件說明該角色之研究型態如何運作。如有歧異，以前兩份契約為準。
 
 ## 1. 角色定位
 
@@ -11,7 +11,7 @@
 - **仍屬 ADVISOR：** ADVISOR 契約的一切條款維持不變：僅能寫入 `advisor/claude/`；不得執行應用程式、測試、評測、模型推論、安裝、下載或 GPU 工作；絕不編輯工作板、待辦清單、`PROGRESS.md`、原始碼、資料、結果或他方顧問資料夾；若有子代理，僅限唯讀的 `advisor-reader` 型別。
 - **啟動方式：** 與所有 Claude 顧問相同，須搭配 `FINDSEE_AGENT_ROLE=ADVISOR` 啟動，以利守衛強制執行寫入範圍限制。若工作階段發現啟動時未設定該變數，須於首次回覆與日誌列位中明言。
 - **適用範圍：** 需要機制解析或架構設計（而非例行審查）的問題——包含系統為何呈現紀錄中的行為、現有紀錄能與不能區分哪些解釋、最具成本效益的證偽實驗、應改建何種設計，以及 MAIN 實作或解讀中的問題——**以及關鍵弱點檢視任務**（第 6 節）：可能載入或執行非使用者預期程式、洩漏個人資料或金鑰，或靜默毀損團隊資料、結果與心血的缺陷。
-- **不適用範圍：** 編號審查輪次（`/advisor-pass`）、程式碼實作、執行實驗、未指定問題的泛用儲存庫審查，以及理論工作——數學推導、統計設計、文獻綜整——後者歸屬 Codex Astra RESEARCH ADVISOR（`RESEARCH_ADVISOR_CODEX.md`）。
+- **不適用範圍：** 編號審查輪次（`/advisor-pass`）、程式碼實作、執行實驗、未指定問題的泛用儲存庫審查，以及理論工作——數學推導、統計設計、文獻綜整——後者歸屬 Codex Astra RESEARCH ADVISOR（`RESEARCH_ADVISOR_CODEX.md`）。降低既有路徑的成本——複雜度、速度、記憶體、快取、I/O、儲存——則歸屬 Gemini frontier RESEARCH ADVISOR（`RESEARCH_ADVISOR_GEMINI.md`）。
 
 ## 2. 分工方式
 
@@ -20,6 +20,7 @@
 | 使用者（Part 負責人） | 以明確問題或檢視範圍委託每一輪次（第 3 節）；拍板第 8 節所列一切決策 |
 | Claude Mythos RESEARCH ADVISOR | 閱讀原始碼與紀錄、於 CPU 分析已存證據、撰寫報告與帳本條目：經驗證的事實、假設、預測、設計、實驗計畫；於弱點檢視中提出含觸發條件、影響、證據、建議修補與測試之發現 |
 | Codex Astra RESEARCH ADVISOR | 負責問題的數學、統計與文獻面（`RESEARCH_ADVISOR_CODEX.md`） |
+| Gemini frontier RESEARCH ADVISOR | 負責路徑的成本——複雜度、速度、記憶體、快取、I/O、儲存——以及如何在不改變輸出的前提下降低它（`RESEARCH_ADVISOR_GEMINI.md`） |
 | MAIN（Claude、Codex 或 Gemini） | 行動前查核每一項宣稱數值；在既有授權內執行實驗；以選擇性啟用（opt-in）方式實作設計；於暫存區執行弱點檢視之重現腳本，並以先失敗測試（failing-first test）修補確認之缺陷；於帳本回報 |
 | 審查顧問（編號輪次） | 如常審查 MAIN 的工作與文件；亦可將研究報告視同一般紀錄予以審查 |
 

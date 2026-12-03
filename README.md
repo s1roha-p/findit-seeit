@@ -36,7 +36,7 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 | `docs/project/DATA_POLICY.md` | consent, redaction, medication safety disclaimer, what may leave the machine |
 | `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), caches, environment variable names |
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
-| `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature) |
+| `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
 | `src/findsee/` | package: `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `mode1/` (A) and `voice/` (B) planned |
 | `eval/`, `tests/`, `scripts/` | simulation, PP-OCR, legibility, dev-pilot, FPS/camera benchmarks, 1012 pytest cases, helper scripts |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |

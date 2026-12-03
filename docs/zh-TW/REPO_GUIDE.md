@@ -31,7 +31,7 @@
 2. **[work/BACKLOG.md](../../work/BACKLOG.md)（待辦項目與定案清單）**
    - **Decisions (`D1`–`D8`)：** 需要全體組員拍板的技術選項（目前 `D6` UI 框架已定案為 `Gradio 6.32.0`，其餘待確認）。
    - **Work items (`B-01`–`B-18`)：** 四個部分的工作清單與最新狀態（`OPEN` / `DOING` / `DONE`）。
-   - **Research commissions：** 研究顧問任務追蹤（Codex Astra `T-1`、`T-2`、`T-3`、`T-5`、`T-6`、`T-7` 已完成；Claude Mythos `V-1`、`R-1` 待指派）。
+   - **Research commissions：** 研究顧問任務追蹤（Codex Astra `T-1`、`T-2`、`T-3`、`T-5`、`T-6`、`T-7` 已完成；Claude Mythos `V-1`、`R-1` 待指派；Gemini 前沿模型的效能最佳化任務 `P-1`–`P-5` 為提議、待指派）。
 3. **[work/WORKBOARD.md](../../work/WORKBOARD.md)（檔案與裝置認領看板）**
    顯示目前進行中與已結束的認領紀錄，確保多人在不同工作階段不互相覆蓋檔案或搶佔同一台攝影機／GPU。
 4. **`change_log/`（變更紀錄資料夾）**

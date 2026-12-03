@@ -38,7 +38,7 @@
 
 ## 繁體中文文件一覽表
 
-全部 13 份 `docs/project/` 英文核心文件皆已提供完整的繁體中文對照版，外加總覽與資料夾指南：
+全部 14 份 `docs/project/` 英文核心文件皆已提供完整的繁體中文對照版，外加總覽與資料夾指南：
 
 | 繁體中文文件 | 英文原版 | 內容說明 |
 |---|---|---|
@@ -57,6 +57,7 @@
 | [多代理編排與協作方法](docs/zh-TW/ORCHESTRATION_METHOD.md) | [ORCHESTRATION_METHOD.md](docs/project/ORCHESTRATION_METHOD.md) | MAIN 總控與工作代理分工、階段生命週期、平行雙編排與整合驗證流程 |
 | [研究顧問章程：Claude Mythos](docs/zh-TW/RESEARCH_ADVISOR.md) | [RESEARCH_ADVISOR.md](docs/project/RESEARCH_ADVISOR.md) | 機制設計、對抗審查與關鍵安全漏洞審查顧問的角色規範與委託題目 |
 | [理論研究顧問章程：Codex Astra](docs/zh-TW/RESEARCH_ADVISOR_CODEX.md) | [RESEARCH_ADVISOR_CODEX.md](docs/project/RESEARCH_ADVISOR_CODEX.md) | 統計設計、數學推導與文獻綜合研究顧問的角色規範、產出標準與查驗義務 |
+| [效能最佳化研究顧問章程：Gemini 前沿模型](docs/zh-TW/RESEARCH_ADVISOR_GEMINI.md) | [RESEARCH_ADVISOR_GEMINI.md](docs/project/RESEARCH_ADVISOR_GEMINI.md) | 演算法複雜度、程式碼最佳化、記憶體效率、快取命中、I/O 效率與儲存複雜度研究顧問（Gemini Carbon / Neon）的角色規範、報告型態與 MAIN 實測義務 |
 
 ---
 
@@ -103,7 +104,7 @@ conda run -n findsee --no-capture-output python -m findsee.mode2 live --preset c
 下列檔案在每次開發回合都會即時更新，建議直接點選閱讀：
 
 - **專案進度敘事：** [PROGRESS.md](PROGRESS.md)（最新開發里程碑、測試數量與實測紀錄 ID）
-- **待辦事項與團隊決策：** [work/BACKLOG.md](work/BACKLOG.md)（`D1`–`D8`、`B-01`–`B-18`、`V-1`/`R-1`/`T-1`–`T-7` 狀態表）
+- **待辦事項與團隊決策：** [work/BACKLOG.md](work/BACKLOG.md)（`D1`–`D8`、`B-01`–`B-18`、`V-1`/`R-1`/`T-1`–`T-7`/`P-1`–`P-5` 狀態表）
 - **檔案與裝置認領看板：** [work/WORKBOARD.md](work/WORKBOARD.md)（進行中與已釋放的工作認領）
 - **套件版本鎖定：** [requirements.txt](requirements.txt)
 - **變更紀錄：** `change_log/` 目錄（每次邏輯變更皆對應一份紀錄檔）

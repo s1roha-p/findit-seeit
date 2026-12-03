@@ -37,10 +37,11 @@
 - **[多代理編排與協作方法 (ORCHESTRATION_METHOD.md)](ORCHESTRATION_METHOD.md)** — MAIN 總控、工作代理、`LANES.md` 契約凍結合約與平行雙編排整合步驟。
 - **[研究顧問章程：Claude Mythos (RESEARCH_ADVISOR.md)](RESEARCH_ADVISOR.md)** — 深度設計、機制診斷、對抗審查與關鍵安全漏洞審查規則。
 - **[理論研究顧問章程：Codex Astra (RESEARCH_ADVISOR_CODEX.md)](RESEARCH_ADVISOR_CODEX.md)** — 統計檢定力設計、影像演算法數學推導與低視能文獻綜合規範。
+- **[效能最佳化研究顧問章程：Gemini 前沿模型 (RESEARCH_ADVISOR_GEMINI.md)](RESEARCH_ADVISOR_GEMINI.md)** — Gemini Carbon / Neon 的演算法複雜度、程式碼最佳化、記憶體效率、快取命中、I/O 效率與儲存複雜度研究規範。
 
 ---
 
-## 全部繁體中文鏡像清單（對應 `docs/project/` 13 份原檔）
+## 全部繁體中文鏡像清單（對應 `docs/project/` 14 份原檔）
 
 1. [PROPOSAL_REVIEW.md](PROPOSAL_REVIEW.md) ← [英文原版](../project/PROPOSAL_REVIEW.md)
 2. [WORK_SPLIT.md](WORK_SPLIT.md) ← [英文原版](../project/WORK_SPLIT.md)
@@ -55,3 +56,4 @@
 11. [ORCHESTRATION_METHOD.md](ORCHESTRATION_METHOD.md) ← [英文原版](../project/ORCHESTRATION_METHOD.md)
 12. [RESEARCH_ADVISOR.md](RESEARCH_ADVISOR.md) ← [英文原版](../project/RESEARCH_ADVISOR.md)
 13. [RESEARCH_ADVISOR_CODEX.md](RESEARCH_ADVISOR_CODEX.md) ← [英文原版](../project/RESEARCH_ADVISOR_CODEX.md)
+14. [RESEARCH_ADVISOR_GEMINI.md](RESEARCH_ADVISOR_GEMINI.md) ← [英文原版](../project/RESEARCH_ADVISOR_GEMINI.md)
