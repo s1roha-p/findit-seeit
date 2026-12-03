@@ -14,5 +14,5 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 - (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
   (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter
   `docs/project/RESEARCH_ADVISOR_GEMINI.md`; `change_log/2026-12-03_17-02_gemini-research-advisor.md`.
-- (claude) For the user: apply the harness patch named in that change log (guard R4); proposed commissions P-1 to P-5
-  are in `work/BACKLOG.md`.
+- (claude) The user applied the harness patch named in that change log (guard R4), so `AGENT_ADVISOR.md` and the
+  shared research skill and workflow name the role too; proposed commissions P-1 to P-5 are in `work/BACKLOG.md`.

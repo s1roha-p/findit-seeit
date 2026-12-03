@@ -1,6 +1,7 @@
 # 2026-12-03_17-02_gemini-research-advisor — Gemini frontier RESEARCH ADVISOR role (optimization)
 
-- **Status:** DONE (documents and entry files); STAGED (the harness patch below waits for the user's `git apply`)
+- **Status:** DONE (documents and entry files in `04194f1`; the harness patch below applied by the user on
+  2026-12-03T17:21Z and committed after it)
 - **Agent / part:** claude / harness and documents (no part); session `H-20261203T1702Z-claude-1371`
 - **Backlog id:** none (role set-up; it proposes the commissions P-1 to P-5)
 - **Commit(s):** committed on `main` together with this entry
@@ -58,11 +59,10 @@ Documents only. Self-test: Windows 10, MAIN state, pass; other platforms and lau
 No code written.
 
 ## Notes / follow-ups
-- **For the user:** apply the harness patch from the project root, then commit it:
-  `git apply work/claude-main/H-20261203T1702Z-claude-1371/harness_gemini-research-advisor.patch`. Until then
-  `.agents/workflows/advisor-research.md` still says the research roles are not for Gemini; its own fallback (keep
-  `advisor/gemini/`, ask which charter to follow) and the first-message commission in the charter's section 9 work
-  without the patch.
+- The user applied the harness patch (`git apply
+  work/claude-main/H-20261203T1702Z-claude-1371/harness_gemini-research-advisor.patch`); the tree then matched it
+  exactly (`git apply --check -R` exit 0; 3 files, 39 insertions, 20 deletions), so `AGENT_ADVISOR.md`, the shared
+  skill and the Gemini workflow now name the role. The patch file stays in the session folder as the record.
 - `part-d/app-shell` edits the backlog's research table, `PROGRESS.md`, the workboard and the `docs/zh-TW/` indexes
   too: its next merge to `main` needs a keep-both resolution there, and the mirror count in `README.zh-TW.md` and
   `docs/zh-TW/README.md` becomes 15 once `B12_COLLECTION_GUIDE.md` and this charter are both on `main`.
