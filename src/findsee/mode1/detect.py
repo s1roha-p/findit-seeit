@@ -17,10 +17,26 @@ _PROMPTS = dict(zip(TARGET_ITEMS, (
 ), strict=True))
 
 
-def _load_world():
-    """Load the local detector only when requested, before opening the camera."""
+def _load_world(*, download: bool = False):
+    """Load the local detector only when requested, before opening the camera.
+
+    Args:
+        download: fetch missing weight files first (verified; see ``findsee.mode1.weights``). A failed or
+            mismatched download is reported as ``FileNotFoundError`` naming the file, like a missing one.
+    """
     weights = MODELS_DIR / "yolov8s-worldv2.pt"
     clip_weights = MODELS_DIR / "clip" / "ViT-B-32.pt"
+    if download:
+        from findsee.mode1 import weights as weight_files  # Network code only when asked for.
+
+        try:
+            weight_files.download_missing(MODELS_DIR)
+        except (OSError, ValueError) as exc:  # URLError and FileExistsError are OSErrors.
+            first = weight_files.missing(MODELS_DIR)  # What is still absent after the attempt.
+            name = first[0].relative if first else "a weight file"
+            raise FileNotFoundError(
+                f"Mode 1 requires local weights at {MODELS_DIR / name}; automatic download failed: {exc}"
+            ) from exc
     for path in (weights, clip_weights):
         if not path.is_file():
             raise FileNotFoundError(f"Mode 1 requires local weights at {path}")
@@ -123,13 +139,17 @@ class ClipVerifier:
 class Detector:
     """Configure prompts once and run CPU inference on one BGR frame at a time."""
 
-    def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None) -> None:
+    def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
+                 download_weights: bool = False) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
             items: canonical labels to detect.
             model: injected YOLO-World-like model for tests; ``None`` loads the local weights.
             verifier: optional object with ``relabel(image, detections)``, e.g. ``ClipVerifier`` (off by default).
+            download_weights: fetch missing weight files (SHA-256 verified, ``findsee.mode1.weights``) before
+                loading; only the web app's startup asks for this. ``False`` keeps the offline rule: a
+                missing file is a ``FileNotFoundError`` (camera CLI, evaluations, tests).
         """
         if isinstance(items, (str, bytes)) or not items:
             raise ValueError("items must be a non-empty sequence of labels")
@@ -139,7 +159,7 @@ class Detector:
         prompts = [_PROMPTS.get(item, item) for item in self.items]
         if len(set(prompts)) != len(prompts):
             raise ValueError("duplicate detector prompts")
-        self.model = _load_world() if model is None else model
+        self.model = _load_world(download=download_weights) if model is None else model
         self.model.set_classes(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
 

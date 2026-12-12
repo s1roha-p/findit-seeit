@@ -21,6 +21,12 @@ python -m pip install matplotlib polars nvidia-ml-py ultralytics-thop ultralytic
 python -m pip install --no-deps ultralytics==8.4.235
 ```
 
+The two git-ignored weight files (`models/yolov8s-worldv2.pt` from the Ultralytics v8.4.0 release,
+`models/clip/ViT-B-32.pt` from the CLIP registry, about 380 MB) are downloaded by `python -m findsee.app` on its
+first start and used only if their SHA-256 matches `change_log/2026-12-12_14-47_part-a-mode1.md`
+(`src/findsee/mode1/weights.py`). The camera CLI and evaluations never download. To check packages and verify
+existing files: `python scripts/fetch_mode1_weights.py --check` (without `--check` it also fetches missing weights).
+
 ## Project environment (critical instruction 3)
 
 Either form satisfies the guard:

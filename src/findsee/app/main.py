@@ -707,8 +707,10 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         from findsee.mode1.memory import MemoryStore
 
         # Preflight both weights before opening the store. Never substitute demo answers on failure.
+        # Missing weights are downloaded once on the first start (SHA-256 verified, findsee.mode1.weights;
+        # user decision 2026-12-12); an offline or failed download still stops here with the hint below.
         try:
-            detector = Detector()
+            detector = Detector(download_weights=True)
         except (FileNotFoundError, ImportError) as exc:
             parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "
                          "Use --mode1 demo to run without weights.")

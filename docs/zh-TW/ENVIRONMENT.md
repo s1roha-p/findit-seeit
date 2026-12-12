@@ -16,6 +16,8 @@ python -m pip install matplotlib polars nvidia-ml-py ultralytics-thop ultralytic
 python -m pip install --no-deps ultralytics==8.4.235
 ```
 
+兩個不納入 git 的權重檔（`models/yolov8s-worldv2.pt` 取自 Ultralytics v8.4.0 版本，`models/clip/ViT-B-32.pt` 取自 CLIP 官方模型庫，共約 380 MB）會在 `python -m findsee.app` 第一次啟動時自動下載，且只有 SHA-256 與 `change_log/2026-12-12_14-47_part-a-mode1.md` 相符才會使用（`src/findsee/mode1/weights.py`）。攝影機 CLI 與評估程式不會自動下載。檢查套件並驗證既有檔案：`python scripts/fetch_mode1_weights.py --check`（不加 `--check` 時也會下載缺少的權重）。
+
 ## 專案環境（關鍵指示 3）
 
 以下任一形式皆符合保護機制規範：

@@ -70,7 +70,15 @@ $env:PYTHONPATH = "src;."
 conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
 ```
 
-依使用者於 2026-12-13 的決定，為方便團隊展示測試，模式一暫時預設使用本機上傳功能。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥模型；若沒有權重，可改用離線示範：
+依使用者於 2026-12-13 的決定，為方便團隊展示測試，模式一暫時預設使用本機上傳功能。
+
+**模式一偵測需要兩個不在 git 裡的模型權重檔**（約 380 MB），以及 CPU 偵測套件（見[環境設定](docs/zh-TW/ENVIRONMENT.md)）。App 第一次啟動時會自動從官方來源下載缺少的權重，SHA-256 相符才會載入。若仍有問題，請執行檢查（套件只會列出，不會自動安裝）：
+
+```powershell
+conda run -n findsee --no-capture-output python scripts/fetch_mode1_weights.py --check
+```
+
+`--mode1 demo` 無法偵測任何物品：它只用內建範例回答，也沒有上傳功能。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件；若暫時沒有權重，可改用離線示範：
 
 ```powershell
 conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo
