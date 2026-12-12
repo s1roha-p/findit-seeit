@@ -329,6 +329,195 @@ def test_failed_revalidation_keeps_target(project: dict, capsys: pytest.CaptureF
     assert _tmp_leftovers(project["ann"].parent) == []
 
 
+def _init_argv(root: Path, out: Path, session: str) -> list[str]:
+    """argv for ``init`` over ``root/photos`` into ``out`` (dev split, the given session id)."""
+    return ["init", "--images", str(root / "photos"), "--split", "dev", "--session", session,
+            "--out", str(out), "--image-root", str(root)]
+
+
+def test_init_race_file_appearing_after_check_is_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file created by another writer after init's up-front check is kept and init refuses.
+
+    The simulated rival writes its annotation file while this run is re-validating its temp file,
+    i.e. after ``_cmd_init``'s ``out.exists()`` check; init must refuse and leave no temp file.
+    """
+    root = tmp_path / "root"
+    _write(root / "photos" / "a.png", _image_bytes(20, 10))
+    out = tmp_path / "ann.json"  # Shared destination of both "concurrent" inits.
+    rival = b'{"rival": true}\n'  # Content the other run wrote; must survive byte for byte.
+    real = am.load_annotations
+
+    def rival_writes_during_validation(path: Path, *, image_root: Path) -> list[dict]:
+        """Validate normally, then let the rival create ``out`` (window after the exists check)."""
+        result = real(path, image_root=image_root)
+        if not out.exists():
+            out.write_bytes(rival)
+        return result
+
+    monkeypatch.setattr(am, "load_annotations", rival_writes_during_validation)
+    code, _out, err = _run(_init_argv(root, out, "s01"), capsys)
+    assert code == 2 and "already exists" in err
+    assert out.read_bytes() == rival
+    assert _tmp_leftovers(tmp_path) == []
+
+
+def test_init_claims_name_before_the_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rival exclusive create in the last moment before the move cannot slip in (finding #7).
+
+    The rival tries ``open(out, "xb")`` immediately before the final ``os.replace``. With the old
+    exists-then-replace code the name was still free there, the rival succeeded, and the replace
+    then silently overwrote the rival's file. With the atomic claim the name is already taken, so
+    the rival is refused and this init's document is the one on disk.
+    """
+    root = tmp_path / "root"
+    _write(root / "photos" / "a.png", _image_bytes(20, 10))
+    out = tmp_path / "ann.json"
+    rival_won: list[bool] = []  # Whether the rival's exclusive create succeeded.
+    real_replace = am.os.replace
+
+    def rival_then_replace(src: object, dst: object) -> None:
+        """Let a rival try an exclusive create of ``dst``, then perform the real move."""
+        try:
+            with open(dst, "xb") as fh:  # noqa: PTH123  # Same O_EXCL semantics a second init uses.
+                fh.write(b'{"rival": true}\n')
+            rival_won.append(True)
+        except FileExistsError:
+            rival_won.append(False)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(am.os, "replace", rival_then_replace)
+    code, _out, err = _run(_init_argv(root, out, "s01"), capsys)
+    assert code == 0, err
+    assert rival_won == [False]  # The name was claimed before the move.
+    assert len(load_annotations(out, image_root=root)) == 1  # Our complete document is on disk.
+    assert _tmp_leftovers(tmp_path) == []
+
+
+def test_init_failed_replace_removes_placeholder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If the final move fails after the claim, neither the placeholder nor the temp file remains."""
+    root = tmp_path / "root"
+    _write(root / "photos" / "a.png", _image_bytes(20, 10))
+    out = tmp_path / "ann.json"
+    seen_claimed: list[bool] = []  # Whether the target was claimed when os.replace was reached.
+
+    def failing_replace(src: object, dst: object) -> None:
+        """Record that the placeholder exists, then fail like a locked file would."""
+        seen_claimed.append(Path(dst).exists())
+        raise PermissionError("simulated locked target")
+
+    monkeypatch.setattr(am.os, "replace", failing_replace)
+    code, _out, err = _run(_init_argv(root, out, "s01"), capsys)
+    assert code == 2 and "simulated" in err
+    assert seen_claimed == [True]  # The name was claimed before the move.
+    assert not out.exists()  # Placeholder removed again, so a retry can succeed.
+    assert _tmp_leftovers(tmp_path) == []
+
+
+def test_init_concurrent_runs_exactly_one_wins(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Several threads init the same file at once: exactly one succeeds and the result is valid."""
+    import threading  # Local import: only this stress test needs threads.
+
+    root = tmp_path / "root"
+    _write(root / "photos" / "a.png", _image_bytes(20, 10))
+    _write(root / "photos" / "b.png", _image_bytes(21, 10))
+    out = tmp_path / "ann.json"
+    runs = 8  # Number of concurrent init calls.
+    barrier = threading.Barrier(runs)  # Releases all threads together to maximise overlap.
+    codes: list[int] = []  # Exit codes (list.append is thread-safe in CPython).
+
+    def one(index: int) -> None:
+        """Wait for all threads, then run init with a distinct session id."""
+        barrier.wait()
+        codes.append(am.main(_init_argv(root, out, f"s{index:02d}")))
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(runs)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    capsys.readouterr()  # Discard the interleaved CLI output.
+    assert sorted(codes) == [0] + [2] * (runs - 1)
+    # The surviving file is complete and valid (written by the single winner).
+    assert len(load_annotations(out, image_root=root)) == 2
+    assert _tmp_leftovers(tmp_path) == []
+
+
+def _two_sessions(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[Path, Path, Path]:
+    """Image root with two session folders, each listed into its own annotation file (dev and test).
+
+    Returns:
+        ``(root, ann_a, ann_b)``; ``ann_a`` has one box on ``s_a/a.png``, ``ann_b`` none.
+    """
+    root = tmp_path / "root"
+    _write(root / "s_a" / "a.png", _image_bytes(30, 20))
+    _write(root / "s_b" / "b.png", _image_bytes(31, 20))
+    ann_a, ann_b = tmp_path / "ann" / "s_a.json", tmp_path / "ann" / "s_b.json"
+    for folder, split, ann in (("s_a", "dev", ann_a), ("s_b", "test", ann_b)):
+        code, _out, err = _run(
+            ["init", "--images", str(root / folder), "--split", split, "--session", folder,
+             "--out", str(ann), "--image-root", str(root)],
+            capsys,
+        )
+        assert code == 0, err
+    code, _out, err = _run(
+        ["add", "--annotations", str(ann_a), "--file", "s_a/a.png", "--label", "remote", "--box", "1,1,9,9",
+         "--image-root", str(root)],
+        capsys,
+    )
+    assert code == 0, err
+    return root, ann_a, ann_b
+
+
+def test_merge_combines_sessions_in_order(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """merge keeps input order, raw labels and both splits, and writes a valid new file."""
+    root, ann_a, ann_b = _two_sessions(tmp_path, capsys)
+    out = tmp_path / "ann" / "all.json"
+    code, stdout, err = _run(
+        ["merge", "--inputs", str(ann_b), str(ann_a), "--out", str(out), "--image-root", str(root)], capsys
+    )
+    assert code == 0, err
+    summary = json.loads(stdout)
+    assert (summary["inputs"], summary["images"], summary["objects"]) == (2, 2, 1)
+    doc = _doc(out)
+    assert [e["file"] for e in doc["images"]] == ["s_b/b.png", "s_a/a.png"]  # --inputs order.
+    assert doc["images"][1]["objects"] == [{"label": "remote", "box": [1, 1, 9, 9]}]  # Raw label kept.
+    assert {e["split"] for e in doc["images"]} == {"dev", "test"}
+    assert len(load_annotations(out, image_root=root)) == 2
+    assert _tmp_leftovers(out.parent) == []
+
+
+def test_merge_refuses_duplicate_photo_and_existing_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A photo listed in two inputs, an existing --out, or --out equal to an input are refused untouched."""
+    root, ann_a, ann_b = _two_sessions(tmp_path, capsys)
+    out = tmp_path / "ann" / "all.json"
+    # Same file given twice: every photo is duplicated.
+    code, _out, err = _run(
+        ["merge", "--inputs", str(ann_a), str(ann_a), "--out", str(out), "--image-root", str(root)], capsys
+    )
+    assert code == 2 and "appears in both" in err
+    assert not out.exists()
+    # --out is one of the inputs.
+    before = ann_a.read_bytes()
+    code, _out, err = _run(
+        ["merge", "--inputs", str(ann_a), str(ann_b), "--out", str(ann_a), "--image-root", str(root)], capsys
+    )
+    assert code == 2 and ann_a.read_bytes() == before
+    # Existing --out is never overwritten.
+    out.write_bytes(b"keep\n")
+    code, _out, err = _run(
+        ["merge", "--inputs", str(ann_a), str(ann_b), "--out", str(out), "--image-root", str(root)], capsys
+    )
+    assert code == 2 and "already exists" in err
+    assert out.read_bytes() == b"keep\n"
+    assert _tmp_leftovers(out.parent) == []
+
+
 def test_remove_by_index(project: dict, capsys: pytest.CaptureFixture[str]) -> None:
     """remove deletes object N (0-based) of that image; out-of-range indices change nothing."""
     for box in ("1,1,5,5", "2,2,6,6", "3,3,7,7"):

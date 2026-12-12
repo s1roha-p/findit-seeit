@@ -12,6 +12,7 @@ Subcommands (``main(argv=None) -> int``; 0 ok, 2 error with the message on stder
 - ``draw``    : draw boxes with the mouse in an OpenCV ``selectROIs`` window and append them.
 - ``preview`` : write one PNG per image with its boxes and ASCII item keys (derived-image policy enforced).
 - ``status``  : print ASCII counts per item key and the files that have no objects yet.
+- ``merge``   : combine several per-session annotation files into one new file (duplicate photos refused).
 
 Every write re-validates the whole document with ``load_annotations`` from a temporary file in the same
 folder and only then moves it over the target with ``os.replace``, so a failed edit never leaves a broken
@@ -190,26 +191,48 @@ def _write_document(document: dict, path: Path, *, image_root: Path, exclusive: 
         exclusive: ``True`` for ``init`` (refuse if ``path`` appeared meanwhile).
 
     Raises:
-        FileExistsError: ``exclusive`` and ``path`` exists at replace time.
+        FileExistsError: ``exclusive`` and ``path`` already exists when this call tries to claim it
+            (another ``init`` won the race, or the file was there all along); that file is left as is.
         ValueError: the new document fails ``load_annotations`` (the target is left untouched).
+
+    Exclusive writes (``init``) claim the target name atomically with ``open(path, "x")``
+    (``O_CREAT | O_EXCL``) before the temporary file is moved over it. A plain ``path.exists()``
+    check followed by ``os.replace`` would leave a window in which two concurrent ``init`` runs
+    both pass the check and the later replace silently overwrites the earlier file (Codex C-A3
+    review finding #7). While claimed, the target is an empty placeholder for the few
+    milliseconds until the replace; another command reading it then fails validation and
+    changes nothing, which is safe.
     """
     # ASCII JSON (zh-TW labels become \uXXXX escapes), indent 2, trailing newline.
     text = json.dumps(document, ensure_ascii=True, indent=2) + "\n"
     # mkstemp in the destination folder keeps os.replace a same-volume atomic rename.
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)  # Temporary file holding the candidate document.
+    claimed = False  # True once this call has created the empty placeholder at ``path`` (exclusive only).
+    replaced = False  # True once ``os.replace`` has put the validated document at ``path``.
     try:
         # newline="\n" keeps byte-identical files across Windows, macOS and Linux.
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         # Whole-file validation of exactly the bytes that will become the annotation file.
         load_annotations(tmp_path, image_root=image_root)
-        if exclusive and path.exists():
-            raise FileExistsError(f"annotation file already exists: {path}")
+        if exclusive:
+            try:
+                # Atomic create-if-absent: exactly one concurrent caller can succeed here.
+                with path.open("x", encoding="utf-8"):
+                    pass
+            except FileExistsError:
+                # Re-raise with the CLI's wording; the existing file was not created by us.
+                raise FileExistsError(f"annotation file already exists: {path}") from None
+            claimed = True
         os.replace(tmp_path, path)
+        replaced = True
     except BaseException:
         # Any failure (including KeyboardInterrupt) removes the temporary file and keeps the target.
         tmp_path.unlink(missing_ok=True)
+        if claimed and not replaced:
+            # Our own empty placeholder would block a later init and fail validation; remove it.
+            path.unlink(missing_ok=True)
         raise
 
 
@@ -672,6 +695,59 @@ def _cmd_status(args: argparse.Namespace) -> list[str]:
     return lines
 
 
+def _cmd_merge(args: argparse.Namespace) -> dict:
+    """``merge``: combine several per-session annotation files into one new file.
+
+    Members box one session per file (``docs/project/MODE1_PHOTO_GUIDE.md``); the evaluation reads one
+    file and selects a split itself, so the merged file may hold dev and test sessions together. Each
+    input is validated first; image entries keep their input order (inputs in the order given) and their
+    raw JSON (labels as typed); the result is validated again and written like ``init`` (never over an
+    existing file).
+
+    Args:
+        args: parsed ``--inputs`` (one or more files), ``--out``, ``--image-root``.
+
+    Returns:
+        ASCII summary ``{"out", "inputs", "images", "objects"}``.
+
+    Raises:
+        FileExistsError: ``--out`` exists.
+        FileNotFoundError: an input does not exist.
+        ValueError: an input is invalid, an image ``file`` appears more than once across the inputs,
+            or ``--out`` is also one of the inputs.
+    """
+    root = _root(args.image_root)  # Root the inputs' ``file`` entries are relative to.
+    out = Path(args.out)  # Destination merged annotation file.
+    if out.exists():
+        # Checked first so a merge never starts over an existing file (the final claim re-checks).
+        raise FileExistsError(f"annotation file already exists: {out}")
+    inputs = [Path(p) for p in args.inputs]  # Per-session annotation files, in the order given.
+    if out.resolve() in {p.resolve() for p in inputs}:
+        raise ValueError("--out must differ from every --inputs file")
+    merged: list[dict] = []  # Raw image entries of all inputs, input order then entry order.
+    origin: dict[str, Path] = {}  # Image ``file`` -> input it came from (duplicate detection).
+    for path in inputs:
+        document, _images = _load_document(path, image_root=root)  # Validates the input first.
+        for entry in document["images"]:
+            name = entry["file"]  # Relative POSIX path as written in the input.
+            if name in origin:
+                # The same photo boxed twice would be counted twice; the owner must pick one.
+                raise ValueError(
+                    f"{_ascii(name)} appears in both {_ascii(str(origin[name]))} and {_ascii(str(path))}"
+                )
+            origin[name] = path
+            merged.append(entry)
+    document = {"version": 1, "images": merged}  # LANES 1.2 top level.
+    out.parent.mkdir(parents=True, exist_ok=True)  # The caller chose the path explicitly.
+    _write_document(document, out, image_root=root, exclusive=True)
+    return {
+        "out": _ascii(str(out)),
+        "inputs": len(inputs),
+        "images": len(merged),
+        "objects": sum(len(entry["objects"]) for entry in merged),
+    }
+
+
 # ---------------------------------------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------------------------------------
@@ -718,6 +794,12 @@ def _build_parser() -> _Parser:
 
     p_status = sub.add_parser("status", help="counts per item and images without objects")
     p_status.add_argument("--annotations", required=True, help="annotation file")
+
+    # merge: one new file from several per-session files (MODE1_PHOTO_GUIDE.md step 6).
+    p_merge = sub.add_parser("merge", help="combine per-session annotation files into one new file")
+    p_merge.add_argument("--inputs", required=True, nargs="+", help="annotation files, in output order")
+    p_merge.add_argument("--out", required=True, help="new merged annotation file (refused if it exists)")
+    p_merge.add_argument("--image-root", default=None, help="image root (default: repo)")
     return parser
 
 
@@ -742,6 +824,7 @@ def main(argv: list[str] | None = None) -> int:
             "draw": _cmd_draw,
             "preview": _cmd_preview,
             "status": _cmd_status,
+            "merge": _cmd_merge,  # Per-session files -> one evaluation file.
         }
         result = handlers[args.command](args)
     except _UsageError as exc:
