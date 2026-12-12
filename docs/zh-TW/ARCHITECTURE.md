@@ -5,7 +5,7 @@
 
 **目前狀態。** 模式二處理流程、即時攝影機檢視、展示用 CLI、攝影機效能基準測試與評估工具均已實作完成。Part D Round 8 新增了共用設定與資料型別，以及含離線模式一展示後端的 Gradio 應用程式外殼，並接通模式二影像增強、ROI 銜接與符合用藥安全的 OCR 路徑。Part A 已支援本機文字查詢、單次或定時拍攝、YOLO-World 偵測與 SQLite 最後目擊紀錄查詢。語音整合尚待完成。
 
-在專案根目錄開啟 PowerShell，啟用 conda `findsee` 後設定 `$env:PYTHONPATH='src;.'`，再執行 `python -m findsee.mode1 --port 7863` 查詢本機紀錄。上傳已取得同意的照片或透過瀏覽器拍照，填寫地點後按「偵測並儲存」。上傳照片使用登錄時間。可用 `tests/fixtures/mode1/desk.png` 查詢「手機」或「遙控器」，再將裁切影像傳至模式二。
+在專案根目錄開啟 PowerShell，啟用 conda `findsee` 後設定 `$env:PYTHONPATH='src;.'`，再執行 `python -m findsee.mode1 --port 7863` 查詢本機紀錄。上傳已取得同意的照片或透過瀏覽器拍照，填寫地點後按「偵測並儲存」。上傳照片使用登錄時間。可用 `tests/fixtures/mode1/desk.png` 查詢「手機」或「遙控器」，再將裁切影像傳至模式二。沒有攝影機時，可在「上傳短影片」上傳短片（每秒取一張、只讀前 60 秒，每種物品只登錄最佳一張；上傳的影片只暫存在本機 `data/runtime/` 的 Gradio 暫存區，由程式定期清除）。
 
 加上 `--camera 0 --location desk` 可在開啟介面前拍攝一張已取得同意的照片。若要在伺服器運作期間重複拍攝，可再加上 `--interval-seconds 60`，此例會在每次處理完畢後等候 60 秒。偵測功能需要 `models/yolov8s-worldv2.pt` 和 `models/clip/ViT-B-32.pt`。系統會在啟動、拍攝與查詢時清除過期照片。`python -m findsee.app` 仍使用離線示範資料。
 當程式碼與本文件不一致時，一律以程式碼為準並回頭修正本文件（`CLAUDE.md` 規則 5.13）。
@@ -71,7 +71,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01)
+  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01); --verify clip
+  eval_mode1_lastseen.py # Mode 1 last-seen accuracy on a scripted capture/question sequence (demo script)
   eval_voice.py        # planned voice evaluation script
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
@@ -103,6 +104,7 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | A | `take_snapshot(camera_id, location) -> Snapshot` | 攝影機 → 儲存為 JPEG | 絕不覆寫既有檔案；檔名為 `<UTC stamp>_<camera>.jpg` |
 | A | `Detector(items).detect(image, *, score_threshold=None) -> list[Detection]` | BGR `uint8` HxWx3 → `score >= score_threshold` 的偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；`None` 使用 `config.DEFAULT_DETECTION_SCORE_THRESHOLD`（0.30）；其他值須為 (0, 1] 內的有限數（否則 `ValueError`）；評估程式以較低下限執行一次，再依各門檻篩選 |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
+| A | `LocalBackend.index_photo(frame, location)`；`.index_video(path, location) -> VideoIndexResult` | 上傳的照片或短片 | 影片：每秒一張、前 60 秒、畫面縮至 1280 px，每種物品存最佳一張；可選 `Detector(..., verifier=ClipVerifier(items))`，CLIP 機率 >= 0.9 時改標（預設關閉） |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz 單聲道 WAV → 文字 | 每筆結果皆須記錄模型名稱與規模 |
 | B | `parse_query(text) -> Query` | 文字 → 物品 | 規劃中之語音意圖解析器。Part D 展示用解析器使用 `config.py` 的共用別名表。 |
 | B | `describe_location(sighting) -> str` | 單張影像 + 單一邊界框 → 簡短繁體中文句子 | 每次提問僅呼叫一次 VLM；僅傳送裁切圖或標註圖（審查 H4） |

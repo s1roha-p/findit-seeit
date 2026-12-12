@@ -11,6 +11,9 @@ From the repository root in PowerShell with conda `findsee` active, set `$env:PY
 browser webcam, enter the location and select **偵測並儲存**. Uploaded photos use submission time.
 Try `tests/fixtures/mode1/desk.png` and query “phone” or “remote” to send a crop to Mode 2.
 Add `--camera 0 --location desk` to record one permitted frame before opening the UI.
+For member demos without a camera, open **上傳短影片** and upload a short video (sampled once per second,
+first 60 s; only each item's best frame is indexed; the upload itself stays only in Gradio's local temporary
+cache under `data/runtime/`, which the app's cache cleanup clears).
 Optionally add `--interval-seconds 60` to wait 60 seconds after each capture before repeating
 while the server runs. This is an example interval. Indexing requires `models/yolov8s-worldv2.pt` and
 `models/clip/ViT-B-32.pt`. Expired snapshots are pruned on startup, capture and lookup. The standard
@@ -79,7 +82,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01)
+  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01); --verify clip
+  eval_mode1_lastseen.py # Mode 1 last-seen accuracy on a scripted capture/question sequence (demo script)
   eval_voice.py        # planned voice evaluation script
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
@@ -116,6 +120,7 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | A | `take_snapshot(camera_id, location) -> Snapshot` | camera → saved JPEG | never overwrites; filename `<UTC stamp>_<camera>.jpg` |
 | A | `Detector(items).detect(image, *, score_threshold=None) -> list[Detection]` | BGR `uint8` HxWx3 → detections with `score >= score_threshold` | the item list is text (open-vocabulary); `None` uses `config.DEFAULT_DETECTION_SCORE_THRESHOLD` (0.30); other values must be finite in (0, 1] (`ValueError`); the evaluation passes a lower floor once and filters per threshold |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
+| A | `LocalBackend.index_photo(frame, location)`; `.index_video(path, location) -> VideoIndexResult` | uploaded photo or short video | video: 1 frame/s, first 60 s, frames scaled to 1280 px, best frame per item stored; optional `Detector(..., verifier=ClipVerifier(items))` relabels at CLIP p >= 0.9 (off by default) |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz mono WAV → text | model name and size recorded with every result |
 | B | `parse_query(text) -> Query` | text → item | Planned voice parser. The Part D demo parser uses the shared aliases in `config.py`. |
 | B | `describe_location(sighting) -> str` | one image + one box → short zh-TW sentence | one VLM call per question; only the crop/annotated image is sent (review H4) |
