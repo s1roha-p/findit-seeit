@@ -18,17 +18,18 @@
 ## 2. 資料與切分方式
 
 - 照片與錄音一律**依場次（session）切分**（同一房間、同一天、同一位受試者 = 一個場次），而非依單一檔案切分，避免高度相似的檔案同時出現在開發集與測試集。開發集（`dev`）約佔 60%，測試集（`test`）約佔 40% 的場次。
-- 切分表一次寫入 `data/manifests/split.csv`（欄位：`file, session, split, sha256`），首次執行 E2 後即不得修改；若日後確需異動，須另建 `split_v2.csv` 並產生新的結果紀錄。
-- 調整參數（預設組、門檻值、提示詞）僅能使用開發集（`dev`）。每組已凍結的設定僅開啟測試集一次。
+- 切分表一次寫入 `data/manifests/split.csv`（必填 7 欄：`file, session, split, sha256, consent, size_band, ground_truth`；選填：`target_in_crop, target_box`），採用中性 ASCII 場次與檔名及代碼化 `consent`（`self`、`resident-spoken`、`mockup`），首次執行 E2 後即不得修改；若日後確需異動，須另建 `split_v2.csv` 並產生新的結果紀錄。
+- 調整參數（預設組、門檻值、提示詞）僅能使用開發集（`dev`；`eval/dev_pilot.py` 拒絕接受 `test` 切分紀錄）。`--split test` 僅限已凍結之正式預設組搭配 `--tier E2 --write-record` 執行（禁止參數覆寫或 `--denoisers` 掃描），同一清單與條件若需重跑 E2 須明確傳入 `--supersedes <prior_record_id>`。
 - 知情同意與個資遮蔽規則見 [`DATA_POLICY.md`](DATA_POLICY.md)。
 
 ## 3. 評估指標
 
 **模式二（Part C，評估框架由 D 建置）**
-- 文字測試集：藥袋、看診單、菜單、價目牌；所有個資欄位須先遮蔽；於資料清單中標註 3 個字體大小區間（小 `small`、中 `medium`、大 `large`）；每張照片手動鍵入一次標準答案文字（ground-truth text）。
+- 文字測試集：藥袋、看診單、菜單、價目牌；所有個資欄位須先遮蔽並於雜湊前清除 EXIF；於資料清單中標註 3 個字體大小區間（小 `small`、中 `medium`、大 `large`）；每張照片鍵入一次標準答案文字（真實藥袋則以 `data/private/` 側錄檔保存）。
+- 統一工作解析度：長邊超過 `1280` 像素之照片在計算三個比較組前一律以 `INTER_AREA` 縮放至長邊 `1280` 像素（於 `config.working_max_side` 記錄），避免手機相機解析度差異扭曲模擬模糊強度。
 - 模擬條件：`cataract`（白內障）與 `amd`（黃斑部病變）模擬濾鏡（`eval/simulate.py`，於調參前即固定版控參數）。
 - 每張照片的三個比較組（arms）：原圖（`original`）、模擬退化原圖（`simulate(original)`）、模擬退化增強圖（`simulate(enhance(original, preset))`）。
-- 指標：採用單一具名 OCR 引擎與語言設定，計算各比較組、各字級區間的**字元錯誤率（CER）**；回報中位數以及增強後使 CER 下降的照片比例。OCR 僅為可讀性的代理指標，不等同於真實人眼——投影片上必須明講。
+- 指標：預設採用 `nfkc_no_whitespace` 正規化（於 `config.cer_normalization` 具名記錄），以單一具名 OCR 引擎與語言設定計算各比較組、各字級區間的**字元錯誤率（CER）**；回報中位數以及增強後使 CER 下降的照片比例。OCR 僅為可讀性的代理指標，不等同於真實人眼——投影片上必須明講。
 - 真人檢核：真人可讀性測試（6–10 位受測者，在有／無增強的情況下透過模擬退化視角判讀最小可正確讀出的行次，受測者間交替施測順序）。
 - 執行速度：於展示用電腦上，以 1280x720 解析度執行 `enhance` 的每秒幀數（熱身 30 幀後取 300 幀之中位數）。
 
@@ -48,11 +49,11 @@
   "id": "20261205T101500Z_C_mode2-ocr-cataract",
   "part": "C",
   "tier": "E2",
-  "git_commit": "<sha of the code that ran>",
+  "git_commit": "<clean commit sha at E2; dirty trees append +dirty and fail E2 gate>",
   "machine": "<os, cpu, gpu or none>",
   "environment": "conda findsee | .venv, python <version>, key package versions",
-  "dataset": {"manifest": "data/manifests/split.csv", "manifest_sha256": "...", "split": "test", "n": 48},
-  "config": {"preset": "cataract", "simulate_version": "v1", "ocr_engine": "<name and language>"},
+  "dataset": {"manifest": "data/manifests/split.csv", "manifest_sha256": "...", "manifest_git_blob": "<committed git blob sha>", "split": "test", "n": 48},
+  "config": {"preset": "cataract", "simulate_version": "v1", "ocr_engine": "<name and language>", "cer_normalization": "nfkc_no_whitespace", "working_max_side": 1280},
   "metrics": {"cer_original_sim": 0.41, "cer_enhanced_sim": 0.22, "improved_share": 0.83},
   "runs": 1,
   "limitations": "OCR proxy; simulated degradation only; 48 photos from 6 sessions",

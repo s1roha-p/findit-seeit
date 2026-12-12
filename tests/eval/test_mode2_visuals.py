@@ -174,3 +174,40 @@ def test_cli_rejects_missing_or_conflicting_arguments(tmp_path, image, selection
     else:
         assert status != 0
     assert not output.exists()
+
+
+def test_cli_refuses_in_place_overwrite_existing_file_and_unignored_raw_derived_output(
+    tmp_path, image, monkeypatch
+):
+    """Visuals CLI is write-once and blocks non-ignored outputs derived from data/raw/ (A-007, A-016)."""
+    import findsee.config as cfg
+
+    source = tmp_path / "card.png"
+    _write_png(source, image)
+
+    with pytest.raises(ValueError, match="differ from input path"):
+        visuals.main(["--image", str(source), "--condition", "amd", "--preset", "amd", "--output", str(source)])
+
+    occupied = tmp_path / "existing.png"
+    occupied.write_bytes(b"preserve-existing")
+    with pytest.raises(FileExistsError):
+        visuals.main(["--synthetic", "--condition", "amd", "--preset", "amd", "--output", str(occupied)])
+    assert occupied.read_bytes() == b"preserve-existing"
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text("data/raw/\ndata/private/\n", encoding="utf-8")
+    raw_in = repo / "data" / "raw" / "s01" / "card.png"
+    raw_in.parent.mkdir(parents=True)
+    _write_png(raw_in, image)
+    monkeypatch.setattr(cfg, "REPO_ROOT", repo)
+    monkeypatch.setattr(cfg, "RAW_DATA_DIR", repo / "data" / "raw")
+
+    unsafe_out = repo / "work" / "grid.png"
+    with pytest.raises(ValueError, match="ignored"):
+        visuals.main(["--image", str(raw_in), "--condition", "amd", "--preset", "amd", "--output", str(unsafe_out)])
+    assert not unsafe_out.exists()
+
+    safe_out = repo / "data" / "private" / "grid.png"
+    assert visuals.main(["--image", str(raw_in), "--condition", "amd", "--preset", "amd", "--output", str(safe_out)]) == 0
+    assert safe_out.is_file()

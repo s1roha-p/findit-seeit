@@ -1312,6 +1312,10 @@ def _load_roster_csv(
                 f"Roster CSV {roster_path} has no 'split' column for --split {split!r}"
             )
         for row in reader:
+            if None in row or any(val is None for val in row.values()):
+                raise ValueError(
+                    f"Malformed roster row (column count mismatch) at line {reader.line_num} in {roster_path}"
+                )
             if split is not None:
                 raw_split = row.get("split")
                 if raw_split is None or raw_split.strip() != split:
@@ -1378,7 +1382,9 @@ def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv  # Capture CLI args explicitly.
     args = parser.parse_args(arguments)
 
-    # Reject --split without --roster before doing any file I/O.
+    # Reject --split without --roster and forbid test split before doing any file I/O (A-002).
+    if args.split == "test":
+        parser.error("--split test is forbidden in dev_pilot.py (dev split only)")
     if args.split is not None and args.roster is None:
         parser.error("--split requires --roster")
 
@@ -1386,6 +1392,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         raw_text = args.input.read_text(encoding="utf-8")
         payload = json.loads(raw_text)
+        if isinstance(payload, Mapping) and isinstance(payload.get("dataset"), Mapping):
+            ds_split = payload["dataset"].get("split")
+            if ds_split is not None and ds_split != "dev":
+                raise ValueError(
+                    f"dev_pilot.py accepts dev-split records only; got dataset.split={ds_split!r}"
+                )
         per_item = _extract_per_item_list(payload, variant=args.variant)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         parser.error(f"Failed to load --input {args.input}: {exc}")

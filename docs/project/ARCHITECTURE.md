@@ -94,7 +94,9 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
   from canonical labels, Traditional Chinese synonyms, and lowercase English aliases to those labels.
 - Defaults are 24 hours of snapshot retention, a 300-second snapshot cadence, and a detection score threshold of 0.30.
 - `ENV_VAR_NAMES` lists configuration names. `get_data_dir()` reads only `FINDSEE_DATA_DIR` at call time,
-  trims whitespace, and returns its path when set or the repository's `data/` path otherwise. See [data policy](DATA_POLICY.md).
+  trims whitespace, and returns its path when set or the repository's `data/` path otherwise; derived path helpers
+  (`get_raw_data_dir()`, `get_runtime_data_dir()`, `get_snapshots_dir()`, `get_manifests_dir()`, `get_private_data_dir()`,
+  `get_presets_file()`) and `ensure_safe_derived_output()` all resolve from `get_data_dir()`. See [data policy](DATA_POLICY.md).
 
 ## Function contracts
 
@@ -111,9 +113,9 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` frame + detection box → BGR `uint8` crop or enhanced crop, with its source bounds | box coordinates are half-open `(x1, y1, x2, y2)`. Cropping pads and clamps the bounds. Enhancement accepts optional zoom and output size overrides. |
 | D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | typed question or audio fallback → parsed query and answer | A found item includes its sighting, boxed image, and a separate source BGR image. Unmatched or unseen items produce a text fallback. |
 | D | `AppController.handoff_to_mode2(answer, preset_name="cataract", ...) -> HandoffResult` | Mode 1 answer → sighting, clamped box, crop, enhanced image, preset, and disclaimer | Crops the original BGR source. Default padding is 0.15 and default ROI zoom override is 1.0. A missing sighting or source image raises `ValueError`. |
-| D | `AppController.enhance_mode2(image_bgr, preset_name="cataract", ..., run_ocr=False) -> Mode2Result` | BGR photo → enhanced BGR image, preset, optional OCR text, and disclaimer | OCR runs on the enhanced image through an injected callable or a lazily loaded OCR adapter. Each OCR read-out goes through `format_ocr_output`. |
-| D | `app.main.build_app(controller=None) -> gr.Blocks` | controller or default demo controller → Gradio app | Builds both tabs without launching. BGR processing and RGB display meet at the callback boundaries. |
-| D | `app.main.main(argv=None) -> int` | command-line options → exit status | Defaults to `127.0.0.1:7860`. Accepts ports 1–65535. `--share` opts into sharing and `--no-launch` builds without starting HTTP. |
+| D | `AppController.enhance_mode2(image_bgr, preset_name="cataract", ..., run_ocr=False) -> Mode2Result` | BGR photo → enhanced BGR image, preset, optional OCR text, and disclaimer | OCR runs lazily on the **raw center crop matching `preset.zoom`** (upscaled only if below `MIN_SIDE`) through an injected callable or `eval.ocr.read_text` (never enhanced/binarized pixels). Each OCR read-out goes through `format_ocr_output`. |
+| D | `app.main.build_app(controller=None) -> gr.Blocks` | controller or default demo controller → Gradio app | Builds both tabs without launching. BGR processing and RGB display meet at callback boundaries. Interactive source uploads/edits/clears clear stale enhanced previews and OCR boxes without resetting Mode 1 handoff; `mode1_audio` is hidden when stubbed; `GRADIO_CACHE` targets `data/runtime/`. |
+| D | `app.main.main(argv=None, *, controller=None) -> int` | command-line options → exit status | Defaults to `127.0.0.1:7860`. Accepts ports 1–65535. Refuses `--share` unless backed by a stub demo, scopes `GRADIO_TEMP_DIR` under `data/runtime/` with exit cleanup, and `--no-launch` builds without starting HTTP. |
 
 The Gradio app shows a boxed offline Mode 1 sighting. The "放大看" action switches to Mode 2 with the original
 sighting crop and its enhanced version. Mode 2 can also load the bundled sample or accept an uploaded image.
@@ -129,19 +131,19 @@ allocation, counterbalanced reader plan, and audit fields before data collection
 - `eval/simulate.py` provides `simulate(image, condition, params_version) -> image`. Each record names the version
   from the parameter table.
 - `eval/ocr.py` provides `read_text(image) -> str` with a fixed engine and language setting named in each record.
-  `compute_cer_details(reference, hypothesis, *, ignore_whitespace=True)` returns `cer`, `ref_len`, `edit_distance`,
-  and `null_reason`. An empty normalized reference gives a null CER and edit distance with reason
-  `empty_normalized_reference`. `compute_cer(...)` returns the CER alone.
-- `eval/eval_mode2_ocr.py` includes per-photo arm edit counts, session, crop coverage, and paired CER difference.
-  Each preset result includes `session_summary` from `summarize_by_session(items)`. It averages defined differences
-  within each size band, weights all three bands equally for complete sessions, and leaves the session mean and win
-  status null if any band has no defined pair. Persisted dataset metadata includes `session_count`. The CLI accepts
-  `--zoom`, `--clahe-clip`, `--sharpen`, `--display`, `--denoise`, and `--blue-gain` for preset overrides.
-  `--denoisers` compares denoisers at fixed settings and is mutually exclusive with `--denoise`.
-- `eval/dev_pilot.py` accepts OCR per-photo metrics and an optional planned roster, joined by file. It reports crop
-  coverage and paired-win bounds, baseline and enhanced CER floors, and session variance with leave-one-session-out
-  sensitivity. `evaluate_dev_pilot` returns the first matching dev allocation action from the ordered pilot rules.
-  The CLI can select an OCR variant and filter the roster by split. It prints ASCII JSON and writes no files.
+  `compute_cer_details(reference, hypothesis, *, ignore_whitespace=True, normalization=DEFAULT_CER_NORMALIZATION)` returns
+  `cer`, `ref_len`, `edit_distance`, and `null_reason` (default `nfkc_no_whitespace`). An empty normalized reference gives a
+  null CER and edit distance with reason `empty_normalized_reference`. `compute_cer(...)` returns the CER alone.
+- `eval/eval_mode2_ocr.py` validates the entire manifest first via `eval/manifest.py` (`validate_manifest`, `utf-8-sig`,
+  surplus-cell rejection, coded consent, neutral ASCII paths, zero EXIF), downscales oversized inputs cleanly to
+  `--working-max-side 1280` (`INTER_AREA`), derives per-zoom `target_in_crop` when `target_box` is present, includes per-photo
+  arm edit counts, session, crop coverage, and paired CER difference, and emits `session_summary` (`summarize_by_session`).
+  `--split test` is gated to `--tier E2 --write-record` with registered presets only, a clean git commit (`get_git_revision`
+  without `+dirty`), tracked clean `manifest_git_blob`, and `--supersedes` on re-runs. `--ground-truth-sidecar` resolves private
+  `sha256:...` pointers for real medication bags. CLI preset overrides and `--denoisers` are restricted to E0/E1 (`dev`).
+- `eval/dev_pilot.py` rejects `test`-split records and surplus CSV roster cells; it accepts E1 `dev` OCR metrics and an optional
+  planned roster, reporting crop coverage, paired-win bounds, baseline/enhanced CER floors, session variance with LOSO
+  sensitivity, and the first matching deterministic Row `1..7` action. It prints ASCII JSON and writes no files.
 - `eval/binary_probe.py` measures Gaussian local mean minus pixel intensity on the enhanced grayscale plane before
   display. It reports threshold crossings and any separating cutoff range for marked paper and stroke boxes. Its
   CLI sweeps denoising, sharpening, and block sizes on an image or synthetic card and prints ASCII JSON without
@@ -149,9 +151,10 @@ allocation, counterbalanced reader plan, and audit fields before data collection
 - `eval/mode2_diagnostics.py` prints ASCII JSON with center-crop bounds, retained area, and luminance statistics.
   It adds blue-channel saturation metrics for color pre-compensation or connected-component counts for binary dark
   output. It accepts a file or a synthetic card and writes no files.
-- `eval/legibility.py generate` writes four simulated form and arm combinations. `answer_key.json` contains the
-  sheet hashes and the `sim_first` and `enhanced_first` schedules. `audit_legibility_scores(entries)` retains
-  deidentified pair records with form, order, crop coverage, chart hashes, and display setup. It distinguishes read,
-  unreadable, and missing charts and reports completed-pair wins by condition and presentation order. The `score`
-  command publishes this audit alongside the legacy score summary and includes it in opted-in records.
-- `eval/records.py` provides `write_record(dict) -> Path`. Records under `work/results/` are immutable.
+- `eval/legibility.py generate` writes four simulated form and arm combinations plus `answer_key.json` exclusively (`FileExistsError`
+  on existing files). `audit_legibility_scores(entries, *, answer_keys=None)` enforces coded `^R[0-9]{2}$` reader IDs,
+  unique `(reader_id, condition)` pairs, fixed `VALID_MISSING_REASONS`, numeric-only `ALLOWED_DISPLAY_SETUP_KEYS`,
+  optional `--answer-key` verification, and separate `read`/`unreadable`/`missing` tracking. `score --tier E2 --write-record`
+  requires a clean committed git tree (`git_commit` without `+dirty`).
+- `eval/records.py` provides exclusive-create `write_record(dict) -> Path` (`"x"`, refusing `unknown`/`+dirty` at `E2`) plus
+  `get_git_revision()` and `get_git_blob_sha()`. Records under `work/results/` are immutable.

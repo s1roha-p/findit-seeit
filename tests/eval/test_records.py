@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 # The standard decoder verifies the on-disk JSON independently of load_record.
 import json
+import subprocess  # Create isolated temporary git checkouts for A-003 provenance tests.
 
 # Pytest supplies parametrization, exception checks, and isolated directories.
 import pytest
@@ -17,6 +18,8 @@ from eval.records import (
     VALID_PARTS,
     VALID_TIERS,
     file_sha256,
+    get_git_blob_sha,
+    get_git_revision,
     load_record,
     make_record_id,
     validate_record,
@@ -244,3 +247,54 @@ def test_write_record_refuses_to_replace_existing_bytes(record, tmp_path):
         write_record(record, results_dir=tmp_path)
     # Compare raw bytes so a rewritten file cannot pass a value-only check.
     assert path.read_bytes() == original
+
+
+def test_git_provenance_helpers_detect_dirty_and_uncommitted_files(tmp_path):
+    """Return clean SHA on committed trees and '+dirty' / None on modified or untracked files (A-003)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test User"], cwd=repo, check=True)
+
+    # Commit one tracked manifest file so HEAD exists and the tree is initially clean.
+    tracked = repo / "manifest.csv"
+    tracked.write_text("file\n", encoding="utf-8")
+    subprocess.run(["git", "add", "manifest.csv"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=repo, check=True)
+
+    clean_rev = get_git_revision(repo)
+    assert len(clean_rev) == 40 and not clean_rev.endswith("+dirty")
+    blob_sha = get_git_blob_sha(tracked, repo_root=repo)
+    assert blob_sha is not None and len(blob_sha) == 40
+
+    # Untracked file inside repo returns None blob SHA and marks the tree '+dirty'.
+    untracked = repo / "untracked.csv"
+    untracked.write_text("file\n", encoding="utf-8")
+    assert get_git_revision(repo) == f"{clean_rev}+dirty"
+    assert get_git_blob_sha(untracked, repo_root=repo) is None
+    untracked.unlink()
+
+    # Modifying the tracked file marks the working tree '+dirty' and invalidates its HEAD blob match.
+    tracked.write_text("file\nrow\n", encoding="utf-8")
+    assert get_git_revision(repo) == f"{clean_rev}+dirty"
+    assert get_git_blob_sha(tracked, repo_root=repo) is None
+
+    # Non-repo directories degrade cleanly to "unknown" and None.
+    non_repo = tmp_path / "plain"
+    non_repo.mkdir()
+    assert get_git_revision(non_repo) == "unknown"
+    assert get_git_blob_sha(non_repo / "x.csv", repo_root=non_repo) is None
+
+
+@pytest.mark.parametrize("bad_commit", ["unknown", "0123456+dirty"])
+def test_validate_record_rejects_dirty_or_unknown_commit_at_e2_only(record, bad_commit):
+    """Confirmatory E2 records reject '+dirty' and 'unknown' commits while E0/E1 permit them."""
+    record["git_commit"] = bad_commit
+    record["tier"] = "E1"
+    validate_record(record)
+    record["tier"] = "E0"
+    validate_record(record)
+    record["tier"] = "E2"
+    with pytest.raises(ValueError, match="clean committed"):
+        validate_record(record)

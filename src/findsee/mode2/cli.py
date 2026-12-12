@@ -23,6 +23,7 @@ from pathlib import Path  # Cross-platform path handling and UTF-8 / binary I/O.
 import cv2  # Image decode/encode (cv2.imdecode, cv2.imencode).
 import numpy as np  # Byte buffer reads (np.fromfile) and BGR uint8 image arrays.
 
+from findsee.config import ensure_safe_derived_output  # Block non-ignored outputs derived from raw data.
 from findsee.mode2.live import run_live  # Interactive live camera magnifier entry point.
 from findsee.mode2.pipeline import enhance  # Mode 2 image enhancement pipeline.
 from findsee.mode2.presets import get_preset, make_custom  # Named preset lookup and slider builder.
@@ -178,6 +179,13 @@ def enhance_image_file(
     if not in_path.is_file():
         raise FileNotFoundError(f"input image file not found: {in_path}")
 
+    # Refuse in-place replacement, non-ignored derived raw outputs, and silent overwrites (A-007, A-016).
+    if in_path.resolve() == out_path.resolve():
+        raise ValueError(f"output_path must differ from input_path: {out_path}")
+    ensure_safe_derived_output(in_path, out_path)
+    if out_path.exists() or out_path.is_symlink():
+        raise FileExistsError(f"output image already exists: {out_path}")
+
     # Read raw bytes via np.fromfile (handles Unicode paths on Windows) and decode as BGR uint8.
     try:
         encoded_in = np.fromfile(str(in_path), dtype=np.uint8)
@@ -201,9 +209,10 @@ def enhance_image_file(
     if not ok_enc or encoded_out is None or encoded_out.size == 0:
         raise ValueError(f"OpenCV failed to encode output image with extension {ext!r}")
 
-    # Create parent directories only after encoding succeeds, then write exact encoded bytes.
+    # Create parent directories only after encoding succeeds, then write exclusively (A-016).
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(encoded_out.tobytes())
+    with out_path.open("xb") as out_fh:
+        out_fh.write(encoded_out.tobytes())
 
     # Run optional OCR lazily only when caller explicitly requested a language or injected a backend.
     run_ocr = (ocr_lang is not None) or (ocr_backend is not None)

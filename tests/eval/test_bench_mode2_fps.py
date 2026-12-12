@@ -164,3 +164,18 @@ def test_fps_cli_sweep_records_each_target_and_denoiser(tmp_path, capsys):
     saved = records.load_record(path)
     assert saved["config"]["denoisers"] == methods
     assert saved["metrics"] == report["results"]
+
+
+@pytest.mark.parametrize("dirty_rev", ["0123456+dirty", "unknown"])
+def test_e2_fps_cli_refuses_dirty_or_unknown_commit_before_frame_build(
+    tmp_path, monkeypatch, dirty_rev
+):
+    """Confirmatory E2 FPS benchmark writes fail fast on uncommitted or unknown git state."""
+    build_frame = Mock(side_effect=AssertionError("dirty E2 reached frame construction"))
+    monkeypatch.setattr(bench, "build_synthetic_frame", build_frame)
+    monkeypatch.setattr(bench, "_git_revision", lambda: dirty_rev)
+    with pytest.raises(SystemExit) as caught:
+        bench.main([*E2_ARGS, "--write-record"], results_dir=tmp_path)
+    assert caught.value.code != 0
+    build_frame.assert_not_called()
+    assert list(tmp_path.iterdir()) == []

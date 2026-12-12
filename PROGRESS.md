@@ -45,6 +45,23 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-30T16:08Z - Round 7 A-009 dev pilot & A-007 binary probe (Gemini + Codex, C/D)
 - (gemini) User approved `A-009`/`A-007` (webcam offline -> `A-008` deferred). Froze `MODE2_EVAL_BRIEF.md` (`A-009` 7-row dev-pilot lookup, `A-007` probe), built `eval/{dev_pilot,binary_probe}.py`, verified E0 smokes (`evidence/{dev_pilot,binary_probe}_e0_smoke.json`); `885/885` pass (`ALL_ASCII_OK`, `change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
 - (codex) Wrote 145 blind contract tests (`tests/eval/test_{dev_pilot,binary_probe}.py`) & synced `ARCHITECTURE.md` (`STAGED`, `change_log/2026-11-30_15-53_part-cd-round7-blind-tests-and-arch-sync.md`).
+
+## 2026-12-01T10:06Z - Round 8 Part D Gradio app shell, config, shared types & D6 (`part-d/app-shell`) (Gemini + Codex, D)
+- (gemini) Committed & pushed Round 7 once (`035ad15`); pinned `gradio==6.32.0` (`D6`); built `types.py` (5 records), `config.py`, `findsee.app` (`AppController`, `DemoBackend`, Gradio UI + `"放大看"` handoff + `B-17`), `DECK_FIXES_AND_USR_DRAFT.md`, & E0 headless smokes; `1012/1012` pass (`change_log/2026-12-01_09-51_part-d-round8-app-shell-config-and-types.md`).
+- (codex) Wrote 127 blind tests (`test_config_and_types.py`, `tests/app/test_{controller,main}.py`) & synced `ARCHITECTURE.md` (`change_log/2026-12-01_09-51_part-d-round8-blind-tests-and-arch-sync.md`).
+
+## 2026-12-01T17:10Z - Round 9 Traditional Chinese entry & docs/zh-TW mirror (`part-d/app-shell`) (Gemini MAIN, D)
+- (gemini) Added human-only `README.zh-TW.md`, `docs/zh-TW/{README,REPO_GUIDE}.md`, `README.md` switcher/status refresh, and complete Taiwan `zh-TW` mirrors of all 13 `docs/project/*.md` docs using two parallel `gemini-4-neon` runners (`G8-S1`, `G8-S2`; zero Codex/Claude calls; agents keep English canonical). Audited 1:1 parity, UTF-8/BOM, zero broken links, heading counts, and `zh-TW` glyphs; `1012/1012` pytest pass in `findsee` (`change_log/2026-12-01_17-00_part-d-round9-zh-tw-docs-entry.md`).
+
+## 2026-12-01T18:45Z - Round 10 B-12/B-14 kits & advisor passes (`part-d/app-shell`) (Gemini + Codex, D)
+- (gemini) Delivered `B-12` kit (`scripts/build_manifest.py`, 36 tests, `B12_COLLECTION_GUIDE.md`), committed Mythos `R-1`/`V-1` (`713ce5a`), ran `3/3` reproducers, recorded Astra `T-4`, noted `D4` Android option, triaged ledgers (`1094/1094`, `findsee`, `change_log/2026-12-01_18-15_part-d-round10-b12-b14-kits-and-advisor-passes.md`).
+- (codex) Delivered `B-14` kit (`scripts/prepare_legibility_kit.py`, 46 tests, `change_log/2026-12-01_18-20_part-d-b14-legibility-proctor-kit.md`).
+
+## 2026-12-01T19:50Z - Round 11 Mythos R-1 code fixes & user-approved policy/protocol gates (`part-d/app-shell`) (Gemini MAIN, D/C)
+- (gemini) Implemented all `R-1` fixes (`A-001`–`A-018` `[DONE]`; `V-1` `A-019`–`A-026` `[OPEN]`): manifest/EXIF/consent/sidecar gates, sealed `--split test` & clean-tree E2 provenance, `nfkc_no_whitespace` + `1280` cap + `target_box`, `^R[0-9]{2}$` legibility hardening, exclusive image/manifest writers, raw-crop OCR, app source-reset & `--share`/cache guards, paired EN/`zh-TW` docs. `1145/1145` pass, `r1_a001` & `r1_a006` `FIXED`, conda `findsee` (`change_log/2026-12-01_19-15_part-d-round11-r1-fixes-and-policy-gates.md`).
+
+## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
+- (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.
 ## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
 - (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
   (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter

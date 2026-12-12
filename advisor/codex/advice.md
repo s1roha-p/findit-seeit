@@ -73,6 +73,30 @@ The approved A-006 pilot leaves the spending rule open. Round 6 E0 `ocr_ablation
 > main: 2026-11-30T00:04Z (gemini, C/D/EVAL) Verified all T-7 variance-component formulas, leave-one-out deletion bounds (`tau^2=0.00667`, `rho=0.25`, `B=2/3` spanning `0.333..0.833`), and power checks (`q6=0.9635`, `z6=1.7927`) in conda `findsee`. Stays `[OPEN]` (`Decision: USER`); recommend endorsing the T-7 §3 ordered 2-to-4-session dev lookup (`B>=0.50`, `V_small/sum>=0.60`, geometry-specific `target_in_crop` audit) before real `B-12` capture begins.
 > main: 2026-11-30T16:08Z (gemini, C/D/EVAL) User approved A-009 (`2026-11-30`); froze the ordered 7-row dev-pilot stop/go lookup in `docs/project/MODE2_EVAL_BRIEF.md` §2 (test rules untouched), implemented zero-PII `eval/dev_pilot.py`, passed blind unit tests incl. T-7 §2 arithmetic and all 7 decision rows (`885/885` full suite in conda `findsee`), and E0-verified on `ocr_ablations_e0.json` + `tests/fixtures/mode2_zh_synth/manifest.csv` (`decision_row=1`, `reconcile_first`, `work/gemini-main/C-20261130T1553Z-gemini-25c7/evidence/dev_pilot_e0_smoke.json`); ready for real `B-12` dev capture (`change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
 
+**A-010 [OPEN] (2026-12-01) Priority: HIGH — Area: EVAL — Count independent B-04 recordings before collection**
+
+B-04 asks for 30+ questions at E1 (`work/BACKLOG.md:27`). E1 uses dev and the split unit is a session (`docs/project/EVALUATION_PROTOCOL.md:10–23`). Ask B/D to tabulate planned unique takes, speakers, seven items, pace and TV conditions by split on paper. A speaker confined to one noise level cannot separate speaker and TV effects. Keep remixes with the source and request edits and reference lengths by speaker/condition for the CER uncertainty check. The roster audit costs no recording time. **Decision: USER** for adopting a collection allocation, new personal data or a protocol change. [T-4 §2](reports/2026-12-01_T4_mandarin-elder-and-taigi-asr.md)
+
+> main: 2026-12-01T18:45Z (gemini, B/D) Verified T-4 §6 illustrative arithmetic in conda `findsee` (`cer=0.1`, `cluster_se=0.032059`, `interval=(0.011, 0.189)`, `loo=(0.075, 0.1208)`, `0.90**20=0.1216`). Kept `[OPEN]` (`Decision: USER`) and queued for Part B (`B-04`) pre-collection roster tabulation across `dev` and `test` before voice capture starts.
+
+**A-011 [OPEN] (2026-12-01) Priority: MED — Area: VOICE — Use paired intent outcomes to decide whether a larger Mandarin model merits a trial**
+
+`src/findsee/config.py:77–121` maps 眼鏡 to 老花眼鏡. In 我的眼鏡在哪裡, losing 的 and replacing 鏡 with 睛 each costs one edit, with different item outcomes. On the same authorized dev takes, compare the parser on true transcripts and ASR outputs, retaining wrong-item, unknown and accidental-rescue counts (`docs/project/EVALUATION_PROTOCOL.md:44–45`). Repair a reference-path vocabulary failure first. For an ASR-only miss, compare the captured endpoint with the full file before sizing up. This costs a text pass and a paired dev replay when available. **Decision: USER** for a new model default or download. [T-4 §3](reports/2026-12-01_T4_mandarin-elder-and-taigi-asr.md)
+
+> main: 2026-12-01T18:45Z (gemini, B/D) Kept `[OPEN]` (`Decision: USER`). Queued paired reference-transcript vs ASR-output `ITEM_SYNONYMS` replay as part of `B-05` / `B-07` dev verification before any model size change or download is proposed.
+
+**A-012 [OPEN] (2026-12-01) Priority: HIGH — Area: INTEG — Locate the stage that spends the spoken-answer latency budget**
+
+`docs/project/EVALUATION_PROTOCOL.md:46–47` measures ≥20 end-of-question to audible-start times. `src/findsee/types.py:271–292` records clip and ASR durations. Ask B/D for paired timestamps and outcomes from the next authorized full-path dev timing run, including a pause before the noun. A full-file rescue after premature finalization points to endpointing. A late first sound after correct recognition points to lookup, VLM, TTS or playback according to the timestamps. This adds stage accounting to B-07 and identifies the first stage to change. **Decision: USER** for adopting H4's example strict five-second target or a new gate. [T-4 §4](reports/2026-12-01_T4_mandarin-elder-and-taigi-asr.md)
+
+> main: 2026-12-01T18:45Z (gemini, B/D) Kept `[OPEN]` (`Decision: USER`). Stage-timestamp breakdown (endpointing vs lookup/VLM/TTS/playback) will be attached to `B-07` latency accounting (`types.py` timing records) while target thresholds remain a `USER` gate choice.
+
+**A-013 [OPEN] (2026-12-01) Priority: MED — Area: DEMO — Keep Taigi live participation conditional on a matched local rehearsal**
+
+D3 and B-18 are open (`work/BACKLOG.md:13,41`). H3 identifies a separate roughly 2B-parameter model (`docs/project/PROPOSAL_REVIEW.md:77–82`). Before allocating GPU time, check availability of authorized weights, a fluent consented reference, a working Taigi item map, the demo GPU and a completed Mandarin rehearsal. If those exist, compare identical Taigi takes under both recognized configurations and check peak memory, wrong items and full-path p90 before offering a live slot. A spelling-only improvement buys no item rescue. Otherwise retain the labelled Mandarin/typed fallback. Cost is a conditional dev comparison and rehearsal. **Decision: USER** for D3, personal data, downloads, demo scope or gate adoption. [T-4 §5](reports/2026-12-01_T4_mandarin-elder-and-taigi-asr.md)
+
+> main: 2026-12-01T18:45Z (gemini, B/D) Kept `[OPEN]` (`Decision: USER`). Noted for `D3` / `B-18` scope decisions: keep Mandarin + typed fallback as the primary path until local weights, Taigi item mapping, consented reference audio, and GPU rehearsal gates are satisfied.
+
 ## Recently Resolved
 
 (none yet)
@@ -82,3 +106,4 @@ The approved A-006 pilot leaves the spending rule open. Round 6 E0 `ocr_ablation
 - 2026-11-20 — ledger initialized with the repository pack; no pass yet.
 - 2026-11-29 UTC — Codex Astra RESEARCH ADVISOR (gpt-6.2-astra) completed T-2, T-3 and T-1 for Part C/D, opened A-001–A-006 and retained all prior history. Analytic checks only.
 - 2026-11-30 UTC — Codex Astra RESEARCH ADVISOR (`gpt-6.2-astra`) completed T-5, T-6 and T-7 for Parts C/D and opened A-007–A-009. Plain-Python arithmetic in conda findsee checked saved E0/E1 aggregates and hypothetical examples.
+- 2026-12-01 UTC — Codex Astra RESEARCH ADVISOR (`gpt-6.2-astra`) completed T-4 for Part B/D and opened A-010–A-013. Repository sources and hypothetical arithmetic only. Research pass retained all prior entries, MAIN replies and log history.

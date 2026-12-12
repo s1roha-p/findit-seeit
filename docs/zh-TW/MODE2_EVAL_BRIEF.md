@@ -29,7 +29,7 @@
 
 ## 2. 資料蒐集配置計畫（`A-006`、`A-009`）
 
-- **將留出測試場次與總場次區分規劃（`B-12`）：** 在 `data/manifests/split.csv` 中規劃 `S >= 6` 個獨立**留出測試**場次（不同房間／日期／拍攝場次），同時維持約 `~60/40` 的開發集／測試集（`dev`/`test`）切分（總計 `>= 15` 個場次），使 `EVALUATION_PROTOCOL.md` 下的 `6/6` 場次勝出仍可達成。
+- **將留出測試場次與總場次區分規劃（`B-12`）：** 在 `data/manifests/split.csv` 中規劃 `S >= 6` 個獨立**留出測試**場次（不同房間／日期／拍攝場次），同時維持約 `~60/40` 的開發集／測試集（`dev`/`test`）切分（總計 `>= 15` 個場次），使 `EVALUATION_PROTOCOL.md` 下的 `6/6` 場次勝出仍可達成。新增場次時須配合 `--pinned-dev`（或預先提交之場次對照表），確保已調參的 `dev` 先導場次絕不會被重新分配進 `test`。
 - **2 至 4 場次真實 `B-12` 開發集先導試驗停走決策查詢表（`A-009` / `T-7`）：**
   - 先從 `S = 2` 個獨立 **dev** 場次起步，每個場次×字級區間的平衡細格放入 `2` 張不同有效照片（`S = 2` 時共 `12` 張，至 `S = 4` 最多 `24` 張）。驗證性 `test` 規則（§1）與留出測試場次維持不動。
   - 估計量定義（由 `eval/dev_pilot.py` 以零個人識別資訊自動計算）：
@@ -66,10 +66,10 @@
 3. 於密集文字與有陰影的空白紙面上比較自適應區塊大小 `21` / `31` / `45`。
 模組常數（`ADAPTIVE_C = 10.0`、`ADAPTIVE_BLOCK_SIZE = 31`）與 `PRESETS` 預設值在獲得明確 `Decision: USER` 核准前均維持凍結。
 
-## 4. 零個人識別資訊稽核欄位與先導試驗工具（`A-005`、`A-007`、`A-009`）
+## 4. 溯源紀錄、隱私防護與先導試驗工具（`A-005`、`A-006`、`A-007`、`A-009`、`A-010`、`A-011`）
 
-每一筆持久化保存的 OCR、真人可讀性、開發集先導試驗與二值化探測紀錄，皆保留重建每組配對比較所需的零個人識別資訊溯源欄位，且不儲存個人文字或醫療細節：
-- **OCR（`eval/ocr.py`、`eval/eval_mode2_ocr.py`）：** `session`、`ref_len`、各臂 `edit_distance`、`null_reason`、`target_in_crop`、`paired_diff` 與 `session_summary`（`equal_band_mean_diff`、`has_all_bands`、`session_win`），以及清單 SHA-256 與 `session_count`。
-- **開發集先導試驗稽核（`eval/dev_pilot.py`）：** 名冊核對（`absent_files`、`unexpected_files`、`mismatched_metadata_files`）、幾何特定 `target_in_crop` 遺失界線、基準地板計數、附留一場次刪除敏感度的變異數成分，以及決定性的第 `1..7` 列決策。
+每一筆持久化保存的 OCR、真人可讀性、開發集先導試驗與二值化探測紀錄，皆保留重建每組配對比較所需的去識別化溯源欄位，且不儲存個人文字或醫療細節（OCR 數值紀錄完全不含辨識文字；受試者紀錄僅允許代碼）：
+- **OCR（`eval/ocr.py`、`eval/eval_mode2_ocr.py`）：** 預設採 `nfkc_no_whitespace` 正規化（於 `config` 記錄 `cer_normalization` 與 `working_max_side: 1280`；僅於 `dev` 檢查 `cer_original` 以排除轉錄誤繕）、標註 `target_box` 時依各變體放大倍率以幾何計算 `target_in_crop`、`session`、`ref_len`、各臂 `edit_distance`、`null_reason`、`paired_diff`、`session_summary`（`equal_band_mean_diff`、`has_all_bands`、`session_win`），以及相對於儲存庫路徑之 `manifest`、`manifest_sha256`、`manifest_git_blob` 與 `session_count`。
+- **開發集先導試驗稽核（`eval/dev_pilot.py`）：** 僅接受 `dev` 切分紀錄，執行名冊核對（`absent_files`、`unexpected_files`、`mismatched_metadata_files`）、幾何特定 `target_in_crop` 遺失界線、基準地板計數、附留一場次刪除敏感度的變異數成分，以及決定性的第 `1..7` 列決策。
 - **二值化差值探測（`eval/binary_probe.py`）：** 零寫檔之區域差值與預先標記空白紙面／細筆畫框的 `[10, 14)` / `[6, 10)` 轉換像素計數。
-- **真人可讀性測試（`eval/legibility.py`）：** 全部 4 張對抗平衡測試表與 `answer_key.json` 中的 SHA-256 摘要，以及 `audit_legibility_scores` 所追蹤的實際 `sim_form`/`enhanced_form`、`sim_status`/`enhanced_status`（`read`/`unreadable`/`missing`）、`missing_reason`、`outcome`（`win`/`tie`/`loss`/`missing`）、`condition_order`、`target_in_crop`、`chart_sha256` 與 `display_setup`。
+- **真人可讀性測試（`eval/legibility.py`）：** 寫入一次式 `generate` 產出全部 4 張對抗平衡測試表與 `answer_key.json` SHA-256 摘要，且 `audit_legibility_scores` 強制驗證 `^R[0-9]{2}$` 受試者代碼、`(reader_id, condition)` 唯一性、固定 `missing_reason` 代碼、僅含數值之白名單 `display_setup` 欄位，以及透過 `--answer-key` 比對實際 `sim_form`/`enhanced_form`、`outcome`、`condition_order` 與 `target_in_crop`。

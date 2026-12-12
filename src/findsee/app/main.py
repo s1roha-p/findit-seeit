@@ -1,0 +1,673 @@
+"""Unified Gradio 6.32.0 web interface and CLI launcher for FindSee (Part D: ``B-13`` & ``B-17``).
+
+Contract: ``work/gemini-main/D-20261201T0951Z-gemini-c68b/LANES.md`` section 1.3.
+
+Gradio 6.32.0 rules:
+- Do NOT pass ``theme=`` or ``css=`` into ``gr.Blocks(...)`` (Gradio 6 moved them to ``launch()``).
+- Use ``gr.Tabs(selected="mode1")`` with ``gr.Tab(..., id="mode1")`` and ``gr.Tab(..., id="mode2")``.
+- Use ``gr.Image(type="numpy", image_mode="RGB")`` and convert RGB <-> BGR strictly via
+  ``rgb_to_bgr`` / ``bgr_to_rgb`` on every callback boundary.
+- Display ``MEDICATION_DISCLAIMER`` permanently on Mode 2 UI and format every OCR read-out through
+  ``AppController.enhance_mode2(..., run_ocr=True)`` (``B-17``).
+- Source encoding: strictly pure 7-bit ASCII (all bytes < 128), with ``\\uXXXX`` escapes for zh-TW.
+"""
+
+from __future__ import annotations
+
+import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
+import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
+from pathlib import Path  # Load the enhanced viewer's local browser controls.
+from tempfile import TemporaryDirectory  # Give each server its own disposable media cache.
+
+import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
+import numpy as np  # RGB image arrays exchanged across Gradio gr.Image callbacks.
+
+from findsee.app.controller import (  # UI-agnostic controller, result types, and channel converters.
+    AppController,
+    Mode1Answer,
+    bgr_to_rgb,
+    create_demo_controller,
+    rgb_to_bgr,
+)
+from findsee.config import get_runtime_data_dir  # Active runtime data root for ephemeral caches.
+from findsee.mode2 import (  # Medication disclaimer, named presets, and preset lookup.
+    MEDICATION_DISCLAIMER,
+    PRESETS,
+    get_preset,
+)
+from findsee.types import DENOISE_METHODS, DISPLAY_MODES  # Valid dropdown choices for Mode 2 controls.
+
+# Public API exported by ``from findsee.app.main import *`` (frozen in LANES.md section 1.3).
+__all__ = ["build_app", "main"]
+
+# Default Mode 2 preset name used to initialize the Mode 2 radio and parameter controls.
+_DEFAULT_PRESET_NAME: str = "cataract"
+
+# Default CLI host and port values for launching the Gradio HTTP server.
+_DEFAULT_HOST: str = "127.0.0.1"
+_DEFAULT_PORT: int = 7860
+
+
+def _preset_control_values(preset_name: str) -> tuple[float, float, float, str, str, float]:
+    """Return the 6 Mode 2 control values corresponding to ``preset_name``.
+
+    Args:
+        preset_name: registered preset key in ``PRESETS`` (e.g. ``"cataract"`` or ``"amd"``).
+
+    Returns:
+        Tuple ``(zoom, clahe_clip, sharpen_amount, display, denoise, blue_gain)``.
+    """
+    # Look up immutable Preset dataclass and unpack the 6 UI-editable parameters.
+    preset = get_preset(preset_name)
+    return (
+        float(preset.zoom),
+        float(preset.clahe_clip),
+        float(preset.sharpen_amount),
+        str(preset.display),
+        str(preset.denoise),
+        float(preset.blue_gain),
+    )
+
+
+def build_app(controller: AppController | None = None) -> gr.Blocks:
+    """Construct the unified FindSee Mode 1 + Mode 2 Gradio 6 ``Blocks`` application.
+
+    Returns the configured ``gr.Blocks`` object without calling ``.launch()``.
+
+    Args:
+        controller: optional ``AppController`` instance; defaults to ``create_demo_controller()``.
+
+    Returns:
+        Configured ``gr.Blocks`` instance wiring Mode 1 search, zoom-in handoff, Mode 2
+        sample loading, preset/slider controls, enhancement, and disclaimer-bearing OCR.
+
+    Raises:
+        TypeError: ``controller`` is neither ``None`` nor an ``AppController``.
+    """
+    # Resolve default offline demo controller when caller passes None.
+    if controller is None:
+        active_controller: AppController = create_demo_controller()
+    elif isinstance(controller, AppController):
+        active_controller = controller
+    else:
+        raise TypeError(f"controller must be an AppController or None; got {type(controller).__name__}")
+
+    # Load initial Mode 2 slider/dropdown defaults from the cataract preset.
+    init_zoom, init_clahe, init_sharpen, init_display, init_denoise, init_blue = _preset_control_values(
+        _DEFAULT_PRESET_NAME
+    )
+    # Ordered preset names and quick-query demo items for button generation.
+    preset_choices: list[str] = list(PRESETS.keys())
+    demo_items: tuple[str, ...] = active_controller.known_demo_items()
+
+    # Build top-level Gradio 6 Blocks container with bounded cache retention (A-014).
+    # Never pass theme= or css= to gr.Blocks in Gradio 6; analytics_enabled=False prevents telemetry.
+    with gr.Blocks(analytics_enabled=False, title="FindSee", delete_cache=(3600, 86400)) as demo:
+        # Keep Gradio cache location pointed under runtime data without creating dirs on construction.
+        demo.GRADIO_CACHE = str(get_runtime_data_dir() / "gradio_cache")
+        # Record active controller metadata cleanly so main() can gate --share safely.
+        demo._findsee_controller = active_controller  # type: ignore[attr-defined]
+        # Shared per-session state holding the latest Mode1Answer for the Mode 1 -> Mode 2 handoff.
+        last_answer_state = gr.State(value=None)
+
+        # Header banner describing the two modes and clearly indicating offline demo mode when active.
+        stub_banner: str = (
+            "\n\n> **DEMO \u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f**\uff1a\u6a21\u5f0f\u4e00\u76ee\u524d\u4f7f\u7528\u5167\u5efa\u793a\u7bc4\u8cc7\u6599\u3002"
+            if active_controller.is_stub
+            else ""
+        )
+        gr.Markdown(
+            "# FindSee\n"
+            "\u6a21\u5f0f\u4e00\uff08\u627e\u6771\u897f\uff09\u8207\u6a21\u5f0f\u4e8c\uff08\u667a\u6167\u653e\u5927\u93e1\uff09\u6574\u5408\u4ecb\u9762"
+            + stub_banner
+        )
+
+        # Two-tab layout with explicit string IDs so zoom-in handoff can switch from mode1 to mode2.
+        with gr.Tabs(selected="mode1") as tabs:
+            # -------------------------------------------------------------------------------------------
+            # Tab 1: Mode 1 (Find Things)
+            # -------------------------------------------------------------------------------------------
+            with gr.Tab(label="\u6a21\u5f0f\u4e00\uff1a\u627e\u6771\u897f (Mode 1)", id="mode1"):
+                # Text question input and optional microphone/file audio input (hidden until Part B is wired).
+                with gr.Row():
+                    mode1_question = gr.Textbox(
+                        label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c",
+                        placeholder="\u4f8b\u5982\uff1a\u6211\u7684\u85e5\u888b\u5728\u54ea\u88e1\uff1f",
+                    )
+                    mode1_audio = gr.Audio(
+                        label="\u8a9e\u97f3\u8f38\u5165\uff08\u9078\u586b\uff09",
+                        sources=["microphone", "upload"],
+                        type="filepath",
+                        visible=not active_controller.is_stub,
+                    )
+
+                # Primary query button and quick demo buttons for each known demo item.
+                with gr.Row():
+                    mode1_ask_btn = gr.Button(
+                        "\u67e5\u8a62\u4f4d\u7f6e",
+                        variant="primary",
+                    )
+                    quick_buttons: list[tuple[str, gr.Button]] = []
+                    for item_label in demo_items:
+                        btn = gr.Button(f"\u5feb\u901f\u67e5\u8a62\uff1a{item_label}")
+                        quick_buttons.append((item_label, btn))
+
+                # Mode 1 text response and boxed sighting image output.
+                mode1_answer_box = gr.Textbox(
+                    label="\u67e5\u8a62\u56de\u7b54",
+                    interactive=False,
+                    lines=2,
+                )
+                mode1_image = gr.Image(
+                    label="\u6700\u5f8c\u770b\u5230\u7684\u756b\u9762\uff08\u542b\u6a19\u793a\u6846\uff09",
+                    type="numpy",
+                    image_mode="RGB",
+                    interactive=False,
+                )
+
+                # Mode 1 -> Mode 2 zoom-in handoff action button and status line.
+                with gr.Row():
+                    handoff_btn = gr.Button(
+                        "\u653e\u5927\u770b",
+                        variant="secondary",
+                    )
+                    mode1_handoff_status = gr.Textbox(
+                        label="\u653e\u5927\u770b\u72c0\u614b",
+                        interactive=False,
+                        lines=1,
+                    )
+
+            # -------------------------------------------------------------------------------------------
+            # Tab 2: Mode 2 (Smart Magnifier)
+            # -------------------------------------------------------------------------------------------
+            with gr.Tab(label="\u6a21\u5f0f\u4e8c\uff1a\u667a\u6167\u653e\u5927\u93e1 (Mode 2)", id="mode2"):
+                # Permanent medication safety disclaimer banner required by B-17 and DATA_POLICY.md.
+                gr.Markdown(f"**\u7528\u85e5\u5b89\u5168\u63d0\u793a\uff1a{MEDICATION_DISCLAIMER}**")
+
+                # Quick sample loader button and base preset radio selector.
+                with gr.Row():
+                    mode2_sample_btn = gr.Button("\u8f09\u5165\u85e5\u888b\u6a23\u672c")
+                    mode2_preset_radio = gr.Radio(
+                        label="\u9810\u8a2d\u6a21\u5f0f (Preset)",
+                        choices=preset_choices,
+                        value=_DEFAULT_PRESET_NAME,
+                    )
+
+                # Source image upload/handoff viewer and enhanced output viewer (both RGB numpy).
+                with gr.Row():
+                    mode2_source_image = gr.Image(
+                        label="\u539f\u59cb\u5f71\u50cf",
+                        type="numpy",
+                        image_mode="RGB",
+                    )
+                    # Keep the downloadable output at full resolution. Browser zoom changes
+                    # only its display, independently of the pipeline's crop/zoom setting.
+                    with gr.Column(elem_id="mode2-viewer"):
+                        mode2_enhanced_image = gr.Image(
+                            label="\u589e\u5f37\u5f8c\u5f71\u50cf",
+                            type="numpy",
+                            image_mode="RGB",
+                            interactive=False,
+                            elem_id="mode2-enhanced",
+                        )
+                        # Accessible controls also support users without a wheel or trackpad.
+                        gr.HTML(
+                            html_template=(
+                                '<div class="zoom-tools">'
+                                '<button type="button" data-zoom="out" aria-label="\u7e2e\u5c0f">&minus;</button>'
+                                '<output aria-live="polite">100%</output>'
+                                '<button type="button" data-zoom="in" aria-label="\u653e\u5927">+</button>'
+                                '<button type="button" data-zoom="reset">\u91cd\u8a2d</button>'
+                                '<span>Ctrl + \u6efe\u8f2a\u7e2e\u653e\uff0c\u62d6\u66f3\u79fb\u52d5</span></div>'
+                            ),
+                            css_template="""
+                                .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+                                .zoom-tools button { border:1px solid var(--border-color-primary);
+                                    border-radius:8px; min-width:40px; min-height:40px; padding:0 10px;
+                                    background:var(--button-secondary-background-fill); cursor:pointer }
+                                .zoom-tools button:disabled { opacity:0.45; cursor:default }
+                                .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
+                                .zoom-tools span { font-size:14px; color:var(--body-text-color-subdued) }
+                            """,
+                            js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
+                        )
+
+                # Six Mode 2 tuning controls matching Preset fields.
+                with gr.Row():
+                    mode2_zoom = gr.Slider(
+                        label="\u653e\u5927\u500d\u7387 (zoom)",
+                        minimum=1.0,
+                        maximum=4.0,
+                        step=0.25,
+                        value=init_zoom,
+                    )
+                    mode2_clahe = gr.Slider(
+                        label="\u5c0d\u6bd4\u5ea6 (clahe_clip)",
+                        minimum=0.5,
+                        maximum=8.0,
+                        step=0.5,
+                        value=init_clahe,
+                    )
+                    mode2_sharpen = gr.Slider(
+                        label="\u92b3\u5229\u5316 (sharpen_amount)",
+                        minimum=0.0,
+                        maximum=3.0,
+                        step=0.25,
+                        value=init_sharpen,
+                    )
+                with gr.Row():
+                    mode2_display = gr.Dropdown(
+                        label="\u986f\u793a\u6a21\u5f0f (display)",
+                        choices=list(DISPLAY_MODES),
+                        value=init_display,
+                    )
+                    mode2_denoise = gr.Dropdown(
+                        label="\u964d\u566a\u65b9\u5f0f (denoise)",
+                        choices=list(DENOISE_METHODS),
+                        value=init_denoise,
+                    )
+                    mode2_blue_gain = gr.Slider(
+                        label="\u85cd\u5149\u589e\u76ca (blue_gain)",
+                        minimum=1.0,
+                        maximum=2.5,
+                        step=0.1,
+                        value=init_blue,
+                    )
+
+                # Enhance and OCR action buttons.
+                with gr.Row():
+                    mode2_enhance_btn = gr.Button(
+                        "\u589e\u5f37\u5f71\u50cf",
+                        variant="primary",
+                    )
+                    mode2_ocr_btn = gr.Button(
+                        "OCR \u8fa8\u8b58",
+                        variant="secondary",
+                    )
+
+                # OCR read-out box (always includes MEDICATION_DISCLAIMER when populated) and status box.
+                mode2_ocr_output = gr.Textbox(
+                    label="OCR \u8fa8\u8b58\u7d50\u679c",
+                    interactive=False,
+                    lines=4,
+                )
+                mode2_status = gr.Textbox(
+                    label="\u72c0\u614b",
+                    interactive=False,
+                    lines=1,
+                )
+
+        # -----------------------------------------------------------------------------------------------
+        # Event handler callbacks (all RGB <-> BGR conversions happen strictly at this boundary).
+        # -----------------------------------------------------------------------------------------------
+
+        def _on_ask_mode1(
+            question: str,
+            audio_filepath: str | None,
+        ) -> tuple[str, np.ndarray | None, Mode1Answer, str]:
+            """Handle Mode 1 text/audio search and convert the boxed BGR result to RGB for Gradio."""
+            # Guard None textbox values defensively.
+            clean_question: str = "" if question is None else str(question)
+            answer: Mode1Answer = active_controller.ask_mode1(clean_question, audio_path=audio_filepath)
+            # Convert BGR annotated frame to RGB for gr.Image display when a sighting was found.
+            rgb_annotated: np.ndarray | None = (
+                bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
+            )
+            return (answer.answer_text, rgb_annotated, answer, "")
+
+        def _make_quick_handler(item_name: str):
+            """Create a bound click callback that queries ``item_name`` directly in Mode 1."""
+
+            def _on_quick_click() -> tuple[str, str, np.ndarray | None, Mode1Answer, str]:
+                answer: Mode1Answer = active_controller.ask_mode1(item_name)
+                rgb_annotated: np.ndarray | None = (
+                    bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
+                )
+                return (item_name, answer.answer_text, rgb_annotated, answer, "")
+
+            return _on_quick_click
+
+        def _on_handoff(
+            answer: Mode1Answer | None,
+            preset_name: str,
+            zoom: float,
+            clahe_clip: float,
+            sharpen_amount: float,
+            display: str,
+            denoise: str,
+            blue_gain: float,
+        ) -> tuple[object, np.ndarray | None, np.ndarray | None, str, str, str]:
+            """Handle Mode 1 -> Mode 2 zoom-in handoff and switch active tab to 'mode2'."""
+            # Prompt the user cleanly when no Mode 1 sighting is available yet.
+            if answer is None or answer.sighting is None or answer.source_bgr is None:
+                notice: str = "\u8acb\u5148\u5728\u6a21\u5f0f\u4e00\u67e5\u8a62\u4e26\u627e\u5230\u7269\u54c1\uff0c\u518d\u6309\u300c\u653e\u5927\u770b\u300d\u3002"
+                return (gr.update(), None, None, "", notice, notice)
+
+            # Run controller ROI handoff on BGR arrays and convert outputs back to RGB for Gradio.
+            try:
+                handoff = active_controller.handoff_to_mode2(
+                    answer,
+                    preset_name,
+                    zoom=float(zoom),
+                    clahe_clip=float(clahe_clip),
+                    sharpen_amount=float(sharpen_amount),
+                    display=display,
+                    denoise=denoise,
+                    blue_gain=float(blue_gain),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                err_msg: str = f"Handoff error: {exc}"
+                return (gr.update(), None, None, "", err_msg, err_msg)
+
+            cropped_rgb: np.ndarray = bgr_to_rgb(handoff.cropped_bgr)
+            enhanced_rgb: np.ndarray = bgr_to_rgb(handoff.enhanced_bgr)
+            ok_msg: str = (
+                f"\u5df2\u8f49\u5165\u6a21\u5f0f\u4e8c\uff1a{handoff.sighting.detection.label} "
+                f"({handoff.preset.name})"
+            )
+            return (gr.update(selected="mode2"), cropped_rgb, enhanced_rgb, "", ok_msg, ok_msg)
+
+        def _on_load_sample() -> tuple[np.ndarray, None, str, str]:
+            """Load the offline sample image into Mode 2 and clear stale outputs/OCR (A-012)."""
+            sample_bgr: np.ndarray = active_controller.load_sample_mode2_image()
+            return (
+                bgr_to_rgb(sample_bgr),
+                None,
+                "",
+                "\u5df2\u8f09\u5165\u85e5\u888b\u6a23\u672c\u5f71\u50cf\u3002",
+            )
+
+        def _on_source_image_reset(_image: np.ndarray | None) -> tuple[None, str, str]:
+            """Clear stale enhanced preview, OCR read-out, and status when user replaces/clears source (A-012)."""
+            return (None, "", "")
+
+        def _on_preset_change(preset_name: str) -> tuple[float, float, float, str, str, float]:
+            """Synchronize the 6 Mode 2 tuning controls when the base preset radio changes."""
+            return _preset_control_values(preset_name)
+
+        def _run_mode2(
+            image_rgb: np.ndarray | None,
+            preset_name: str,
+            zoom: float,
+            clahe_clip: float,
+            sharpen_amount: float,
+            display: str,
+            denoise: str,
+            blue_gain: float,
+            *,
+            run_ocr: bool,
+        ) -> tuple[np.ndarray | None, str, str]:
+            """Shared Mode 2 enhance / OCR callback converting RGB <-> BGR at the Gradio boundary."""
+            # Guard empty source image with a polite zh-TW prompt.
+            if image_rgb is None:
+                return (
+                    None,
+                    "",
+                    "\u8acb\u5148\u4e0a\u50b3\u5f71\u50cf\u6216\u8f09\u5165\u6a23\u672c\u3002",
+                )
+            try:
+                # Convert Gradio RGB input to controller BGR input, enhance, and convert back to RGB.
+                image_bgr: np.ndarray = rgb_to_bgr(image_rgb)
+                result = active_controller.enhance_mode2(
+                    image_bgr,
+                    preset_name,
+                    zoom=float(zoom),
+                    clahe_clip=float(clahe_clip),
+                    sharpen_amount=float(sharpen_amount),
+                    display=display,
+                    denoise=denoise,
+                    blue_gain=float(blue_gain),
+                    run_ocr=run_ocr,
+                )
+                enhanced_rgb: np.ndarray = bgr_to_rgb(result.enhanced_bgr)
+                ocr_display: str = result.ocr_text if result.ocr_text is not None else ""
+                status_text: str = f"\u5b8c\u6210\uff08{result.preset.name}\uff09"
+                return (enhanced_rgb, ocr_display, status_text)
+            except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+                return (None, "", f"Mode 2 error: {exc}")
+
+        def _on_enhance_mode2(
+            image_rgb: np.ndarray | None,
+            preset_name: str,
+            zoom: float,
+            clahe_clip: float,
+            sharpen_amount: float,
+            display: str,
+            denoise: str,
+            blue_gain: float,
+        ) -> tuple[np.ndarray | None, str, str]:
+            """Enhance the Mode 2 source image without invoking OCR."""
+            return _run_mode2(
+                image_rgb,
+                preset_name,
+                zoom,
+                clahe_clip,
+                sharpen_amount,
+                display,
+                denoise,
+                blue_gain,
+                run_ocr=False,
+            )
+
+        def _on_ocr_mode2(
+            image_rgb: np.ndarray | None,
+            preset_name: str,
+            zoom: float,
+            clahe_clip: float,
+            sharpen_amount: float,
+            display: str,
+            denoise: str,
+            blue_gain: float,
+        ) -> tuple[np.ndarray | None, str, str]:
+            """Enhance the Mode 2 source image and run disclaimer-formatted OCR."""
+            return _run_mode2(
+                image_rgb,
+                preset_name,
+                zoom,
+                clahe_clip,
+                sharpen_amount,
+                display,
+                denoise,
+                blue_gain,
+                run_ocr=True,
+            )
+
+        # -----------------------------------------------------------------------------------------------
+        # Wire Gradio component events.
+        # -----------------------------------------------------------------------------------------------
+
+        mode1_ask_btn.click(
+            fn=_on_ask_mode1,
+            inputs=[mode1_question, mode1_audio],
+            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+        )
+        mode1_question.submit(
+            fn=_on_ask_mode1,
+            inputs=[mode1_question, mode1_audio],
+            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+        )
+        for item_label, quick_btn in quick_buttons:
+            quick_btn.click(
+                fn=_make_quick_handler(item_label),
+                inputs=[],
+                outputs=[
+                    mode1_question,
+                    mode1_answer_box,
+                    mode1_image,
+                    last_answer_state,
+                    mode1_handoff_status,
+                ],
+            )
+
+        handoff_btn.click(
+            fn=_on_handoff,
+            inputs=[
+                last_answer_state,
+                mode2_preset_radio,
+                mode2_zoom,
+                mode2_clahe,
+                mode2_sharpen,
+                mode2_display,
+                mode2_denoise,
+                mode2_blue_gain,
+            ],
+            outputs=[
+                tabs,
+                mode2_source_image,
+                mode2_enhanced_image,
+                mode2_ocr_output,
+                mode1_handoff_status,
+                mode2_status,
+            ],
+        )
+
+        mode2_sample_btn.click(
+            fn=_on_load_sample,
+            inputs=[],
+            outputs=[mode2_source_image, mode2_enhanced_image, mode2_ocr_output, mode2_status],
+        )
+        # Clear stale enhanced/OCR outputs on interactive upload, input, or clear without wiping handoff.
+        for _source_event in (
+            mode2_source_image.input,
+            mode2_source_image.upload,
+            mode2_source_image.clear,
+        ):
+            _source_event(
+                fn=_on_source_image_reset,
+                inputs=[mode2_source_image],
+                outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+            )
+        mode2_preset_radio.change(
+            fn=_on_preset_change,
+            inputs=[mode2_preset_radio],
+            outputs=[
+                mode2_zoom,
+                mode2_clahe,
+                mode2_sharpen,
+                mode2_display,
+                mode2_denoise,
+                mode2_blue_gain,
+            ],
+        )
+
+        mode2_inputs = [
+            mode2_source_image,
+            mode2_preset_radio,
+            mode2_zoom,
+            mode2_clahe,
+            mode2_sharpen,
+            mode2_display,
+            mode2_denoise,
+            mode2_blue_gain,
+        ]
+        mode2_enhance_btn.click(
+            fn=_on_enhance_mode2,
+            inputs=mode2_inputs,
+            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+        )
+        mode2_ocr_btn.click(
+            fn=_on_ocr_mode2,
+            inputs=mode2_inputs,
+            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+        )
+
+    return demo
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for ``findsee.app``.
+
+    Returns:
+        Configured ``argparse.ArgumentParser`` supporting ``--host``, ``--port``, ``--share``,
+        and ``--no-launch``.
+    """
+    parser = argparse.ArgumentParser(
+        prog="findsee.app",
+        description="Launch the unified FindSee Mode 1 + Mode 2 Gradio web interface.",
+    )
+    # Bind host address (loopback by default for privacy and safety).
+    parser.add_argument(
+        "--host",
+        type=str,
+        default=_DEFAULT_HOST,
+        help=f"Server bind host (default: {_DEFAULT_HOST}).",
+    )
+    # TCP port number in [1, 65535].
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=_DEFAULT_PORT,
+        help=f"Server TCP port in 1..65535 (default: {_DEFAULT_PORT}).",
+    )
+    # Optional Gradio public share tunnel (off by default).
+    parser.add_argument(
+        "--share",
+        action="store_true",
+        default=False,
+        help="Enable Gradio public share link (default: False).",
+    )
+    # Smoke-test flag: build Blocks app and exit 0 without starting the HTTP server.
+    parser.add_argument(
+        "--no-launch",
+        action="store_true",
+        default=False,
+        help="Build the Gradio app and exit 0 without launching the HTTP server.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None, *, controller: AppController | None = None) -> int:
+    """Parse CLI arguments, construct the FindSee Gradio app, and optionally launch the server.
+
+    Args:
+        argv: optional CLI argument list (excluding program name); defaults to ``sys.argv[1:]``.
+        controller: optional ``AppController`` override (refuses ``--share`` unless ``is_stub``).
+
+    Returns:
+        Exit code ``0`` on success; invalid port or disallowed ``--share`` exits via ``parser.error``.
+    """
+    # Parse CLI arguments and validate TCP port range strictly.
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.port < 1 or args.port > 65535:
+        parser.error(f"--port must be in 1..65535; got {args.port}")
+
+    # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
+    if controller is not None and args.share and not controller.is_stub:
+        parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+
+    def build_checked_app() -> gr.Blocks:
+        """Apply the share gate to the controller actually attached by the builder."""
+        demo = build_app() if controller is None else build_app(controller=controller)
+        attached = getattr(demo, "_findsee_controller", None)
+        if args.share and isinstance(attached, AppController) and not attached.is_stub:
+            parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+        return demo
+
+    # Headless construction needs neither a cache directory nor a process environment change.
+    if args.no_launch:
+        build_checked_app()
+        return 0
+
+    # Gradio components capture their cache at construction. The file route must see
+    # that same directory when it checks whether an output image can be served.
+    runtime_dir = get_runtime_data_dir().resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    prior_gradio_tmp = os.environ.get("GRADIO_TEMP_DIR")
+    with TemporaryDirectory(dir=runtime_dir, prefix="gradio_tmp-", ignore_cleanup_errors=True) as cache:
+        os.environ["GRADIO_TEMP_DIR"] = cache
+        try:
+            demo = build_checked_app()
+            demo.GRADIO_CACHE = cache  # Keep Blocks and the individual media components in sync.
+            demo.launch(server_name=args.host, server_port=args.port, share=args.share)
+        finally:
+            # Restore the caller's environment even if construction or launch fails.
+            if prior_gradio_tmp is None:
+                os.environ.pop("GRADIO_TEMP_DIR", None)
+            else:
+                os.environ["GRADIO_TEMP_DIR"] = prior_gradio_tmp
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

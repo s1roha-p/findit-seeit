@@ -19,7 +19,6 @@ import json  # Serialize strict ASCII JSON output to stdout.
 from pathlib import Path  # Cross-platform filesystem path handling.
 import platform  # Host OS and CPU architecture metadata for evaluation records.
 import shlex  # Format the exact CLI invocation string for evaluation records.
-import subprocess  # Query current git commit hash when --write-record is requested.
 import sys  # Standalone sys.path bootstrap and argv capture.
 import time  # Default monotonic high-resolution clock (time.perf_counter).
 
@@ -33,7 +32,7 @@ for _search_path in (str(_REPO_ROOT / "src"), str(_REPO_ROOT)):
 import cv2  # OpenCV version metadata for evaluation records.
 import numpy as np  # Median/percentile latency statistics and frame arrays.
 
-from eval.records import make_record_id, write_record  # Immutable evaluation record helpers.
+from eval.records import get_git_revision, make_record_id, write_record  # Immutable evaluation record helpers.
 from findsee.mode2.live import (  # Camera open, resolution cap, status overlay, and label helpers.
     MIN_FRAME_SIDE,
     RAW_LABEL,
@@ -373,23 +372,12 @@ def benchmark_camera_stream(
 
 
 def _git_revision() -> str:
-    """Read the current git commit SHA for opted-in evaluation records.
+    """Read the current git commit SHA with '+dirty' detection via shared helper (A-003).
 
     Returns:
-        Full commit SHA string, or ``"unknown"`` if git is unavailable or fails.
+        Full commit SHA string (with ``"+dirty"`` if uncommitted changes exist), or ``"unknown"``.
     """
-    try:
-        # Query HEAD revision inside the repository root without touching working-tree state.
-        revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=_REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-    return revision or "unknown"
+    return get_git_revision(_REPO_ROOT)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -495,6 +483,15 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
     if args.denoise is not None and parsed_modes == (RAW_LABEL,):
         parser.error("--denoise requires at least one non-raw mode")
 
+    # Enforce clean committed tree on E2 persisted runs before opening camera hardware (A-003).
+    git_commit: str | None = None
+    if args.tier == "E2" and args.write_record:
+        git_commit = _git_revision()
+        if git_commit == "unknown" or git_commit.endswith("+dirty"):
+            parser.error(
+                f"E2 --write-record requires a clean committed git tree; got {git_commit!r}"
+            )
+
     # Build per-mode Preset overrides when --denoise is provided; None keeps default behavior.
     preset_overrides: dict[str, Preset] | None = (
         {
@@ -571,7 +568,7 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
             "id": record_id,
             "part": "C",
             "tier": args.tier,
-            "git_commit": _git_revision(),
+            "git_commit": git_commit if git_commit is not None else _git_revision(),
             "machine": f"{platform.system()} {platform.machine()}, camera_index={args.camera_index}",
             "environment": (
                 f"{Path(sys.prefix).name}, Python {platform.python_version()}, "
