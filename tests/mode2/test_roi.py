@@ -168,3 +168,19 @@ def test_enhance_roi_rejects_invalid_zoom_and_size(frame, options):
     """Reject invalid zoom overrides and output dimensions before enhancement."""
     with pytest.raises(ValueError):
         roi.enhance_roi(frame, (0, 0, 8, 8), "amd", **options)
+
+
+def test_crop_box_strided_rgb_view_is_contiguous_non_aliasing_and_byte_identical(frame):
+    """crop_box on negative-stride views yields C-contiguous independent copy equal to contiguous."""
+    before = frame.copy()
+    strided = frame[:, :, ::-1]
+    contig = np.ascontiguousarray(strided)
+
+    crop_s, box_s = roi.crop_box(strided, (8, 6, 20, 14), pad_ratio=0.15)
+    crop_c, box_c = roi.crop_box(contig, (8, 6, 20, 14), pad_ratio=0.15)
+
+    assert box_s == box_c
+    assert crop_s.flags.c_contiguous
+    assert not np.shares_memory(crop_s, frame)
+    np.testing.assert_array_equal(crop_s, crop_c)
+    np.testing.assert_array_equal(frame, before)

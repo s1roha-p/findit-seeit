@@ -138,9 +138,16 @@ allocation, counterbalanced reader plan, and audit fields before data collection
   surplus-cell rejection, coded consent, neutral ASCII paths, zero EXIF), downscales oversized inputs cleanly to
   `--working-max-side 1280` (`INTER_AREA`), derives per-zoom `target_in_crop` when `target_box` is present, includes per-photo
   arm edit counts, session, crop coverage, and paired CER difference, and emits `session_summary` (`summarize_by_session`).
-  `--split test` is gated to `--tier E2 --write-record` with registered presets only, a clean git commit (`get_git_revision`
-  without `+dirty`), tracked clean `manifest_git_blob`, and `--supersedes` on re-runs. `--ground-truth-sidecar` resolves private
-  `sha256:...` pointers for real medication bags. CLI preset overrides and `--denoisers` are restricted to E0/E1 (`dev`).
+  On `--split dev` (and disallowed for `--split test` or `--tier E2`), `evaluate_sweep()` / `--sweep-json` runs multiple
+  preset variants in one process with structural baseline reuse and in-memory pixel-SHA256 OCR memoization (leaving CER
+  and audit outputs bit-identical while emitting zero-PII `"timing"` telemetry). `--split test` is gated to
+  `--tier E2 --write-record` with registered presets only, a clean git commit (`get_git_revision` without `+dirty`),
+  tracked clean `manifest_git_blob`, and `--supersedes` on re-runs. `--ground-truth-sidecar` resolves private `sha256:...`
+  pointers for real medication bags. CLI preset overrides, `--sweep-json`, and `--denoisers` are restricted to E0/E1 (`dev`).
+- `eval/bench_mode2_fps.py` and `eval/bench_mode2_camera.py` report Mode 2 synthetic CPU FPS (E0) and camera loop FPS (E1) across
+  presets and denoisers, supporting opt-in `stage_breakdown=True` / `--stage-breakdown` (`False` by default) to attribute
+  median/p90 latency and share across `validate_copy`, `crop`, `denoise`, `clahe`, `upscale`, `unsharp`, and `display` (plus
+  camera `fit` and `draw_status`).
 - `eval/dev_pilot.py` rejects `test`-split records and surplus CSV roster cells; it accepts E1 `dev` OCR metrics and an optional
   planned roster, reporting crop coverage, paired-win bounds, baseline/enhanced CER floors, session variance with LOSO
   sensitivity, and the first matching deterministic Row `1..7` action. It prints ASCII JSON and writes no files.
