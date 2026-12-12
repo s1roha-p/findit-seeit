@@ -447,3 +447,110 @@ def test_color_precomp_extreme_blue_gain_no_warning_and_exact_saturation() -> No
     # Channels 1 (green) and 2 (red) must remain byte-identical to the plain output.
     assert np.array_equal(out_precomp[..., 1], out_plain[..., 1])
     assert np.array_equal(out_precomp[..., 2], out_plain[..., 2])
+
+
+def test_enhance_color_precomp_matches_float32_reference_all_256_levels() -> None:
+    """_display_color_precomp must match float32 rint+clip reference for every uint8 value 0..255."""
+    from findsee.mode2.pipeline import _display_color_precomp
+
+    # Construct a (16, 16, 3) uint8 ramp containing every blue intensity 0..255 with distinct G/R planes.
+    blue_ramp: np.ndarray = np.arange(256, dtype=np.uint8).reshape(16, 16)
+    img: np.ndarray = np.stack(
+        (
+            blue_ramp,
+            (255 - blue_ramp).astype(np.uint8),
+            np.roll(blue_ramp, 37),
+        ),
+        axis=2,
+    )
+    img_before: np.ndarray = img.copy()
+
+    for gain in (1.0, 1.3, 2.5, 255.0, 1e40):
+        # Reference float32 calculation matching the frozen pipeline contract.
+        effective_gain: float = float(min(gain, 255.0))
+        ref_blue: np.ndarray = np.clip(
+            np.rint(img[..., 0].astype(np.float32) * np.float32(effective_gain)),
+            0,
+            255,
+        ).astype(np.uint8)
+        expected: np.ndarray = img.copy()
+        expected[..., 0] = ref_blue
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            actual: np.ndarray = _display_color_precomp(img, gain)
+
+        runtime_warnings = [w for w in caught if issubclass(w.category, RuntimeWarning)]
+        assert runtime_warnings == []
+        assert np.array_equal(actual, expected)
+        assert not np.shares_memory(actual, img)
+        assert np.array_equal(actual[..., 1], img[..., 1])
+        assert np.array_equal(actual[..., 2], img[..., 2])
+    assert np.array_equal(img, img_before)
+
+
+def test_enhance_binary_dark_matches_mask_reference(
+    make_card_bgr: Callable[..., np.ndarray],
+) -> None:
+    """_display_binary_dark must match explicit BGR foreground/background mask painting byte-for-byte."""
+    import cv2
+
+    from findsee.mode2.pipeline import (
+        ADAPTIVE_C,
+        BINARY_BACKGROUND_BGR,
+        BINARY_FOREGROUND_BGR,
+        _adaptive_block_size,
+        _display_binary_dark,
+    )
+
+    for height, width in ((8, 8), (65, 97), (240, 320)):
+        card: np.ndarray = make_card_bgr(height, width, add_noise=True, seed=height)
+        gray: np.ndarray = cv2.cvtColor(card, cv2.COLOR_BGR2GRAY)
+        mask: np.ndarray = cv2.adaptiveThreshold(
+            gray,
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY_INV,
+            _adaptive_block_size(height, width),
+            ADAPTIVE_C,
+        )
+        expected: np.ndarray = np.empty_like(card)
+        expected[...] = BINARY_BACKGROUND_BGR
+        expected[mask == 255] = BINARY_FOREGROUND_BGR
+
+        actual: np.ndarray = _display_binary_dark(card)
+        assert np.array_equal(actual, expected)
+        assert actual.flags.c_contiguous
+        assert not np.shares_memory(actual, card)
+
+
+@pytest.mark.parametrize("zoom", [1.0, 2.0, 3.0])
+@pytest.mark.parametrize("display", ["plain", "binary_dark", "color_precomp"])
+def test_enhance_strided_view_bit_identical_and_non_aliasing(
+    make_card_bgr: Callable[..., np.ndarray],
+    zoom: float,
+    display: str,
+) -> None:
+    """enhance on negative-stride [:, :, ::-1] views is bit-identical and never aliases input."""
+    base_rgb: np.ndarray = make_card_bgr(96, 128, add_noise=True, seed=11)
+    before: np.ndarray = base_rgb.copy()
+    strided_bgr: np.ndarray = base_rgb[:, :, ::-1]
+    contig_bgr: np.ndarray = np.ascontiguousarray(strided_bgr)
+    preset: Preset = Preset(
+        name=f"stride_{zoom}_{display}",
+        zoom=zoom,
+        denoise="median",
+        clahe_clip=2.5,
+        clahe_tile=8,
+        sharpen_amount=1.0,
+        display=display,
+        blue_gain=1.3 if display == "color_precomp" else 1.0,
+    )
+
+    out_strided: np.ndarray = enhance(strided_bgr, preset)
+    out_contig: np.ndarray = enhance(contig_bgr, preset)
+
+    assert np.array_equal(out_strided, out_contig)
+    assert out_strided.flags.c_contiguous
+    assert not np.shares_memory(out_strided, base_rgb)
+    assert np.array_equal(base_rgb, before)

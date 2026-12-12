@@ -8,6 +8,7 @@ import math  # Validate finite numeric paired differences during session aggrega
 import platform  # Record platform, CPU architecture and Python version.
 import shlex  # Quote the invocation as a single readable command string.
 import sys  # Set script import paths and capture the CLI arguments.
+import time  # Monotonic clock for zero-PII evaluation stage telemetry (A-004).
 from collections.abc import Callable, Mapping, Sequence  # Describe backend and ordered row inputs.
 from dataclasses import asdict, replace  # Serialize and copy frozen preset settings.
 import hashlib  # Verify SHA-256 digests of sidecar-resolved ground-truth text.
@@ -84,8 +85,10 @@ __all__ = [
     "SPLITS",
     "compare_denoisers",
     "evaluate_preset",
+    "evaluate_sweep",
     "is_target_box_in_crop",
     "load_manifest",
+    "load_sweep_specs",
     "main",
     "summarize_by_session",
 ]
@@ -544,6 +547,75 @@ def summarize_by_session(items: Sequence[Mapping[str, object]]) -> dict[str, obj
     }
 
 
+def _pixel_cache_key(image_bgr: np.ndarray, engine_spec: str) -> str:
+    """Build a collision-resistant SHA-256 key over shape, dtype, OCR spec, and pixel bytes.
+
+    Used strictly inside an in-memory per-photo memo dict during ``dev`` sweeps so identical
+    ``original``, ``original_sim``, or identical-output preset frames invoke OCR only once
+    without touching disk or retaining any transcript after the photo finishes (A-004).
+    """
+    contig = np.ascontiguousarray(image_bgr)
+    hasher = hashlib.sha256()
+    hasher.update(b"v1\0")
+    hasher.update(engine_spec.encode("utf-8"))
+    hasher.update(f"\0{contig.shape!r}\0{contig.dtype.str}\0".encode("ascii"))
+    hasher.update(memoryview(contig))
+    return hasher.hexdigest()
+
+
+def _effective_target_in_crop(
+    orig_h: int,
+    orig_w: int,
+    parsed_box: tuple[int, int, int, int] | None,
+    manual_target_in_crop: bool | None,
+    zoom: float,
+) -> bool | None:
+    """Combine manual crop annotation with geometry-derived crop inclusion for ``zoom``."""
+    if parsed_box is not None:
+        geom_in_crop = is_target_box_in_crop(orig_h, orig_w, parsed_box, zoom)
+        if manual_target_in_crop is None:
+            return geom_in_crop
+        return manual_target_in_crop and geom_in_crop
+    return manual_target_in_crop
+
+
+def _build_per_item_record(
+    *,
+    file_label: str,
+    session: str,
+    size_band: object,
+    original_details: Mapping[str, object],
+    original_sim_details: Mapping[str, object],
+    enhanced_sim_details: Mapping[str, object],
+    effective_target_in_crop: bool | None,
+) -> dict[str, object]:
+    """Assemble one zero-PII per-photo metric entry from the three arm CER summaries."""
+    original_cer = original_details["cer"]
+    original_sim_cer = original_sim_details["cer"]
+    enhanced_sim_cer = enhanced_sim_details["cer"]
+    improved: bool | None = None
+    paired_diff: float | None = None
+    if isinstance(original_sim_cer, float) and isinstance(enhanced_sim_cer, float):
+        improved = enhanced_sim_cer < original_sim_cer
+        paired_diff = float(original_sim_cer - enhanced_sim_cer)
+    return {
+        "file": file_label,
+        "session": session,
+        "size_band": size_band,
+        "cer_original": original_cer,
+        "cer_original_sim": original_sim_cer,
+        "cer_enhanced_sim": enhanced_sim_cer,
+        "improved": improved,
+        "ref_len": original_details["ref_len"],
+        "edit_distance_original": original_details["edit_distance"],
+        "edit_distance_original_sim": original_sim_details["edit_distance"],
+        "edit_distance_enhanced_sim": enhanced_sim_details["edit_distance"],
+        "null_reason": original_details["null_reason"],
+        "target_in_crop": effective_target_in_crop,
+        "paired_diff": paired_diff,
+    }
+
+
 def _evaluate_presets(
     rows: Sequence[Mapping[str, object]],  # Selected manifest rows with resolved image paths.
     variants: dict[str, Preset],  # Ordered result keys and their effective settings.
@@ -604,15 +676,9 @@ def _evaluate_presets(
         # Only the enhanced arm varies with the preset. Append in manifest order for each variant.
         for method, chosen in variants.items():
             # Compute geometry-derived target_in_crop per variant zoom when target_box is annotated (A-011).
-            if parsed_box is not None:
-                geom_in_crop = is_target_box_in_crop(orig_h, orig_w, parsed_box, chosen.zoom)
-                effective_target_in_crop: bool | None = (
-                    geom_in_crop
-                    if manual_target_in_crop is None
-                    else (manual_target_in_crop and geom_in_crop)
-                )
-            else:
-                effective_target_in_crop = manual_target_in_crop
+            effective_target_in_crop = _effective_target_in_crop(
+                orig_h, orig_w, parsed_box, manual_target_in_crop, chosen.zoom
+            )
             # Enhance the original before simulating the vision condition.
             enhanced_sim = simulate(enhance(original, chosen), condition, simulate_version)
             # Score the degraded enhancement under the paired condition and version; discard OCR text.
@@ -621,30 +687,16 @@ def _evaluate_presets(
                 read_text(enhanced_sim, lang=ocr_lang, backend=ocr_backend),
                 normalization=cer_normalization,
             )
-            enhanced_sim_cer = enhanced_sim_details["cer"]  # float | None for this enhanced variant.
-            # Compute paired gain indicator and signed difference (positive = enhancement reduced CER).
-            improved: bool | None = None
-            paired_diff: float | None = None
-            if isinstance(original_sim_cer, float) and isinstance(enhanced_sim_cer, float):
-                improved = enhanced_sim_cer < original_sim_cer
-                paired_diff = float(original_sim_cer - enhanced_sim_cer)
             # Record only zero-PII labels and numeric audit metrics; never store reference or OCR text.
-            items_by_variant[method].append({
-                "file": file_label,  # Original manifest file label.
-                "session": session,  # Capture session ID for session-level aggregation.
-                "size_band": row["size_band"],  # Labeled font-size group.
-                "cer_original": original_cer,  # Cached CER for the original frame.
-                "cer_original_sim": original_sim_cer,  # Cached CER for the degraded original.
-                "cer_enhanced_sim": enhanced_sim_cer,  # CER specific to this variant.
-                "improved": improved,  # Strict gain (cer_enhanced_sim < cer_original_sim) or None.
-                "ref_len": ref_len,  # Normalized reference character count (>= 0).
-                "edit_distance_original": original_details["edit_distance"],  # Original arm edit distance.
-                "edit_distance_original_sim": original_sim_details["edit_distance"],  # Sim baseline edits.
-                "edit_distance_enhanced_sim": enhanced_sim_details["edit_distance"],  # Enhanced arm edits.
-                "null_reason": null_reason,  # Machine-readable reason when CER is None, else None.
-                "target_in_crop": effective_target_in_crop,  # Geometry-aware crop framing flag (bool | None).
-                "paired_diff": paired_diff,  # cer_original_sim - cer_enhanced_sim (positive = better).
-            })
+            items_by_variant[method].append(_build_per_item_record(
+                file_label=file_label,
+                session=session,
+                size_band=row["size_band"],
+                original_details=original_details,
+                original_sim_details=original_sim_details,
+                enhanced_sim_details=enhanced_sim_details,
+                effective_target_in_crop=effective_target_in_crop,
+            ))
     # Preserve variant keys and the standalone result layout, including empty selections.
     return {
         method: _preset_result(
@@ -753,6 +805,205 @@ def compare_denoisers(
     )
 
 
+def evaluate_sweep(
+    rows: Sequence[Mapping[str, object]],  # Selected dev manifest rows with resolved image paths.
+    *,
+    variants: Mapping[str, tuple[str, Preset]],  # Map of unique variant label -> (condition, Preset).
+    simulate_version: str = DEFAULT_PARAMS_VERSION,  # Fixed simulation parameter version.
+    ocr_lang: str = DEFAULT_OCR_LANG,  # Fixed OCR language.
+    ocr_backend: Callable[[np.ndarray], str] | None = None,  # Optional injected OCR backend.
+    working_max_side: int | None = DEFAULT_WORKING_MAX_LONG_SIDE,  # Working resolution cap (A-010).
+    cer_normalization: str = DEFAULT_CER_NORMALIZATION,  # CER normalization mode (A-009).
+    timing_out: dict[str, int] | None = None,  # Optional dict receiving ocr_calls and ocr_cache_hits.
+) -> dict[str, dict[str, object]]:
+    """Evaluate multiple dev ``(condition, Preset)`` variants in one pass with per-photo pixel dedup (A-004).
+
+    Produces metrics identical to running :func:`evaluate_preset` independently for each variant while
+    reusing OCR responses inside a per-photo in-memory dict keyed by content-addressed pixel SHA-256
+    (cleared after each photo so zero transcripts ever persist or cross photo boundaries).
+    """
+    if not isinstance(variants, Mapping) or not variants:
+        raise ValueError("variants must be a non-empty mapping of label -> (condition, Preset)")
+    validated_working_side = _validate_working_max_side(working_max_side)
+    if cer_normalization not in VALID_CER_NORMALIZATIONS:
+        raise ValueError(
+            f"Unsupported cer_normalization {cer_normalization!r}; expected one of {VALID_CER_NORMALIZATIONS}"
+        )
+    normalized_variants: dict[str, tuple[str, Preset]] = {}
+    for raw_label, pair in variants.items():
+        if not isinstance(raw_label, str) or not raw_label.strip():
+            raise ValueError(f"Sweep variant label must be a nonblank str; got {raw_label!r}")
+        if not isinstance(pair, tuple) or len(pair) != 2:
+            raise ValueError(f"Sweep variant {raw_label!r} must be a (condition, Preset) tuple")
+        cond, chosen = pair
+        if cond not in SUPPORTED_CONDITIONS:
+            raise ValueError(f"Unsupported sweep condition {cond!r}; expected one of {SUPPORTED_CONDITIONS}")
+        if not isinstance(chosen, Preset):
+            raise TypeError(f"Sweep variant {raw_label!r} must use a Preset instance")
+        normalized_variants[raw_label] = (cond, chosen)
+
+    engine = get_ocr_engine_spec(ocr_lang)
+    items_by_variant: dict[str, list[dict[str, object]]] = {label: [] for label in normalized_variants}
+    ocr_calls: int = 0
+    ocr_cache_hits: int = 0
+
+    for row in rows:
+        file_label = str(row["file"])
+        session = _validate_session(row.get("session"), label=file_label)
+        manual_target_in_crop = _parse_target_in_crop(row.get("target_in_crop"), label=file_label)
+        parsed_box = _parse_target_box(row.get("target_box"), label=file_label)
+        raw_original = _decode_image(str(row["resolved_path"]))
+        orig_h, orig_w = raw_original.shape[:2]
+        if parsed_box is not None and (parsed_box[2] > orig_w or parsed_box[3] > orig_h):
+            raise ValueError(
+                f"target_box {parsed_box!r} for {file_label!r} exceeds image bounds ({orig_w}x{orig_h})"
+            )
+        original = _resize_to_working_size(raw_original, validated_working_side)
+        reference = row["ground_truth"]
+        if not isinstance(reference, str):
+            raise TypeError(f"ground_truth must be a str; got {type(reference).__name__}")
+
+        # Per-photo in-memory pixel-SHA256 memo; cleared automatically when the photo iteration ends.
+        photo_ocr_memo: dict[str, str] = {}
+
+        def _cached_read(img_bgr: np.ndarray) -> str:
+            nonlocal ocr_calls, ocr_cache_hits
+            key = _pixel_cache_key(img_bgr, engine)
+            if key in photo_ocr_memo:
+                ocr_cache_hits += 1
+                return photo_ocr_memo[key]
+            ocr_calls += 1
+            text = read_text(img_bgr, lang=ocr_lang, backend=ocr_backend)
+            photo_ocr_memo[key] = text
+            return text
+
+        original_details = compute_cer_details(
+            reference,
+            _cached_read(original),
+            normalization=cer_normalization,
+        )
+        # original CER is shared across all len(normalized_variants) variants for this photo.
+        ocr_cache_hits += len(normalized_variants) - 1
+        # Compute each condition's simulated baseline at most once per photo.
+        baseline_sim_by_cond: dict[str, dict[str, object]] = {}
+        for cond, chosen in normalized_variants.values():
+            if cond not in baseline_sim_by_cond:
+                orig_sim = simulate(original, cond, simulate_version)
+                baseline_sim_by_cond[cond] = compute_cer_details(
+                    reference,
+                    _cached_read(orig_sim),
+                    normalization=cer_normalization,
+                )
+            else:
+                # Avoided duplicate original_sim OCR call for repeated condition within the sweep.
+                ocr_cache_hits += 1
+
+        # Evaluate each variant arm reusing cached baselines and pixel-digest memo.
+        for label, (cond, chosen) in normalized_variants.items():
+            effective_target_in_crop = _effective_target_in_crop(
+                orig_h, orig_w, parsed_box, manual_target_in_crop, chosen.zoom
+            )
+            enhanced_sim = simulate(enhance(original, chosen), cond, simulate_version)
+            enhanced_sim_details = compute_cer_details(
+                reference,
+                _cached_read(enhanced_sim),
+                normalization=cer_normalization,
+            )
+            items_by_variant[label].append(_build_per_item_record(
+                file_label=file_label,
+                session=session,
+                size_band=row["size_band"],
+                original_details=original_details,
+                original_sim_details=baseline_sim_by_cond[cond],
+                enhanced_sim_details=enhanced_sim_details,
+                effective_target_in_crop=effective_target_in_crop,
+            ))
+
+    if timing_out is not None:
+        timing_out["ocr_calls"] = ocr_calls
+        timing_out["ocr_cache_hits"] = ocr_cache_hits
+
+    return {
+        label: _preset_result(
+            items,
+            chosen.name,
+            cond,
+            simulate_version,
+            engine,
+            working_max_side=validated_working_side,
+            cer_normalization=cer_normalization,
+        )
+        for (label, (cond, chosen)), items in zip(normalized_variants.items(), items_by_variant.values())
+    }
+
+
+_ALLOWED_SWEEP_KEYS = frozenset({
+    "label",
+    "condition",
+    "preset",
+    "zoom",
+    "clahe_clip",
+    "sharpen_amount",
+    "display",
+    "denoise",
+    "blue_gain",
+})
+
+
+def load_sweep_specs(
+    sweep_path: Path,
+    *,
+    default_condition: str | None = None,
+    default_preset: str | None = None,
+) -> dict[str, tuple[str, Preset]]:
+    """Parse and validate a UTF-8 JSON list of dev preset-sweep variants (A-004)."""
+    if not sweep_path.is_file():
+        raise ValueError(f"Sweep spec JSON file not found: {sweep_path}")
+    try:
+        payload = json.loads(sweep_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not parse sweep spec JSON {sweep_path}: {exc}") from exc
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("Sweep spec JSON must contain a non-empty list of variant objects")
+
+    variants: dict[str, tuple[str, Preset]] = {}
+    for idx, entry in enumerate(payload):
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"Sweep entry {idx} must be a JSON object")
+        unknown_keys = sorted(set(entry) - _ALLOWED_SWEEP_KEYS)
+        if unknown_keys:
+            raise ValueError(f"Sweep entry {idx} contains unsupported keys: {unknown_keys}")
+        raw_label = entry.get("label")
+        if not isinstance(raw_label, str) or not raw_label.strip():
+            raise ValueError(f"Sweep entry {idx} requires a nonblank string 'label'")
+        label = raw_label.strip()
+        if label in variants:
+            raise ValueError(f"Duplicate sweep variant label {label!r}")
+
+        cond = entry.get("condition", default_condition)
+        if cond not in SUPPORTED_CONDITIONS:
+            raise ValueError(
+                f"Sweep entry {label!r} condition {cond!r} must be one of {SUPPORTED_CONDITIONS}"
+            )
+        base_name = entry.get("preset")
+        if base_name is None:
+            base_name = default_preset if default_preset is not None else cond
+        if not isinstance(base_name, str):
+            raise ValueError(f"Sweep entry {label!r} 'preset' must be a string")
+
+        preset_obj = build_preset_from_args(
+            base_name,
+            zoom=entry.get("zoom"),
+            clahe_clip=entry.get("clahe_clip"),
+            sharpen_amount=entry.get("sharpen_amount"),
+            display=entry.get("display"),
+            denoise=entry.get("denoise"),
+            blue_gain=entry.get("blue_gain"),
+        )
+        variants[label] = (str(cond), preset_obj)
+    return variants
+
+
 def _git_revision() -> str:
     """Read the checked-out commit SHA with '+dirty' suffix when uncommitted edits exist (A-003)."""
     return get_git_revision(REPO_ROOT)
@@ -831,17 +1082,23 @@ def main(
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=None)  # Split CSV (resolved dynamically below).
     parser.add_argument("--split", required=True, choices=SPLITS)  # Dataset subset.
-    parser.add_argument("--condition", required=True, choices=SUPPORTED_CONDITIONS)  # Simulated vision.
+    parser.add_argument("--condition", default=None, choices=SUPPORTED_CONDITIONS)  # Required unless --sweep-json.
     parser.add_argument("--preset", choices=tuple(PRESETS))  # Defaults to the condition after parsing.
     parser.add_argument("--zoom", type=float, help="Magnification override (>= 1.0).")
     parser.add_argument("--clahe-clip", type=float, help="CLAHE clip limit override (> 0).")
     parser.add_argument("--sharpen", type=float, help="Unsharp-mask amount override (>= 0).")
     parser.add_argument("--display", type=str, help="Display mode override.")
     parser.add_argument("--blue-gain", type=float, help="Blue-channel gain override (>= 1.0).")
-    # Choose a fixed denoiser or a comparison so the effective denoiser is unambiguous.
+    # Choose a fixed denoiser, a denoiser list, or a dev-only multi-variant sweep JSON (A-004).
     denoise_options = parser.add_mutually_exclusive_group()
     denoise_options.add_argument("--denoise", type=str, help="Denoise method override.")
     denoise_options.add_argument("--denoisers", help="Comma-delimited denoiser comparison variants.")
+    parser.add_argument(
+        "--sweep-json",
+        type=Path,
+        default=None,
+        help="Dev-only JSON list of preset sweep variants using per-photo pixel-SHA256 OCR deduplication.",
+    )
     parser.add_argument("--simulate-version", default=DEFAULT_PARAMS_VERSION)  # Simulation parameters.
     parser.add_argument("--ocr-lang", default=DEFAULT_OCR_LANG)  # Recognition language.
     parser.add_argument(
@@ -884,23 +1141,29 @@ def main(
         except ValueError as exc:
             parser.error(str(exc))
 
+    # Require --condition unless a multi-variant --sweep-json supplies conditions per entry.
+    if args.sweep_json is None and args.condition is None:
+        parser.error("--condition is required unless --sweep-json is specified")
+
     # Gate sealed test split strictly to locked, verified, persisted E2 confirmatory runs (A-002).
     if args.split == "test" and (args.tier != "E2" or not args.write_record):
         parser.error("--split test is sealed and requires --tier E2 --write-record")
     if args.tier == "E2" and (args.split != "test" or args.no_verify_hashes or not args.write_record):
         parser.error("E2 requires --split test, image hash verification, and --write-record")
-    if args.tier == "E2" and any(
-        val is not None
-        for val in (
-            args.zoom,
-            args.clahe_clip,
-            args.sharpen,
-            args.display,
-            args.denoise,
-            args.blue_gain,
-            args.denoisers,
-        )
-    ):
+    if args.sweep_json is not None and (args.split != "dev" or args.tier == "E2"):
+        parser.error("--sweep-json is restricted to dev exploration (--split dev and E0/E1 only)")
+    scalar_or_denoiser_overrides = (
+        args.zoom,
+        args.clahe_clip,
+        args.sharpen,
+        args.display,
+        args.denoise,
+        args.blue_gain,
+        args.denoisers,
+    )
+    if args.sweep_json is not None and any(val is not None for val in scalar_or_denoiser_overrides):
+        parser.error("--sweep-json cannot be combined with --denoisers or scalar preset override flags")
+    if args.tier == "E2" and any(val is not None for val in scalar_or_denoiser_overrides):
         parser.error("E2 requires a registered preset without parameter overrides or --denoisers sweeps")
 
     supersedes_id: str | None = None
@@ -912,19 +1175,31 @@ def main(
             parser.error("--supersedes must be a non-empty record ID")
         supersedes_id = stripped_sup
 
-    # Resolve and validate the effective settings before any manifest I/O. None preserves each base field.
-    try:
-        preset = build_preset_from_args(
-            args.preset or args.condition,  # Select the named base independently of the simulation.
-            zoom=args.zoom,  # Magnification factor.
-            clahe_clip=args.clahe_clip,  # Local contrast clip limit.
-            sharpen_amount=args.sharpen,  # Unsharp-mask strength.
-            display=args.display,  # Output display transform.
-            denoise=args.denoise,  # Denoiser for a single-preset run.
-            blue_gain=args.blue_gain,  # Blue multiplier used by color pre-compensation.
-        )
-    except (ValueError, KeyError) as exc:
-        parser.error(str(exc))  # Report invalid preset settings as a nonzero CLI usage error.
+    # Resolve either the --sweep-json variants or the single/denoiser preset BEFORE any manifest I/O.
+    sweep_variants: dict[str, tuple[str, Preset]] | None = None
+    preset: Preset | None = None
+    if args.sweep_json is not None:
+        try:
+            sweep_variants = load_sweep_specs(
+                args.sweep_json,
+                default_condition=args.condition,
+                default_preset=args.preset,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            parser.error(str(exc))
+    else:
+        try:
+            preset = build_preset_from_args(
+                args.preset or args.condition,  # Select the named base independently of the simulation.
+                zoom=args.zoom,  # Magnification factor.
+                clahe_clip=args.clahe_clip,  # Local contrast clip limit.
+                sharpen_amount=args.sharpen,  # Unsharp-mask strength.
+                display=args.display,  # Output display transform.
+                denoise=args.denoise,  # Denoiser for a single-preset run.
+                blue_gain=args.blue_gain,  # Blue multiplier used by color pre-compensation.
+            )
+        except (ValueError, KeyError) as exc:
+            parser.error(str(exc))  # Report invalid preset settings as a nonzero CLI usage error.
 
     manifest_path = args.manifest if args.manifest is not None else (get_manifests_dir() / "split.csv")
 
@@ -953,31 +1228,56 @@ def main(
             supersedes=supersedes_id,
         )
 
-    # Reuse identical simulation, working-size, normalization, and OCR settings in either route.
-    options = {
-        "condition": args.condition,  # Simulated vision condition.
+    # Reuse identical simulation, working-size, normalization, and OCR settings across routes.
+    common_options: dict[str, object] = {
         "simulate_version": args.simulate_version,  # Version used in both simulated arms.
         "ocr_lang": args.ocr_lang,  # Recognition language.
         "ocr_backend": ocr_backend,  # Optional recognition override.
         "working_max_side": working_max_side,  # Working resolution cap or None.
         "cer_normalization": args.cer_normalization,  # CER normalization rule.
     }
+    total_t0: float = time.perf_counter()
     # Load and verify the entire manifest before decoding any images or resolving sidecar pointers.
+    load_t0: float = time.perf_counter()
     rows = load_manifest(
         manifest_path,
         split=args.split,
         verify_hashes=not args.no_verify_hashes,
         ground_truth_sidecar=args.ground_truth_sidecar,
     )
-    # Evaluate one fixed preset by default or compare the requested denoisers.
+    manifest_load_ms: float = (time.perf_counter() - load_t0) * 1000.0
+    # Evaluate dev sweep, denoiser comparison, or standalone fixed preset, tracking zero-PII timing (A-004).
     denoisers = None
-    if args.denoisers is None:
-        metrics = evaluate_preset(rows, preset=preset, **options)
+    eval_t0: float = time.perf_counter()
+    sweep_timing: dict[str, int] = {}
+    if sweep_variants is not None:
+        metrics = evaluate_sweep(rows, variants=sweep_variants, timing_out=sweep_timing, **common_options)
+        ocr_calls = int(sweep_timing.get("ocr_calls", 0))
+        ocr_cache_hits = int(sweep_timing.get("ocr_cache_hits", 0))
+    elif args.denoisers is None:
+        assert preset is not None and args.condition is not None
+        metrics = evaluate_preset(rows, condition=args.condition, preset=preset, **common_options)
+        ocr_calls = 3 * len(rows)
+        ocr_cache_hits = 0
     else:
+        assert preset is not None and args.condition is not None
         denoisers = [method.strip() for method in args.denoisers.split(",")]  # Trim CLI separators.
-        metrics = compare_denoisers(rows, base_preset=preset, denoisers=denoisers, **options)
-    # Stdout contains metrics in either mode and starts with no record ID.
-    output = {"metrics": metrics, "record_id": None}
+        metrics = compare_denoisers(
+            rows, condition=args.condition, base_preset=preset, denoisers=denoisers, **common_options
+        )
+        ocr_calls = (2 + len(denoisers)) * len(rows)
+        ocr_cache_hits = 0
+    eval_ms: float = (time.perf_counter() - eval_t0) * 1000.0
+    total_ms: float = (time.perf_counter() - total_t0) * 1000.0
+    timing_summary: dict[str, object] = {
+        "manifest_load_ms": float(manifest_load_ms),
+        "eval_ms": float(eval_ms),
+        "total_ms": float(total_ms),
+        "ocr_calls": ocr_calls,
+        "ocr_cache_hits": ocr_cache_hits,
+    }
+    # Stdout contains metrics and zero-PII timing in all modes and starts with no record ID.
+    output = {"metrics": metrics, "timing": timing_summary, "record_id": None}
     if args.write_record:
         # Record optional OCR package metadata only if the real adapter was selected.
         from importlib.metadata import PackageNotFoundError, version
@@ -988,15 +1288,45 @@ def main(
                 backend_description = f"{OCR_ENGINE_NAME} {version(OCR_ENGINE_NAME)}"
             except PackageNotFoundError:
                 backend_description = f"{OCR_ENGINE_NAME} (distribution version unavailable)"
-        # Distinguish comparison records from single-preset runs in filenames.
-        slug = f"mode2-ocr-{args.condition}"  # Condition is constrained to safe ID characters.
-        if denoisers is not None:
-            slug += "-denoisers"
+        # Distinguish sweep, denoiser comparison, and single-preset records in filenames.
+        if sweep_variants is not None:
+            slug = "mode2-ocr-sweep"
+        else:
+            slug = f"mode2-ocr-{args.condition}"  # Condition is constrained to safe ID characters.
+            if denoisers is not None:
+                slug += "-denoisers"
         record_id = make_record_id("C", slug)  # Public helper supplies the UTC run stamp.
         # Count distinct capture sessions for record["dataset"] and the limitations note.
         session_count = len({row["session"] for row in rows})
         resolved_git_commit = git_commit if git_commit is not None else _git_revision()
         resolved_manifest_blob = manifest_blob if manifest_blob is not None else _manifest_git_blob(manifest_path)
+        if sweep_variants is not None:
+            record_config: dict[str, object] = {
+                "condition": sorted({cond for cond, _ in sweep_variants.values()}),
+                "sweep_variants": {
+                    label: {"condition": cond, **asdict(var_preset)}
+                    for label, (cond, var_preset) in sweep_variants.items()
+                },
+                "simulate_version": args.simulate_version,
+                "ocr_engine": get_ocr_engine_spec(args.ocr_lang),
+                "cer_normalization": args.cer_normalization,
+                "working_max_side": working_max_side,
+                "verify_hashes": not args.no_verify_hashes,
+                "timing": timing_summary,
+            }
+        else:
+            assert preset is not None and args.condition is not None
+            record_config = {
+                "condition": args.condition,  # Simulated vision condition.
+                "preset": preset.name,  # Base preset shared by all arms and variants.
+                "preset_settings": asdict(preset),  # Frozen values used for reproducibility.
+                "denoisers": denoisers,  # Requested replacements, if comparing.
+                "simulate_version": args.simulate_version,  # Parameter table version.
+                "ocr_engine": get_ocr_engine_spec(args.ocr_lang),  # Engine and language.
+                "cer_normalization": args.cer_normalization,  # Text normalization rule (A-009).
+                "working_max_side": working_max_side,  # Working resolution long-side limit (A-010).
+                "verify_hashes": not args.no_verify_hashes,  # Image integrity check status.
+            }
         record: dict[str, object] = {
             "id": record_id,  # Timestamped identifier for the immutable record.
             "part": "C",  # Mode 2 project ownership.
@@ -1015,17 +1345,7 @@ def main(
                 "n": len(rows),  # Number of photos in that subset.
                 "session_count": session_count,  # Distinct capture sessions represented in split.
             },
-            "config": {
-                "condition": args.condition,  # Simulated vision condition.
-                "preset": preset.name,  # Base preset shared by all arms and variants.
-                "preset_settings": asdict(preset),  # Frozen values used for reproducibility.
-                "denoisers": denoisers,  # Requested replacements, if comparing.
-                "simulate_version": args.simulate_version,  # Parameter table version.
-                "ocr_engine": get_ocr_engine_spec(args.ocr_lang),  # Engine and language.
-                "cer_normalization": args.cer_normalization,  # Text normalization rule (A-009).
-                "working_max_side": working_max_side,  # Working resolution long-side limit (A-010).
-                "verify_hashes": not args.no_verify_hashes,  # Image integrity check status.
-            },
+            "config": record_config,
             "metrics": metrics,  # Numeric aggregates and per-photo metrics without transcripts.
             "runs": 1,  # One invocation of the comparison or single-preset evaluation.
             "limitations": (  # Context for interpreting the measurements and undefined CERs.

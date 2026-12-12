@@ -898,3 +898,113 @@ def test_evaluate_preset_derives_target_in_crop_from_target_box_by_zoom(tmp_path
     res_3x = evaluator.evaluate_preset(rows, condition="amd", preset="amd", ocr_backend=lambda _img: "AB")
     assert res_2x["per_item"][0]["target_in_crop"] is True
     assert res_3x["per_item"][0]["target_in_crop"] is False
+
+
+def test_evaluate_sweep_deduplicates_identical_ocr_inputs_and_matches_standalone(tmp_path, monkeypatch):
+    """evaluate_sweep matches standalone evaluate_preset JSON while deduplicating per-photo pixel hashes (A-004)."""
+    assert "evaluate_sweep" in evaluator.__all__
+    p1 = tmp_path / "p1.png"
+    p2 = tmp_path / "p2.png"
+    _card(p1, level=30)
+    _card(p2, level=40)
+    manifest = _manifest(tmp_path, [
+        _entry(p1, session="s01", band="small", reference="AB"),
+        _entry(p2, session="s02", band="medium", reference="AB"),
+    ])
+    rows = evaluator.load_manifest(manifest, split="dev")
+
+    amd = get_preset("amd")
+    cat = get_preset("cataract")
+    # Three variants sharing original across conditions and identical enhanced_sim between amd_base & amd_dup.
+    variants = {
+        "amd_base": ("amd", amd),
+        "amd_dup": ("amd", replace(amd, name="dup")),
+        "cat_base": ("cataract", cat),
+    }
+
+    def deterministic_sim(image, condition, version):
+        """Distinguish amd vs cataract simulation inputs cleanly without external state."""
+        delta = 1 if condition == "amd" else 2
+        return np.clip(image.astype(np.int16) + delta, 0, 255).astype(np.uint8)
+
+    def deterministic_enhance(image, preset):
+        """Differentiate amd vs cataract presets only by functional parameters (ignoring Preset.name)."""
+        out = image.copy()
+        out[0, 0, 0] = np.uint8(5 if preset.display == "binary_dark" else 9)
+        return out
+
+    def recognize(image):
+        """Return deterministic mock text keyed by image corners."""
+        return f"T{int(image[0, 0, 0])}_{int(image[0, 1, 0])}"
+
+    monkeypatch.setattr(evaluator, "simulate", deterministic_sim)
+    monkeypatch.setattr(evaluator, "enhance", deterministic_enhance)
+    backend = Mock(side_effect=recognize)
+    timing_out: dict[str, object] = {}
+
+    actual = evaluator.evaluate_sweep(rows, variants=variants, ocr_backend=backend, timing_out=timing_out)
+    # Per photo: 1 original + 2 original_sim (amd, cat) + 2 unique enhanced_sim (amd, cat) = 5 unique calls (not 9).
+    assert backend.call_count == 5 * len(rows)
+    assert timing_out["ocr_calls"] == 5 * len(rows)
+    assert timing_out["ocr_cache_hits"] == 4 * len(rows)
+
+    expected = {
+        label: evaluator.evaluate_preset(rows, condition=cond, preset=preset, ocr_backend=recognize)
+        for label, (cond, preset) in variants.items()
+    }
+    assert json.dumps(actual) == json.dumps(expected)
+
+
+def test_sweep_json_cli_dev_execution_and_e2_test_guards(tmp_path, capsys, monkeypatch):
+    """CLI --sweep-json works on dev with zero-PII timing and refuses E2, test split, or overrides."""
+    card = tmp_path / "c1.png"
+    _card(card, level=30)
+    manifest = _manifest(tmp_path, [_entry(card, session="s01", reference="AB")])
+    sweep_file = tmp_path / "sweep.json"
+    sweep_specs = [
+        {"label": "amd_default", "condition": "amd", "preset": "amd"},
+        {"label": "amd_z2", "condition": "amd", "preset": "amd", "zoom": 2.0},
+        {"label": "cat_plain", "condition": "cataract", "preset": "cataract", "display": "plain"},
+    ]
+    sweep_file.write_text(json.dumps(sweep_specs), encoding="utf-8")
+
+    # Dev run succeeds and prints ASCII JSON containing zero-PII timing telemetry.
+    assert evaluator.main(
+        ["--manifest", str(manifest), "--split", "dev", "--sweep-json", str(sweep_file)],
+        ocr_backend=lambda _img: "AB",
+    ) == 0
+    raw_out = capsys.readouterr().out
+    assert raw_out.isascii()
+    parsed = json.loads(raw_out)
+    assert set(parsed["metrics"]) == {"amd_default", "amd_z2", "cat_plain"}
+    timing = parsed["timing"]
+    assert set(timing) == {"manifest_load_ms", "eval_ms", "total_ms", "ocr_calls", "ocr_cache_hits"}
+    assert timing["ocr_calls"] + timing["ocr_cache_hits"] == 9  # 3 variants * 3 arms on 1 photo.
+
+    # Guard checks: E2, test split, --denoisers, scalar override, and missing --condition without --sweep-json.
+    bad_invocations = [
+        ["--manifest", str(manifest), "--split", "test", "--sweep-json", str(sweep_file), "--tier", "E2", "--write-record"],
+        ["--manifest", str(manifest), "--split", "test", "--sweep-json", str(sweep_file)],
+        ["--manifest", str(manifest), "--split", "dev", "--condition", "amd", "--denoisers", "median", "--sweep-json", str(sweep_file)],
+        ["--manifest", str(manifest), "--split", "dev", "--zoom", "2.0", "--sweep-json", str(sweep_file)],
+        ["--manifest", str(manifest), "--split", "dev"],
+    ]
+    read_mock = Mock(side_effect=AssertionError("should fail CLI guard before reading manifest"))
+    monkeypatch.setattr(evaluator, "load_manifest", read_mock)
+    for bad_args in bad_invocations:
+        with pytest.raises(SystemExit) as caught:
+            evaluator.main(bad_args, ocr_backend=lambda _img: "AB", results_dir=tmp_path)
+        assert caught.value.code != 0
+    read_mock.assert_not_called()
+
+    # Malformed sweep JSON specs (empty list, duplicate label, unknown field) also fail before manifest read.
+    for bad_payload in ([], [{"label": "a", "condition": "amd"}, {"label": "a", "condition": "amd"}], [{"label": "a", "condition": "amd", "unknown_k": 1}]):
+        bad_sweep = tmp_path / "bad_sweep.json"
+        bad_sweep.write_text(json.dumps(bad_payload), encoding="utf-8")
+        with pytest.raises(SystemExit) as caught:
+            evaluator.main(
+                ["--manifest", str(manifest), "--split", "dev", "--sweep-json", str(bad_sweep)],
+                ocr_backend=lambda _img: "AB",
+            )
+        assert caught.value.code != 0
+    read_mock.assert_not_called()

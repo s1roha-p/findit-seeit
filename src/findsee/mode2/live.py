@@ -149,6 +149,37 @@ class FpsMeter:
 # ---------------------------------------------------------------------------------------------------------------
 
 
+def _draw_status_inplace(frame: np.ndarray, text: str) -> np.ndarray:
+    """Validate and paint the top-left status overlay directly onto a private ``frame``."""
+    # Enforce frame and printable-ASCII text validation before mutating frame pixels.
+    _validate_image(frame)
+    if not isinstance(text, str):
+        raise ValueError(f"text must be a str; got {type(text).__name__}")
+    for position, char in enumerate(text):
+        if not STATUS_MIN_CODEPOINT <= ord(char) <= STATUS_MAX_CODEPOINT:
+            raise ValueError(
+                f"text must be printable ASCII (0x20-0x7E); character {position} is U+{ord(char):04X}"
+            )
+    if text == "":
+        return frame
+    # Frame height and width in pixels.
+    frame_h, frame_w = frame.shape[:2]
+    # Rendered text size in pixels: (width, height above the baseline) and the descender depth below the baseline.
+    (text_w, text_h), baseline = cv2.getTextSize(text, STATUS_FONT, STATUS_FONT_SCALE, STATUS_THICKNESS)
+    # Box bottom-right corner (inclusive pixel coordinates), clipped to the last column / row of the frame.
+    box_right = min(frame_w - 1, text_w + 2 * STATUS_PADDING)
+    box_bottom = min(frame_h - 1, text_h + baseline + 2 * STATUS_PADDING)
+    # Filled black box from the top-left corner (thickness cv2.FILLED = -1 fills the rectangle).
+    cv2.rectangle(frame, (0, 0), (box_right, box_bottom), STATUS_BOX_BGR, thickness=cv2.FILLED)
+    # Text origin = bottom-left of the text's baseline, in pixels: padding from the left, padding + cap height down.
+    origin = (STATUS_PADDING, STATUS_PADDING + text_h)
+    # White anti-aliased text; OpenCV clips anything outside the frame.
+    cv2.putText(
+        frame, text, origin, STATUS_FONT, STATUS_FONT_SCALE, STATUS_TEXT_BGR, STATUS_THICKNESS, cv2.LINE_AA
+    )
+    return frame
+
+
 def draw_status(frame: np.ndarray, text: str) -> np.ndarray:
     """Return a copy of ``frame`` with ``text`` drawn at the top-left in white on a filled black box.
 
@@ -166,12 +197,10 @@ def draw_status(frame: np.ndarray, text: str) -> np.ndarray:
         ValueError: ``frame`` is not a BGR ``uint8`` ``(H, W, 3)`` array with ``H, W >= 8``; ``text`` is not a
             ``str``; or ``text`` contains a character outside ``0x20``-``0x7E`` (e.g. Chinese, tab, newline).
     """
-    # Same frame contract as enhance(): ndarray, uint8, (H, W, 3), H and W >= 8 (ValueError otherwise).
+    # Validate inputs before copying so invalid calls fail without allocating a full frame buffer.
     _validate_image(frame)
-    # text must be a str (not bytes, None, a number ...).
     if not isinstance(text, str):
         raise ValueError(f"text must be a str; got {type(text).__name__}")
-    # Every character must be printable ASCII; report the first offending one with its position and code point.
     for position, char in enumerate(text):
         if not STATUS_MIN_CODEPOINT <= ord(char) <= STATUS_MAX_CODEPOINT:
             raise ValueError(
@@ -179,25 +208,7 @@ def draw_status(frame: np.ndarray, text: str) -> np.ndarray:
             )
     # Private C-contiguous copy (ndarray.copy defaults to C order), so drawing never touches the caller's frame.
     out = frame.copy()
-    # Empty text: nothing to draw, return the unchanged copy.
-    if text == "":
-        return out
-    # Frame height and width in pixels.
-    frame_h, frame_w = out.shape[:2]
-    # Rendered text size in pixels: (width, height above the baseline) and the descender depth below the baseline.
-    (text_w, text_h), baseline = cv2.getTextSize(text, STATUS_FONT, STATUS_FONT_SCALE, STATUS_THICKNESS)
-    # Box bottom-right corner (inclusive pixel coordinates), clipped to the last column / row of the frame.
-    box_right = min(frame_w - 1, text_w + 2 * STATUS_PADDING)
-    box_bottom = min(frame_h - 1, text_h + baseline + 2 * STATUS_PADDING)
-    # Filled black box from the top-left corner (thickness cv2.FILLED = -1 fills the rectangle).
-    cv2.rectangle(out, (0, 0), (box_right, box_bottom), STATUS_BOX_BGR, thickness=cv2.FILLED)
-    # Text origin = bottom-left of the text's baseline, in pixels: padding from the left, padding + cap height down.
-    origin = (STATUS_PADDING, STATUS_PADDING + text_h)
-    # White anti-aliased text; OpenCV clips anything outside the frame.
-    cv2.putText(
-        out, text, origin, STATUS_FONT, STATUS_FONT_SCALE, STATUS_TEXT_BGR, STATUS_THICKNESS, cv2.LINE_AA
-    )
-    return out
+    return _draw_status_inplace(out, text)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -567,8 +578,12 @@ def run_live(
                 mode_enhance_ms.setdefault(mode_key, []).append(enhance_ms)
                 # Overlay label: the preset name restricted to printable ASCII.
                 label = _ascii_label(active.name)
-            # Draw "label | fps" top-left on a black box (a new array; frames stay in memory only).
-            shown = draw_status(shown, _status_text(label, meter.fps()))
+            # Draw "label | fps" top-left: paint in-place onto enhance()'s fresh output (L3-opt), copy on raw.
+            status_str = _status_text(label, meter.fps())
+            if show_raw:
+                shown = draw_status(shown, status_str)
+            else:
+                shown = _draw_status_inplace(shown, status_str)
             # Record the actual processed/displayed frame dimensions for the exit summary log.
             process_height, process_width = int(shown.shape[0]), int(shown.shape[1])
             # Show the frame in the HighGUI window (created on first use).

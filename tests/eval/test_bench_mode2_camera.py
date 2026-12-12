@@ -322,3 +322,55 @@ def test_cli_releases_camera_on_read_failure(tmp_path, fake_camera):
         assert status != 0  # An integer status must likewise indicate failure.
     capture.release.assert_called_once_with()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_camera_stage_breakdown_opt_in_preserves_exports_and_records_stage_metrics(
+    tmp_path, capsys, fake_camera
+):
+    """Default camera bench omits stage_breakdown; stage_breakdown=True exposes 4 loop stages."""
+    assert bench.__all__ == ["DEFAULT_MODES", "benchmark_camera_stream", "main"]
+
+    capture = Mock()
+    capture.read.side_effect = lambda: (True, FRAME.copy())
+
+    with pytest.raises(TypeError):
+        bench.benchmark_camera_stream(capture, modes=("raw",), warmup=0, frames=1, stage_breakdown=1)
+
+    summary = bench.benchmark_camera_stream(
+        capture,
+        modes=("raw", "cataract"),
+        warmup=1,
+        frames=2,
+        max_width=32,
+        max_height=24,
+        cap_to_requested=True,
+        draw_overlay=True,
+        stage_breakdown=True,
+    )
+    raw_bd = summary["modes"]["raw"]["stage_breakdown"]
+    cat_bd = summary["modes"]["cataract"]["stage_breakdown"]
+    assert set(raw_bd) == {"read_ms", "fit_ms", "enhance_ms", "overlay_ms"}
+    assert raw_bd["enhance_ms"] is None
+    assert {"median_ms", "p90_ms"} <= set(raw_bd["read_ms"])
+    assert {"median_ms", "p90_ms"} <= set(raw_bd["fit_ms"])
+    assert {"median_ms", "p90_ms"} <= set(raw_bd["overlay_ms"])
+    assert {"median_ms", "p90_ms"} <= set(cat_bd["enhance_ms"])
+
+    summary_no_overlay = bench.benchmark_camera_stream(
+        capture,
+        modes=("cataract",),
+        warmup=0,
+        frames=1,
+        draw_overlay=False,
+        stage_breakdown=True,
+    )
+    assert summary_no_overlay["modes"]["cataract"]["stage_breakdown"]["overlay_ms"] is None
+
+    # CLI --stage-breakdown records config flag and stage breakdown without affecting default schema.
+    _open_camera, _cam = fake_camera
+    args = ["--modes", "raw,cataract", "--frames", "1", "--warmup", "0", "--stage-breakdown", "--write-record"]
+    assert bench.main(args, results_dir=tmp_path) == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert set(cli_out["modes"]["cataract"]["stage_breakdown"]) == {"read_ms", "fit_ms", "enhance_ms", "overlay_ms"}
+    saved = records.load_record(tmp_path / f"{cli_out['record_id']}.json")
+    assert saved["config"]["stage_breakdown"] is True
