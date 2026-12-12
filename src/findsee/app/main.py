@@ -665,6 +665,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # Temporary team demo default (user decision 2026-12-13). Direct builders stay offline.
     parser.add_argument("--mode1", choices=("demo", "local"), default="local",
                         help="Local photo/video detection (default) or offline examples without weights (demo)")
+    # CLIP rescue of low-score boxes in local Mode 1 (user decision 2026-12-12: on for member demos, temporary
+    # until the team's dev photos are measured; change_log/2026-12-12_17-55_part-a-mode1-clip-rescue.md).
+    parser.add_argument("--mode1-rescue", choices=("on", "off"), default="on",
+                        help="Confirm low-score Mode 1 boxes with CLIP (on, default) or use the detector alone (off)")
     # Optional Gradio public share tunnel (off by default).
     parser.add_argument(
         "--share",
@@ -710,7 +714,9 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         # Missing weights are downloaded once on the first start (SHA-256 verified, findsee.mode1.weights;
         # user decision 2026-12-12); an offline or failed download still stops here with the hint below.
         try:
-            detector = Detector(download_weights=True)
+            # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
+            detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on")
+            print(f"Mode 1 CLIP rescue {args.mode1_rescue}", flush=True)  # Effective option, as requested.
         except (FileNotFoundError, ImportError) as exc:
             parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "
                          "Use --mode1 demo to run without weights.")

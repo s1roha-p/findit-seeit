@@ -78,7 +78,9 @@ conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 
 conda run -n findsee --no-capture-output python scripts/fetch_mode1_weights.py --check
 ```
 
-`--mode1 demo` 無法偵測任何物品：它只用內建範例回答，也沒有上傳功能。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件；若暫時沒有權重，可改用離線示範：
+`--mode1 demo` 無法偵測任何物品：它只用內建範例回答，也沒有上傳功能。
+
+本機模式一另外會請 CLIP 確認低分的偵測框，可找回偵測器單獨漏掉的物品（CLIP 補救；依使用者於 2026-12-12 的決定，為成員展示暫時預設開啟；CPU 上每張照片約 0.24 秒）。加上 `--mode1-rescue off` 則只用偵測器。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件；若暫時沒有權重，可改用離線示範：
 
 ```powershell
 conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo

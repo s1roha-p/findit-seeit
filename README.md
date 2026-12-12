@@ -64,6 +64,9 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    sources and loads them only if their SHA-256 matches. If something is still wrong, run
    `conda run -n findsee --no-capture-output python scripts/fetch_mode1_weights.py --check`.
    `--mode1 demo` cannot detect anything: it answers from built-in examples and has no upload panel.
+   Local Mode 1 also asks CLIP to confirm low-score boxes, which finds objects the detector alone misses (CLIP
+   rescue; on by default for member demos, user decision 2026-12-12, temporary; about 0.24 s per photo on CPU).
+   `--mode1-rescue off` uses the detector alone.
    Without the weights, run `conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo`.
    For a weight-free startup check, use `python -m findsee.app --mode1 demo --no-launch` in conda `findsee`.
    In local Mode 1 click **載入示範場景** to index five [credited Wikimedia Commons photos](tests/fixtures/mode1/web/SOURCES.md)

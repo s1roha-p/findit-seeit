@@ -220,7 +220,7 @@ class Detector:
     """Configure prompts once and run CPU inference on one BGR frame at a time."""
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
-                 download_weights: bool = False, rescue: ClipRescue | None = None) -> None:
+                 download_weights: bool = False, rescue: ClipRescue | bool | None = None) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
@@ -230,7 +230,8 @@ class Detector:
             download_weights: fetch missing weight files (SHA-256 verified, ``findsee.mode1.weights``) before
                 loading; only the web app's startup asks for this. ``False`` keeps the offline rule: a
                 missing file is a ``FileNotFoundError`` (camera CLI, evaluations, tests).
-            rescue: optional ``ClipRescue`` for low-score boxes (off by default).
+            rescue: optional ``ClipRescue`` for low-score boxes (off by default); ``True`` builds one with the
+                local CLIP weights after the model (and any download) is ready, ``False``/``None`` means off.
         """
         if isinstance(items, (str, bytes)) or not items:
             raise ValueError("items must be a non-empty sequence of labels")
@@ -243,7 +244,12 @@ class Detector:
         self.model = _load_world(download=download_weights) if model is None else model
         self.model.set_classes(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
-        self.rescue = rescue  # None: low-score boxes are simply below the threshold (app default).
+        if rescue is True:
+            rescue = ClipRescue(self.items)  # Needs models/clip/ViT-B-32.pt, present once _load_world returned.
+        elif rescue is False:
+            rescue = None
+        # None: low-score boxes are simply below the threshold; otherwise a ClipRescue-like object.
+        self.rescue = rescue
 
     def detect(self, image: np.ndarray, *, score_threshold: float | None = None) -> list[Detection]:
         """Clip continuous pixel predictions to half-open integer boxes in the source image.
