@@ -43,6 +43,16 @@ E0 run), W2 (`eval/eval_mode1_detect.py`), W3 (blind tests).
 | 16:37 | User: sync remote, check PRs, merge plan -> delegated to Codex (C-A4) at the user's request; Codex wrote `MERGE_PLAN.md` |
 | 16:40-16:50 | Commits `73c1504`, `109f804`, `262c5c7`, `71eb783` (tagged subjects per the user's memory-only preference); records `20261212T164218Z`, `164255Z`, `164307Z`, `164346Z`; 372 tests pass with local weights |
 
+## Round A4 (2026-12-12 16:57-17:20 UTC; user: "do" items 1, 2, 5 then 3 of the options list)
+
+| UTC | Event |
+|---|---|
+| 16:50 | Codex ADVISOR pass launched on gpt-6.3-astra xhigh (user request); Codex MAIN lane C-A5 (main-app Mode 1 upload, Mode 2 video frame) sent, then authorized to commit/push; user decision: Mode 1 local upload is the temporary default |
+| 16:56 | C-A5 pushed `45cb37c..4209355` (`a7e2676`, `4209355`), 468 tests, loopback ok |
+| 16:57 | `annotate_mode1.py`: atomic `init` claim (Codex C-A3 #7) + `merge`; 4 race tests, 3 of which fail against the pre-fix function swapped in from `git show HEAD` (8 concurrent inits: 3 "won") |
+| 17:05 | `MODE1_PHOTO_GUIDE.md` EN + zh-TW; 36 annotation tests pass |
+| 17:10 | Codex advisor pass #1 done: A-014..A-024 (A-017 HIGH: failed video upload can stay searchable); user: Mode 1 demo scene like Mode 2's sample -> Codex lane C-A6 (may commit/push) |
+
 ## Next
 
 1. Dev photos (B-01 E1): 20+ own consented photos of the seven items, boxed in the LANES 1.2 format with
