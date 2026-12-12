@@ -3,11 +3,19 @@
 from collections.abc import Iterable
 from contextlib import closing
 from datetime import datetime, timezone
+import logging  # Warnings for snapshot files that could not be deleted yet.
 from pathlib import Path
+import re  # Match this store's own snapshot file names in the orphan sweep.
 import sqlite3
 
 from findsee.config import get_snapshots_dir
 from findsee.types import Detection, Sighting, Snapshot
+
+# Package code logs instead of printing (CLAUDE.md rule 9); used for deletions retried on the next prune.
+_LOG = logging.getLogger(__name__)
+# Snapshot file names written by capture._save_frame: UTC "%Y%m%dT%H%M%S%f" + "Z_" + camera index or "web".
+# Group 1 is the 20-character timestamp (8 date digits, "T", 12 time digits including microseconds).
+_SNAPSHOT_NAME = re.compile(r"([0-9]{8}T[0-9]{12})Z_(?:[0-9]+|web)\.jpg")
 
 
 def _utc_key(value: datetime) -> str:
@@ -98,7 +106,19 @@ class MemoryStore:
         return None
 
     def prune(self, older_than: datetime) -> int:
-        """Hide expired captures first, then remove JPEGs with retryable deletion markers."""
+        """Hide expired captures first, then remove JPEGs with retryable deletion markers.
+
+        Also removes expired orphan JPEGs: a crash between ``capture._save_frame`` (file written) and
+        ``record`` (row inserted) leaves a snapshot-named file without a row, which the row-driven pass
+        would otherwise keep forever, past the retention window.
+
+        Args:
+            older_than: timezone-aware cutoff; captures taken strictly before it are removed.
+
+        Returns:
+            Number of rows deleted plus orphan files deleted. A file that cannot be deleted (e.g. locked on
+            Windows) is logged, left for the next prune and not counted; it never makes lookups fail.
+        """
         cutoff = _utc_key(older_than)
         with closing(self._connect()) as db:
             with db:
@@ -109,6 +129,36 @@ class MemoryStore:
                 db.execute("BEGIN IMMEDIATE")
                 pending = db.execute("SELECT name FROM snapshots WHERE pending_delete=1").fetchall()
                 for (name,) in pending:
-                    self._path(name).unlink(missing_ok=True)
+                    try:
+                        self._path(name).unlink(missing_ok=True)
+                    except OSError:
+                        # Keep the hidden row as the retry marker; lookups and other deletions continue.
+                        _LOG.warning("Could not delete expired snapshot %s; retrying on next prune", name)
+                        continue
                     removed += db.execute("DELETE FROM snapshots WHERE name=?", (name,)).rowcount
-            return removed
+            # Names of every snapshot that still has a row; anything else snapshot-named is an orphan.
+            known = {name for (name,) in db.execute("SELECT name FROM snapshots")}
+        return removed + self._sweep_orphans(older_than, known)
+
+    def _sweep_orphans(self, older_than: datetime, known: set[str]) -> int:
+        """Delete expired snapshot-named JPEGs that have no database row; return how many were deleted."""
+        removed = 0
+        for path in self.directory.iterdir():
+            match = _SNAPSHOT_NAME.fullmatch(path.name)
+            # Only this store's own naming pattern is eligible; unknown files are never touched.
+            if match is None or path.name in known or path.is_symlink() or not path.is_file():
+                continue
+            # The capture time is encoded in the name in UTC (see capture._save_frame).
+            try:
+                taken = datetime.strptime(match.group(1), "%Y%m%dT%H%M%S%f").replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue  # Impossible date digits: not written by this store, so leave the file alone.
+            if taken >= older_than:
+                continue  # Still inside retention, or a capture whose row is being written right now.
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                _LOG.warning("Could not delete orphan snapshot %s; retrying on next prune", path.name)
+                continue
+            removed += 1
+        return removed

@@ -71,6 +71,30 @@ def test_capture_detection_memory_and_handoff(store: MemoryStore, camera: Mock) 
     assert controller.ask_mode1("monkey").query.item is None
 
 
+def test_detect_score_threshold_override() -> None:
+    """Pass an explicit floor to the model, keep the default otherwise and reject invalid floors."""
+    model = Mock()
+    # Two boxes on a 40x40 frame: 0.12 passes only the low evaluation floor, 0.5 passes both.
+    boxes = SimpleNamespace(
+        xyxy=np.array([[1, 2, 30, 35], [5, 5, 20, 20]]), conf=np.array([0.12, 0.5]), cls=np.array([5, 6]),
+    )
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    detector = detect.Detector(model=model)
+    frame = np.zeros((40, 40, 3), dtype=np.uint8)  # Minimal valid uint8 BGR image.
+    # Default call keeps the app operating threshold (0.30) and drops the 0.12 box.
+    assert [d.score for d in detector.detect(frame)] == [0.5]
+    assert model.predict.call_args.kwargs["conf"] == pytest.approx(0.30)
+    # The evaluation floor reaches the model and returns both boxes.
+    assert [d.score for d in detector.detect(frame, score_threshold=0.05)] == [0.12, 0.5]
+    assert model.predict.call_args.kwargs["conf"] == pytest.approx(0.05)
+    # Out-of-range, non-finite and bool floors fail before inference.
+    calls = model.predict.call_count
+    for bad in (0, -0.1, 1.5, float("nan"), True, "0.3"):
+        with pytest.raises(ValueError):
+            detector.detect(frame, score_threshold=bad)
+    assert model.predict.call_count == calls
+
+
 def test_camera_table_refreshes_on_new_capture(store: MemoryStore, camera: Mock) -> None:
     """Update each browser once per camera revision even when the item count stays constant."""
     backend = LocalBackend(store)
@@ -134,15 +158,20 @@ def test_index_order_retries_and_expiration(store: MemoryStore) -> None:
 
 
 def test_retry_failed_prune(store: MemoryStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A temporarily locked JPEG remains hidden and is removed on the next prune."""
+    """A temporarily locked JPEG remains hidden and is removed on the next prune.
+
+    Round A2 (LANES 1R): the locked file no longer raises, because every lookup prunes first and one
+    locked file used to break all queries; it is logged, not counted, and kept as a retry marker.
+    """
     cutoff = datetime.now(timezone.utc)
     snapshot = Snapshot(store.directory / "old.jpg", cutoff - timedelta(days=2), "desk", "0")
     snapshot.path.touch()
     store.record(snapshot, [Detection("cup", 0.7, (0, 0, 10, 10))])
     with monkeypatch.context() as blocked:
         blocked.setattr(Path, "unlink", Mock(side_effect=PermissionError("locked")))
-        with pytest.raises(PermissionError):
-            store.prune(cutoff)
+        # Nothing could be deleted, so nothing is counted, and the error does not escape.
+        assert store.prune(cutoff) == 0
+    assert snapshot.path.exists()
     assert store.last_seen("cup") is None
     assert store.prune(cutoff) == 1 and not snapshot.path.exists()
 
