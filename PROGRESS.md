@@ -68,3 +68,4 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-12T15:15Z - Mode 1 photo indexing and scheduled capture (Codex MAIN, A/D)
 - (codex) Added photo submission, recent sightings and optional fixed-camera intervals. E0 CPU web test found and fixed duplicate labels on the remote. Phone and remote queries now open distinct Mode 2 crops. W1 covers submission and timer behavior. Real photos, hardware and default cadence remain open. See `change_log/2026-12-12_15-15_part-a-mode1-web.md`.
+- (codex) [Claude MAIN takeover notes](work/codex-main/A-20261212T1458Z-codex-2c76/HANDBACK.md) cover the branch stack, local edits, test evidence and next steps.
