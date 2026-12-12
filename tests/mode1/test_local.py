@@ -95,6 +95,33 @@ def test_detect_score_threshold_override() -> None:
     assert model.predict.call_count == calls
 
 
+def test_clip_verifier_relabels_only_confident_disagreements() -> None:
+    """The optional CLIP re-check keeps boxes and scores and changes a label only at >= min_prob."""
+    remote, phone = TARGET_ITEMS[2], TARGET_ITEMS[5]  # Canonical labels in TARGET_ITEMS order.
+    # Fake classifier: the left half of the frame looks like a remote (0.95), the right half is unsure (0.6).
+    def classify(crop: np.ndarray) -> np.ndarray:
+        probs = np.zeros(len(TARGET_ITEMS))
+        probs[2] = 0.95 if crop.mean() > 100 else 0.6
+        probs[5] = 1 - probs[2]
+        return probs
+    frame = np.zeros((40, 80, 3), dtype=np.uint8)
+    frame[:, :40] = 200  # Bright left half -> confident "remote".
+    verifier = detect.ClipVerifier(TARGET_ITEMS, classify=classify)
+    dets = [Detection(phone, 0.8, (0, 0, 40, 40)), Detection(phone, 0.7, (40, 0, 80, 40)),
+            Detection(remote, 0.5, (0, 0, 30, 30))]
+    out = verifier.relabel(frame, dets)
+    # Confident disagreement is relabelled; an unsure one and an agreeing one are kept as they were.
+    assert out == [Detection(remote, 0.8, (0, 0, 40, 40)), dets[1], dets[2]]
+    # Wired into Detector.detect after thresholding; no verifier keeps the original label.
+    model = Mock()
+    boxes = SimpleNamespace(xyxy=np.array([[0, 0, 40, 40]]), conf=np.array([0.8]), cls=np.array([5]))
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    assert detect.Detector(model=model, verifier=verifier).detect(frame)[0].label == remote
+    assert detect.Detector(model=model).detect(frame)[0].label == phone
+    with pytest.raises(ValueError):
+        detect.ClipVerifier(TARGET_ITEMS, classify=classify, min_prob=0)
+
+
 def test_camera_table_refreshes_on_new_capture(store: MemoryStore, camera: Mock) -> None:
     """Update each browser once per camera revision even when the item count stays constant."""
     backend = LocalBackend(store)
@@ -174,6 +201,20 @@ def test_retry_failed_prune(store: MemoryStore, monkeypatch: pytest.MonkeyPatch)
     assert snapshot.path.exists()
     assert store.last_seen("cup") is None
     assert store.prune(cutoff) == 1 and not snapshot.path.exists()
+
+
+def test_backend_retention_uses_injected_clock(store: MemoryStore) -> None:
+    """Codex review C-A3 #3: retention follows the injected clock, so evaluations do not depend on CPU speed."""
+    fixed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)  # Evaluation reference time.
+    snapshot = Snapshot(store.directory / "old.jpg", fixed - timedelta(minutes=1439), "desk", "0")
+    snapshot.path.write_bytes(b"placeholder")
+    store.record(snapshot, [Detection("cup", 0.7, (0, 0, 10, 10))])
+    # 1439 minutes old against the fixed clock: inside the 24-hour window, kept.
+    assert LocalBackend(store, clock=lambda: fixed).prune_expired() == 0
+    assert snapshot.path.exists()
+    # Two minutes later the same capture is past the window; the backend prunes it when it starts.
+    LocalBackend(store, clock=lambda: fixed + timedelta(minutes=2))
+    assert not snapshot.path.exists()
 
 
 def test_reject_unmanaged_image(store: MemoryStore) -> None:

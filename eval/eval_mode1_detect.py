@@ -660,6 +660,8 @@ def _build_parser() -> _Parser:
     parser.add_argument("--tier", default=None, choices=("E0", "E1", "E2"), help="evidence tier")
     parser.add_argument("--write-record", action="store_true", help="also write one record to --results-dir")
     parser.add_argument("--results-dir", default=None, help="record directory (default: work/results/)")
+    # LANES 3.3: optional CLIP re-check of each detection's label (off by default, as in the app).
+    parser.add_argument("--verify", default="none", choices=("none", "clip"), help="optional label re-check")
     return parser
 
 
@@ -711,18 +713,20 @@ def _package_version(name: str) -> str:
         return "not installed"
 
 
-def _default_detector_factory(items: Sequence[str]) -> object:
+def _default_detector_factory(items: Sequence[str], verify: str = "none") -> object:
     """Build the real local YOLO-World detector (imported lazily so tests never touch it).
 
     Args:
         items: canonical labels to prompt for.
+        verify: ``"none"`` or ``"clip"`` (adds ``ClipVerifier`` with the local CLIP weights).
 
     Returns:
-        ``findsee.mode1.detect.Detector(items)``.
+        ``findsee.mode1.detect.Detector(items)``, optionally with a CLIP verifier.
     """
-    from findsee.mode1.detect import Detector  # Lazy: pulls in Mode 2 pipeline and loads weights.
+    from findsee.mode1.detect import ClipVerifier, Detector  # Lazy: loads weights.
 
-    return Detector(items)
+    verifier = ClipVerifier(items) if verify == "clip" else None  # None = detector labels only.
+    return Detector(items, verifier=verifier)
 
 
 def _detector_description(detector: object, *, default: bool) -> dict:
@@ -810,8 +814,11 @@ def main(
 
         # Build the detector once, after every cheap check passed.
         use_default = detector_factory is None  # True -> real YOLO-World from local weights.
-        factory = _default_detector_factory if use_default else detector_factory
-        detector = factory(TARGET_ITEMS)
+        if use_default:
+            detector = _default_detector_factory(TARGET_ITEMS, args.verify)
+        else:
+            # Injected factories (tests) build their own detector; --verify is only recorded.
+            detector = detector_factory(TARGET_ITEMS)
         metrics = evaluate(images, detector, thresholds=thresholds, items=TARGET_ITEMS)
     except (_UsageError, ValueError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -846,6 +853,11 @@ def main(
                 "detector_score_floor": thresholds[0],  # Value passed to detect() once per image.
                 "iou_threshold": IOU_THRESHOLD,
                 "agnostic_nms_iou": _AGNOSTIC_NMS_IOU,
+                # Requested vs effective re-check: an injected detector may ignore --verify (Codex C-A3 #6).
+                "verify_requested": args.verify,
+                "verify": "clip" if getattr(detector, "verifier", None) is not None else "none",
+                # The verifier's actual relabel threshold, or None when no verifier was attached.
+                "clip_relabel_min_prob": getattr(getattr(detector, "verifier", None), "min_prob", None),
                 "items": [ITEM_KEYS[item] for item in TARGET_ITEMS],
             },
             "metrics": metrics,

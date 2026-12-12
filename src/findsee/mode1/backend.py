@@ -1,9 +1,14 @@
 """Connect the local snapshot index to the Part D text-query and crop paths."""
 
+from collections.abc import Callable  # Injectable retention clock.
 from datetime import datetime, timedelta, timezone
+import logging  # Rollback problems after a failed video upload.
+from pathlib import Path  # Uploaded video file paths.
 import re
 from threading import Lock
+from typing import NamedTuple  # Small immutable result of a video upload.
 
+import cv2  # Video decoding and frame downscaling.
 import numpy as np
 
 from findsee.config import DEFAULT_RETENTION_HOURS, ITEM_SYNONYMS, TARGET_ITEMS
@@ -12,8 +17,35 @@ from findsee.mode1.detect import Detector
 from findsee.mode1.memory import MemoryStore
 from findsee.types import Detection, Query, Sighting, Snapshot
 
+_LOGGER = logging.getLogger(__name__)  # Package code logs instead of printing (CLAUDE.md rule 9).
+
 # Prefer longer aliases and avoid matching short English names inside unrelated words.
 _ALIASES = sorted(ITEM_SYNONYMS, key=len, reverse=True)
+
+# Short demo videos (LANES 3.4): one sampled frame per second, at most one minute read, frames scaled to the
+# same 1280 px working size the evaluation uses so stored JPEGs stay small.
+VIDEO_SAMPLE_SECONDS: float = 1.0  # Seconds between sampled frames.
+VIDEO_MAX_SECONDS: float = 60.0  # Frames later than this are not read (result marked truncated).
+VIDEO_MAX_SIDE: int = 1280  # Longer side of a sampled frame in pixels after downscaling.
+
+
+class VideoIndexResult(NamedTuple):
+    """Outcome of ``LocalBackend.index_video``."""
+
+    detections: list[Detection]  # Best detection per label, labels in first-seen order.
+    frames_sampled: int  # Frames passed to the detector.
+    frames_saved: int  # Frames stored as snapshots (each holds at least one winning detection).
+    truncated: bool  # True when the video was longer than VIDEO_MAX_SECONDS.
+
+
+def _fit_side(frame: np.ndarray, max_side: int) -> np.ndarray:
+    """Downscale a BGR frame with INTER_AREA so its longer side is at most ``max_side`` (never upscale)."""
+    height, width = frame.shape[:2]
+    scale = max_side / max(height, width)  # < 1 only for frames larger than the working size.
+    if scale >= 1:
+        return frame
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))  # cv2 wants (width, height).
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
 
 
 class LocalBackend:
@@ -22,9 +54,18 @@ class LocalBackend:
     is_stub = False
     supports_audio = False  # Part B transcription is independent of the camera pipeline.
 
-    def __init__(self, store: MemoryStore, *, detector: Detector | None = None) -> None:
-        """Use a persistent index and clear expired captures on startup."""
+    def __init__(self, store: MemoryStore, *, detector: Detector | None = None,
+                 clock: Callable[[], datetime] | None = None) -> None:
+        """Use a persistent index and clear expired captures on startup.
+
+        Args:
+            store: the SQLite/JPEG snapshot index.
+            detector: shared detector; ``None`` loads one lazily on the first submission.
+            clock: returns the timezone-aware "now" used for retention; ``None`` is the real UTC clock.
+                Evaluations pass a fixed time so results do not depend on CPU speed.
+        """
         self.store = store
+        self._clock = clock or (lambda: datetime.now(timezone.utc))  # Retention reference time.
         # Browser submissions and timer captures share one model and its mutable predictor.
         self._detector = detector
         self._inference_lock = Lock()
@@ -34,7 +75,7 @@ class LocalBackend:
 
     def prune_expired(self) -> int:
         """Enforce the configured retention window at startup, capture, and lookup."""
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=DEFAULT_RETENTION_HOURS)
+        cutoff = self._clock() - timedelta(hours=DEFAULT_RETENTION_HOURS)
         return self.store.prune(cutoff)
 
     def capture_once(self, detector: Detector, camera_id: int, location: str) -> int:
@@ -50,6 +91,103 @@ class LocalBackend:
         """Index an explicitly submitted photo, leaving browsing independent of model loading."""
         self.prune_expired()
         return self._index(save_web_frame(frame, location))
+
+    def index_video(self, path: str | Path, location: str) -> VideoIndexResult:
+        """Index a short uploaded video by keeping, per item, only the frame where it scored highest.
+
+        Frames are sampled about once per ``VIDEO_SAMPLE_SECONDS`` up to ``VIDEO_MAX_SECONDS`` and
+        downscaled to ``VIDEO_MAX_SIDE``. Each frame holding at least one per-label winner is saved once
+        (like a photo submission) with only its winning detections. The video file itself is never kept.
+
+        Args:
+            path: local video file path (for example Gradio's temporary upload).
+            location: non-empty room label recorded with every saved frame.
+
+        Returns:
+            ``VideoIndexResult`` with the winning detections, sampled and saved frame counts, and whether
+            reading stopped at the time limit.
+
+        Raises:
+            ValueError: blank location, or a file OpenCV cannot open or decode.
+        """
+        if not isinstance(location, str) or not location.strip():
+            raise ValueError("location must be a non-empty room label")
+        self.prune_expired()
+        frames: list[np.ndarray] = []  # Sampled, downscaled BGR frames, in time order.
+        detected: list[list[Detection]] = []  # Detections per sampled frame (same index as frames).
+        truncated = False  # True when the video is longer than VIDEO_MAX_SECONDS.
+        capture = cv2.VideoCapture(str(path))
+        try:
+            if not capture.isOpened():
+                raise ValueError("could not open the video file")
+            fps = capture.get(cv2.CAP_PROP_FPS)  # Frames per second; may be 0 for some containers.
+            fps = fps if fps > 0 else 30.0  # Assume 30 fps when the container does not say.
+            index = -1  # Index of the frame just read.
+            last_ms = -1.0  # Previous frame time, to detect unusable container timestamps.
+            next_sample = 0.0  # Next sample time in seconds.
+            decoded_any = False  # Distinguishes an unreadable file from an empty result.
+            while True:
+                ok, frame = capture.read()
+                if not ok or frame is None:
+                    break
+                decoded_any = True
+                index += 1
+                ms = capture.get(cv2.CAP_PROP_POS_MSEC)  # Container time after this read, in ms.
+                # Prefer container timestamps; fall back to the frame index when they are missing or stall.
+                seconds = ms / 1000 if ms > 0 and ms > last_ms else index / fps
+                last_ms = max(last_ms, ms)
+                if seconds > VIDEO_MAX_SECONDS:
+                    truncated = True
+                    break
+                if seconds + 1e-6 < next_sample:
+                    continue
+                # Advance past this frame's time by whole intervals; at least one interval even when the
+                # tolerance admitted a frame just before next_sample (Codex review C-A3 #8).
+                steps = max(1, 1 + int((seconds - next_sample) // VIDEO_SAMPLE_SECONDS))
+                next_sample += VIDEO_SAMPLE_SECONDS * steps
+                frames.append(_fit_side(frame, VIDEO_MAX_SIDE))
+            if not decoded_any:
+                raise ValueError("the video has no decodable frames")
+        finally:
+            capture.release()
+
+        # Detect on every sampled frame with the shared model.
+        with self._inference_lock:
+            if self._detector is None:
+                self._detector = Detector()
+            for frame in frames:
+                detected.append(self._detector.detect(frame))
+
+        # Per label, the highest score wins; strict ">" keeps the earlier frame on ties.
+        winners: dict[str, tuple[int, Detection]] = {}  # label -> (frame index, detection)
+        for frame_index, detections in enumerate(detected):
+            for item in detections:
+                best = winners.get(item.label)
+                if best is None or item.score > best[1].score:
+                    winners[item.label] = (frame_index, item)
+        by_frame: dict[int, list[Detection]] = {}  # frame index -> its winning detections
+        for frame_index, item in winners.values():
+            by_frame.setdefault(frame_index, []).append(item)
+
+        saved: list[Snapshot] = []  # Snapshots created by this call, for cleanup on failure.
+        try:
+            for frame_index in sorted(by_frame):
+                snapshot = save_web_frame(frames[frame_index], location)
+                saved.append(snapshot)
+                self.store.record(snapshot, by_frame[frame_index])
+        except Exception:
+            # Leave no partial upload behind. Rows of already-recorded frames point to removed files, which
+            # last_seen skips and prune deletes. A file that cannot be removed (e.g. locked) is logged and
+            # left to the expired-orphan sweep; it never masks the original error (Codex review C-A3 #4).
+            for snapshot in saved:
+                try:
+                    snapshot.path.unlink(missing_ok=True)
+                except OSError:
+                    _LOGGER.warning("Could not remove %s after a failed video upload", snapshot.path.name)
+            raise
+        return VideoIndexResult(
+            [item for _, item in winners.values()], len(frames), len(saved), truncated,
+        )
 
     def _index(self, snapshot: Snapshot, detector: Detector | None = None) -> list[Detection]:
         """Use the saved pixels for inference and clean up failed captures before propagating errors."""
