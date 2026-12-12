@@ -10,12 +10,21 @@ import numpy as np
 from findsee.app.controller import rgb_to_bgr
 from findsee.config import DEFAULT_RETENTION_HOURS
 from findsee.mode1.backend import LocalBackend
+from findsee.mode1.scene import index_demo_scene  # No fixture reads until the user clicks.
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: list) -> None:
     """Wire photo indexing to the same local store used by the query and handoff controls."""
+    # Explain that the demo writes to the same local history as uploaded photos.
+    with gr.Row():
+        scene_button = gr.Button("\u8f09\u5165\u793a\u7bc4\u5834\u666f", variant="primary", scale=0)
+        scene_status = gr.Textbox(
+            label="\u793a\u7bc4\u5834\u666f", value="\u5c07\u793a\u7bc4\u7167\u7247\u52a0\u5165\u672c\u6a5f\u7d00\u9304\uff0c\u518d\u8a66\u8457\u63d0\u554f\u3002", interactive=False,
+        )
+    gr.Markdown("\u7167\u7247\u4f86\u6e90\uff1aWikimedia Commons\uff08CC\uff0f\u516c\u6709\u9818\u57df\uff09\u3002\u4f5c\u8005\u8207\u6388\u6b0a\uff1a`tests/fixtures/mode1/web/SOURCES.md`")
+
     # Render the latest record per label on page load and after explicit refresh.
     with gr.Row():
         gr.Markdown("### \u6700\u8fd1\u770b\u5230\u7684\u7269\u54c1")
@@ -26,6 +35,23 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     )
     demo.load(backend.recent_sightings, inputs=[], outputs=recent)
     refresh.click(backend.recent_sightings, inputs=[], outputs=recent)
+
+    def load_demo_scene() -> tuple:
+        """Index the scene on demand and clear stale query and handoff state."""
+        try:
+            message = index_demo_scene(backend)
+            rows = backend.recent_sightings()
+        except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
+            # Earlier frames may already be indexed. Keep paths in the server log only.
+            _LOGGER.exception("Mode 1 demo scene import failed")
+            raise gr.Error("\u793a\u7bc4\u5834\u666f\u672a\u5b8c\u6574\u8f09\u5165\uff0c\u8acb\u66f4\u65b0\u7d00\u9304\u4e26\u6aa2\u67e5\u793a\u7bc4\u7167\u7247\u8207\u6a21\u578b\u3002") from exc
+        return message, rows, "", None, None, ""
+
+    # Serialize repeated loads across clients. The detector is shared with regular uploads.
+    scene_button.click(
+        load_demo_scene, inputs=[], outputs=[scene_status, recent, *answer_outputs],
+        concurrency_limit=1, trigger_mode="once",
+    )
 
     if backend.camera_status:
         # Monitoring reflects the CLI-owned worker. Refreshes never start another camera.
