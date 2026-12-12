@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
 import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
+from pathlib import Path  # Load the enhanced viewer's local browser controls.
 from tempfile import TemporaryDirectory  # Give each server its own disposable media cache.
 
 import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
@@ -199,12 +200,37 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         type="numpy",
                         image_mode="RGB",
                     )
-                    mode2_enhanced_image = gr.Image(
-                        label="\u589e\u5f37\u5f8c\u5f71\u50cf",
-                        type="numpy",
-                        image_mode="RGB",
-                        interactive=False,
-                    )
+                    # Keep the downloadable output at full resolution. Browser zoom changes
+                    # only its display, independently of the pipeline's crop/zoom setting.
+                    with gr.Column(elem_id="mode2-viewer"):
+                        mode2_enhanced_image = gr.Image(
+                            label="\u589e\u5f37\u5f8c\u5f71\u50cf",
+                            type="numpy",
+                            image_mode="RGB",
+                            interactive=False,
+                            elem_id="mode2-enhanced",
+                        )
+                        # Accessible controls also support users without a wheel or trackpad.
+                        gr.HTML(
+                            html_template=(
+                                '<div class="zoom-tools">'
+                                '<button type="button" data-zoom="out" aria-label="\u7e2e\u5c0f">&minus;</button>'
+                                '<output aria-live="polite">100%</output>'
+                                '<button type="button" data-zoom="in" aria-label="\u653e\u5927">+</button>'
+                                '<button type="button" data-zoom="reset">\u91cd\u8a2d</button>'
+                                '<span>Ctrl + \u6efe\u8f2a\u7e2e\u653e\uff0c\u62d6\u66f3\u79fb\u52d5</span></div>'
+                            ),
+                            css_template="""
+                                .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+                                .zoom-tools button { border:1px solid var(--border-color-primary);
+                                    border-radius:8px; min-width:40px; min-height:40px; padding:0 10px;
+                                    background:var(--button-secondary-background-fill); cursor:pointer }
+                                .zoom-tools button:disabled { opacity:0.45; cursor:default }
+                                .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
+                                .zoom-tools span { font-size:14px; color:var(--body-text-color-subdued) }
+                            """,
+                            js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
+                        )
 
                 # Six Mode 2 tuning controls matching Preset fields.
                 with gr.Row():
