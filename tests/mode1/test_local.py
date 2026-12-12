@@ -1,15 +1,18 @@
 """Synthetic Mode 1 integration checks with no real camera or downloaded models."""
 
 from datetime import datetime, timedelta, timezone
+import os  # Real model regression is opt-in even on machines with local weights.
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import cv2
+import gradio as gr  # Compare idle timer outputs with the public no-update sentinel.
 import numpy as np
 import pytest
 
 from findsee.app.controller import AppController
+from findsee.app.main import build_app  # Exercise the timer callback without starting a server.
 from findsee.config import TARGET_ITEMS
 from findsee.mode1 import __main__ as cli
 from findsee.mode1 import capture, detect
@@ -58,12 +61,52 @@ def test_capture_detection_memory_and_handoff(store: MemoryStore, camera: Mock) 
     assert answer.sighting.detection == Detection(TARGET_ITEMS[1], 0.91, (0, 12, 56, 70))
     assert answer.sighting.snapshot.path.is_file()
     assert np.array_equal(answer.source_bgr, model.predict.call_args.kwargs["source"])
+    # One physical remote must not displace the phone by winning a second label.
+    assert model.predict.call_args.kwargs["agnostic_nms"] is True
     assert not np.array_equal(answer.source_bgr, answer.annotated_bgr)
     result = controller.handoff_to_mode2(answer)
     assert result.enhanced_bgr.shape == result.cropped_bgr.shape
     assert controller.ask_mode1("\u85e5\u888b").sighting == answer.sighting
     assert controller.ask_mode1("keys").sighting is None
     assert controller.ask_mode1("monkey").query.item is None
+
+
+def test_camera_table_refreshes_on_new_capture(store: MemoryStore, camera: Mock) -> None:
+    """Update each browser once per camera revision even when the item count stays constant."""
+    backend = LocalBackend(store)
+    backend.camera_status = "active"
+    detector = Mock()
+    detector.detect.return_value = [Detection(TARGET_ITEMS[0], 0.9, (5, 5, 25, 25))]
+    app = build_app(controller=AppController(backend=backend))
+    # Use the callback wired into the actual timer with a synthetic per-browser state.
+    tick = next(event.fn for event in app.fns.values() if event.api_name == "read_camera_status")
+    backend.capture_once(detector, 0, "Desk")
+    status, rows, revision = tick(-1)
+    assert status == "active" and rows[0][1] == "Desk"
+    assert tick(revision)[1] == gr.skip()
+    backend.capture_once(detector, 0, "Hall")
+    assert tick(revision)[1][0][1] == "Hall"
+    assert camera.release.call_count == 2
+
+
+@pytest.mark.skipif(os.getenv("FINDSEE_TEST_WORLD") != "1", reason="requires local YOLO-World and CLIP")
+def test_synthetic_desk_with_local_weights(store: MemoryStore) -> None:
+    """Check the real model on a synthetic phone (left) and remote (right) after JPEG storage."""
+    scene = Path(__file__).parents[1] / "fixtures" / "mode1" / "desk.png"
+    # Decode from bytes to support non-ASCII Windows checkout paths.
+    frame = cv2.imdecode(np.frombuffer(scene.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
+    backend = LocalBackend(store)
+    backend.index_photo(frame, "Desk")
+    controller = AppController(backend=backend)
+
+    # The original failure returned the right-hand remote for both queries.
+    phone = controller.ask_mode1("phone")
+    remote = controller.ask_mode1("remote")
+    assert phone.sighting is not None and remote.sighting is not None
+    left, _, right, _ = phone.sighting.detection.box
+    assert left < 275 < right < 450
+    left, _, right, _ = remote.sighting.detection.box
+    assert 500 < left < 630 < right
 
 
 def test_index_order_retries_and_expiration(store: MemoryStore) -> None:

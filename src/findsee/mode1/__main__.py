@@ -1,6 +1,11 @@
 """Start the local last-seen UI, optionally indexing one camera frame first."""
 
 import argparse
+import logging
+import sqlite3
+from threading import Event, Thread  # Interruptible camera waits end with the local server.
+
+import cv2
 
 from findsee.app.controller import AppController
 from findsee.app.main import main as launch_app
@@ -9,11 +14,34 @@ from findsee.mode1.detect import Detector
 from findsee.mode1.memory import MemoryStore
 
 
+def _capture_loop(backend: LocalBackend, detector: Detector, camera: int, location: str,
+                  interval: int, stop: Event) -> None:
+    """Wait after each capture so slow inference never queues overlapping camera reads."""
+    while not stop.wait(interval):
+        try:
+            count = backend.capture_once(detector, camera, location)
+        except (OSError, RuntimeError, ValueError, cv2.error, sqlite3.Error):
+            # Surface a disconnected camera and resume on the next tick.
+            logging.getLogger(__name__).exception("Scheduled camera capture failed")
+            backend.camera_status = f"\u62cd\u651d\u5931\u6557\uff0c{interval} \u79d2\u5f8c\u91cd\u8a66\u3002"
+        else:
+            backend.camera_status = _camera_status(camera, interval, count)
+
+
+def _camera_status(camera: int, interval: int, count: int) -> str:
+    """Give the operator an explicit indication while the timer is running."""
+    return (
+        f"\u651d\u5f71\u6a5f {camera} \u6bcf {interval} \u79d2\u62cd\u651d\u4e00\u6b21"
+        f"\uff0c\u4e0a\u6b21\u5075\u6e2c\u5230 {count} \u500b\u7269\u54c1\u3002"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Open a loopback-only viewer or explicitly capture one frame with a room label."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--camera", type=int, help="Capture once from this local device index")
     parser.add_argument("--location", help="Room name required for a new capture")
+    parser.add_argument("--interval-seconds", type=int, help="Repeat camera capture while the UI runs")
     parser.add_argument("--port", type=int, default=7860, help="Loopback web UI port")
     args = parser.parse_args(argv)
     # Validate options before accessing the camera, loading models or opening the database.
@@ -23,12 +51,33 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--location requires --camera")
     if args.camera is not None and (args.camera < 0 or not (args.location or "").strip()):
         parser.error("capture requires a non-negative --camera and a non-empty --location")
+    interval = args.interval_seconds
+    if interval is not None and (interval < 1 or args.camera is None):
+        parser.error("--interval-seconds requires --camera and a positive number of seconds")
 
-    backend = LocalBackend(MemoryStore())
-    if args.camera is not None:
-        count = backend.capture_once(Detector(), args.camera, args.location)
+    # Preflight camera mode before the first read. Browser-only mode loads weights on demand.
+    detector = Detector() if args.camera is not None else None
+    backend = LocalBackend(MemoryStore(), detector=detector)
+    controller = AppController(backend=backend)
+    if detector is not None:
+        count = backend.capture_once(detector, args.camera, args.location)
         print(f"Indexed one snapshot with {count} detections.")
-    return launch_app(["--port", str(args.port)], controller=AppController(backend=backend))
+    if interval is None:
+        return launch_app(["--port", str(args.port)], controller=controller)
+
+    # Only the explicit timed mode owns a worker. Stop it on launch failure and normal exit.
+    backend.camera_status = _camera_status(args.camera, interval, count)
+    stop = Event()
+    worker = Thread(
+        target=_capture_loop, args=(backend, detector, args.camera, args.location, interval, stop),
+        name="findsee-camera", daemon=True,
+    )
+    worker.start()
+    try:
+        return launch_app(["--port", str(args.port)], controller=controller)
+    finally:
+        stop.set()
+        worker.join()
 
 
 if __name__ == "__main__":

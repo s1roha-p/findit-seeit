@@ -57,7 +57,11 @@ class Detector:
         _validate_image(image)
         height, width = image.shape[:2]
         threshold = DEFAULT_DETECTION_SCORE_THRESHOLD
-        result, = self.model.predict(source=image, conf=threshold, device="cpu", verbose=False)
+        # Open-vocabulary prompts can assign two labels to the very same object.
+        # Keep the best-scoring label at high overlap, retaining separate nearby objects.
+        result, = self.model.predict(
+            source=image, conf=threshold, device="cpu", verbose=False, agnostic_nms=True, iou=0.8,
+        )
         detections = []
         # Each row is one independent box. Round outward to retain edge pixels.
         boxes = result.boxes

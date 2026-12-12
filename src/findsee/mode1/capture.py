@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from findsee.config import get_snapshots_dir
+from findsee.mode2.pipeline import _validate_image
 from findsee.types import Snapshot
 
 
@@ -30,6 +31,20 @@ def take_snapshot(camera_id: str | int, location: str) -> Snapshot:
     finally:
         device.release()
 
+    return _save_frame(frame, location, camera, taken_at)
+
+
+def save_web_frame(frame: np.ndarray, location: str) -> Snapshot:
+    """Store only decoded BGR pixels, using submission time for browser-provided photos."""
+    if not isinstance(location, str) or not location.strip():
+        raise ValueError("location must be a non-empty room label")
+    return _save_frame(frame, location, "web", datetime.now(timezone.utc))
+
+
+def _save_frame(frame: np.ndarray, location: str, camera: str, taken_at: datetime) -> Snapshot:
+    """Keep local camera and web submissions in the same exclusive JPEG layout."""
+    # Validate the pipeline's uint8 BGR shape before allocating a file on disk.
+    _validate_image(frame)
     # Encode before opening the destination. Exclusive creation protects simultaneous captures.
     ok, encoded = cv2.imencode(".jpg", frame)
     if not ok:

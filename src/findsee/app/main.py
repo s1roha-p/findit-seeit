@@ -30,6 +30,7 @@ from findsee.app.controller import (  # UI-agnostic controller, result types, an
     rgb_to_bgr,
 )
 from findsee.config import get_runtime_data_dir  # Active runtime data root for ephemeral caches.
+from findsee.mode1.backend import LocalBackend  # Local-only indexing and recent sightings.
 from findsee.mode2 import (  # Medication disclaimer, named presets, and preset lookup.
     MEDICATION_DISCLAIMER,
     PRESETS,
@@ -176,6 +177,16 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         label="\u653e\u5927\u770b\u72c0\u614b",
                         interactive=False,
                         lines=1,
+                    )
+
+                # Only the explicitly selected local backend may add persistent sightings.
+                if isinstance(active_controller.backend, LocalBackend):
+                    # Load panel callbacks after the app package has initialized its controller.
+                    from findsee.mode1.ui import build_memory_panel
+
+                    build_memory_panel(
+                        demo, active_controller.backend,
+                        [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
                     )
 
             # -------------------------------------------------------------------------------------------
