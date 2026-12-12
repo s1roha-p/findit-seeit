@@ -1,6 +1,7 @@
 """Check the Part D Gradio entry points without starting a server."""
 
 import asyncio
+import os  # Compare the launch-time upload directory with each component's output cache.
 from pathlib import Path
 import runpy
 import socket
@@ -107,13 +108,50 @@ def test_invalid_cli_port_exits_before_build(monkeypatch: pytest.MonkeyPatch, po
     ],
 )
 def test_cli_passes_host_port_and_share_to_gradio(
-    monkeypatch: pytest.MonkeyPatch, argv: list[str], host: str, port: int, share: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, argv: list[str], host: str, port: int, share: bool
 ) -> None:
     """Observe parsed arguments at the launch boundary without binding a socket."""
+    # Keep simulated launches independent of any demo server running on this machine.
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))
     launch = Mock()
     monkeypatch.setattr(gr.Blocks, "launch", launch)
     assert app_main.main(argv) == 0
     launch.assert_called_once_with(server_name=host, server_port=port, share=share)
+
+
+def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Exercise Gradio's image serialization and file route within the CLI launch scope."""
+    from fastapi.testclient import TestClient  # In-process HTTP requests need no listening port.
+    from PIL import Image  # Confirm the served bytes decode as the original sample dimensions.
+    from io import BytesIO  # Decode the HTTP response in memory.
+
+    # Model a pre-existing Gradio temp setting and isolate all test artifacts.
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))
+    previous = tmp_path / "previous"
+    monkeypatch.setenv("GRADIO_TEMP_DIR", str(previous))
+    served_files: list[Path] = []
+
+    def check_launch(demo: gr.Blocks, **kwargs: object) -> None:
+        """Follow the real sample callback through Gradio postprocessing and download."""
+        sample = next(fn for fn in demo.fns.values() if fn.fn.__name__ == "_on_load_sample")
+        result = asyncio.run(demo.process_api(sample, inputs=[]))
+        file_data = result["data"][0]
+        image_path = Path(file_data["path"])
+        served_files.append(image_path)
+        # A successful callback alone cannot reveal a forbidden image download.
+        client = TestClient(demo.app)
+        with client:
+            response = client.get(file_data["url"])
+            assert response.status_code == 200, response.text[:200]
+            with Image.open(BytesIO(response.content)) as image:
+                assert image.size == sample.fn()[0].shape[1::-1]
+        assert image_path.is_relative_to(get_runtime_data_dir())
+        assert image_path.is_relative_to(Path(os.environ["GRADIO_TEMP_DIR"]))
+
+    monkeypatch.setattr(gr.Blocks, "launch", check_launch)
+    assert app_main.main([]) == 0
+    assert len(served_files) == 1 and not served_files[0].exists()
+    assert os.environ["GRADIO_TEMP_DIR"] == str(previous)
 
 
 def test_module_entrypoint_propagates_main_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:

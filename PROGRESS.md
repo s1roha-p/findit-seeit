@@ -59,3 +59,6 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-01T19:50Z - Round 11 Mythos R-1 code fixes & user-approved policy/protocol gates (`part-d/app-shell`) (Gemini MAIN, D/C)
 - (gemini) Implemented all `R-1` fixes (`A-001`–`A-018` `[DONE]`; `V-1` `A-019`–`A-026` `[OPEN]`): manifest/EXIF/consent/sidecar gates, sealed `--split test` & clean-tree E2 provenance, `nfkc_no_whitespace` + `1280` cap + `target_box`, `^R[0-9]{2}$` legibility hardening, exclusive image/manifest writers, raw-crop OCR, app source-reset & `--share`/cache guards, paired EN/`zh-TW` docs. `1145/1145` pass, `r1_a001` & `r1_a006` `FIXED`, conda `findsee` (`change_log/2026-12-01_19-15_part-d-round11-r1-fixes-and-policy-gates.md`).
+
+## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
+- (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.

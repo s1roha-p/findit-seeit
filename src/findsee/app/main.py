@@ -15,9 +15,8 @@ Gradio 6.32.0 rules:
 from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
-import atexit  # Register cleanup of Gradio temporary upload cache on exit (A-014).
 import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
-import shutil  # Remove scoped Gradio temporary uploads on shutdown (A-014).
+from tempfile import TemporaryDirectory  # Give each server its own disposable media cache.
 
 import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
 import numpy as np  # RGB image arrays exchanged across Gradio gr.Image callbacks.
@@ -611,36 +610,36 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
     if controller is not None and args.share and not controller.is_stub:
         parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
 
-    # Construct Gradio Blocks (pass zero args by default to preserve caller/test expectations).
-    demo: gr.Blocks = build_app() if controller is None else build_app(controller=controller)
+    def build_checked_app() -> gr.Blocks:
+        """Apply the share gate to the controller actually attached by the builder."""
+        demo = build_app() if controller is None else build_app(controller=controller)
+        attached = getattr(demo, "_findsee_controller", None)
+        if args.share and isinstance(attached, AppController) and not attached.is_stub:
+            parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+        return demo
 
-    attached_controller = getattr(demo, "_findsee_controller", None)
-    if args.share and isinstance(attached_controller, AppController) and not attached_controller.is_stub:
-        parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
-
-    # Exit cleanly without starting a server when --no-launch is requested (e.g. CI / headless check).
+    # Headless construction needs neither a cache directory nor a process environment change.
     if args.no_launch:
+        build_checked_app()
         return 0
 
-    # Scope Gradio temporary upload cache inside data/runtime/ and clean up on exit (A-014).
-    gradio_tmp_dir = get_runtime_data_dir() / "gradio_tmp"
-    gradio_tmp_dir.mkdir(parents=True, exist_ok=True)
+    # Gradio components capture their cache at construction. The file route must see
+    # that same directory when it checks whether an output image can be served.
+    runtime_dir = get_runtime_data_dir().resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True)
     prior_gradio_tmp = os.environ.get("GRADIO_TEMP_DIR")
-    os.environ["GRADIO_TEMP_DIR"] = str(gradio_tmp_dir)
-    atexit.register(shutil.rmtree, gradio_tmp_dir, True)
-    try:
-        # Launch the Gradio HTTP server with exact host, port, and share keyword arguments.
-        demo.launch(
-            server_name=args.host,
-            server_port=args.port,
-            share=args.share,
-        )
-    finally:
-        shutil.rmtree(gradio_tmp_dir, ignore_errors=True)
-        if prior_gradio_tmp is None:
-            os.environ.pop("GRADIO_TEMP_DIR", None)
-        else:
-            os.environ["GRADIO_TEMP_DIR"] = prior_gradio_tmp
+    with TemporaryDirectory(dir=runtime_dir, prefix="gradio_tmp-", ignore_cleanup_errors=True) as cache:
+        os.environ["GRADIO_TEMP_DIR"] = cache
+        try:
+            demo = build_checked_app()
+            demo.GRADIO_CACHE = cache  # Keep Blocks and the individual media components in sync.
+            demo.launch(server_name=args.host, server_port=args.port, share=args.share)
+        finally:
+            # Restore the caller's environment even if construction or launch fails.
+            if prior_gradio_tmp is None:
+                os.environ.pop("GRADIO_TEMP_DIR", None)
+            else:
+                os.environ["GRADIO_TEMP_DIR"] = prior_gradio_tmp
     return 0
 
 
