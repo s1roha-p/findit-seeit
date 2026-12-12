@@ -76,14 +76,18 @@ conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 
 conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo
 ```
 
+在本機模式一按「載入示範場景」，將五張 [Wikimedia Commons 授權照片](tests/fixtures/mode1/web/SOURCES.md)加入本機紀錄，再問「遙控器在哪裡」。結果依實際偵測而定，較新的上傳紀錄可能優先顯示。
+
 本機模式一可上傳照片或短影片，填寫地點並偵測儲存後再查詢。可試用 `tests/fixtures/mode1/desk.png` 查詢「遙控器」。
 兩種啟動方式都能在模式二上傳圖片，或展開「從短影片擷取影像」，選擇前 60 秒內的時間，按「擷取影像」後再增強。請只使用經同意且已去除個資的素材。
 
-若僅需確認介面可無錯建置（不開啟本機 HTTP 伺服器）：
+使用 `python -m findsee.mode1 --camera 0 --location desk` 時，需另加 `--interval-seconds` 並指定秒數才會定時拍攝。設定檔中的 300 秒不會自動啟動計時器。Gradio 在本機暫存完整上傳檔案，正常結束時會嘗試清除；程式中斷時，即使目擊紀錄已過期，暫存檔仍可能留存。
+
+若僅需確認離線示範介面可建置（不需權重，也不開啟本機 HTTP 伺服器）：
 
 ```powershell
 $env:PYTHONPATH = "src;."
-conda run -n findsee --no-capture-output python -m findsee.app --no-launch
+conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo --no-launch
 ```
 
 ### 2. 執行單元與契約測試

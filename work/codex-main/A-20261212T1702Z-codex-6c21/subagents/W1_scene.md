@@ -1,0 +1,5 @@
+# W1 blind scene tests
+
+1. Read project rules. Never open mode1/scene.py or mode1/ui.py. Write tests/mode1/test_scene.py and W1_record.md beside this brief only. ASCII Python with comments and docstrings.
+2. Build real app with injected LocalBackend, fake detector and isolated tmp_path FINDSEE_DATA_DIR. Find load_demo_scene callback in demo.fns, takes no inputs, returns status, recent rows, "", None, None, "". No inference on build. Click twice. Five captures per click in script order, use fake predictions by call order to prove actual detections drive last_seen including missed labels. Check timestamps ordered, retained, status includes 5, detected labels and example question. Demo backend must lack callback.
+3. No server, model, camera, network, .env, installs, git mutations or delegation. Run conda run -n findsee --no-capture-output python -B -m pytest -q -p no:cacheprovider --basetemp work/tmp/A-20261212T1702Z-codex-6c21/worker tests/mode1/test_scene.py with PYTHONPATH=src;. GRADIO_ANALYTICS_ENABLED=False once implementation ready. Record counts and limits then hand back.

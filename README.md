@@ -60,10 +60,16 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    ```
    Mode 1 defaults to local uploads (user decision 2026-12-13, temporary for team demo testing).
    Without the weights, run `conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo`.
+   For a weight-free startup check, use `python -m findsee.app --mode1 demo --no-launch` in conda `findsee`.
+   In local Mode 1 click **載入示範場景** to index five [credited Wikimedia Commons photos](tests/fixtures/mode1/web/SOURCES.md)
+   in local history, then ask **遙控器在哪裡**. The app uses real predictions. A more recent upload can take precedence.
    In local Mode 1 upload a photo or short video, enter a room, save and ask
    about an item. Try `tests/fixtures/mode1/desk.png` and ask for "remote". See [setup](docs/project/ENVIRONMENT.md).
    With either backend, Mode 2 accepts an image or a short video. Expand **從短影片擷取影像**, select a time
    within the first 60 seconds, press **擷取影像**, then enhance the still. Use only permitted, de-identified media.
+   Timed camera capture requires an explicit `--interval-seconds` with `python -m findsee.mode1 --camera 0 --location desk`.
+   The 300-second configuration constant does not start a timer. Gradio caches full uploads locally.
+   Normal exit attempts cleanup. Interrupted sessions can leave cached files even after indexed snapshots expire.
 
 5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads
    `CLAUDE.md` and the hooks; Codex reads `AGENTS.md`; Gemini reads `GEMINI.md`. Check the guard once per machine:
