@@ -30,6 +30,19 @@ E0 run), W2 (`eval/eval_mode1_detect.py`), W3 (blind tests).
 | 15:53 | Commits `8195c8d` (B-01) and `0479d6d` (B-03); clean `git archive` export: 1325 passed, 4 failed (in-repo basetemp git/ignore tests, unrelated); working tree full suite: 1346 passed, same 4 failed |
 | 15:56 | E0 records `20261212T155616Z_A_mode1-detect-synthetic`, `20261212T155647Z_A_mode1-detect-web` (git `0479d6d+dirty` from the preserved Gemini edits; model sha256 `9b2c17ab...` matches the 14-47 log) |
 
+## Round A3 (LANES 3, 2026-12-12 16:14-16:50 UTC; user: do items 1-4, then video upload, then Codex lanes)
+
+| UTC | Event |
+|---|---|
+| 16:14 | LANES 3.1-3.3, demo script fixture; W5 (last-seen eval) and W6 (box helper) launched |
+| 16:15-16:25 | L: prompt variant (remote/phone wording) worse, dropped; CLIP re-check probe (`clip_probe.py`) -> `ClipVerifier` at p >= 0.9, off by default; budget probe (`budget_probe.py`): detect 112.7 ms, with CLIP 211.8 ms; JPEG q75/85/95 = 60/87/170 KB per 720p frame; write+fsync+record 35 ms |
+| 16:24 | User: video upload for member demos -> LANES 3.4; W6 done (30 tests); W7 (blind video tests) launched; L implemented `index_video` + UI panel |
+| 16:27 | User: Codex usage is back -> Codex lane C-A3 (LANES 3.5) sent to its thread; user: let Codex notify -> told it to message this thread |
+| 16:28-16:35 | W5 done (54 tests, oracle demo 8/8); W7 done (19/19 against the implementation); model demo 7/8 (glasses at frame edge) |
+| 16:36 | Codex C-A3: loopback E2E passed (photo, 10 s MP4 and AVI, handoff HTTP 200); 8 findings; 7 applied, #7 deferred; regression tests added |
+| 16:37 | User: sync remote, check PRs, merge plan -> delegated to Codex (C-A4) at the user's request; Codex wrote `MERGE_PLAN.md` |
+| 16:40-16:50 | Commits `73c1504`, `109f804`, `262c5c7`, `71eb783` (tagged subjects per the user's memory-only preference); records `20261212T164218Z`, `164255Z`, `164307Z`, `164346Z`; 372 tests pass with local weights |
+
 ## Next
 
 1. Dev photos (B-01 E1): 20+ own consented photos of the seven items, boxed in the LANES 1.2 format with

@@ -72,3 +72,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-12T16:05Z - Mode 1 detection report and storage recovery (Claude MAIN, part A)
 - (claude) Took over from Codex with Claude workers only (W2 harness, W3 and W4 blind tests). `eval/eval_mode1_detect.py` reports per-item recall/precision at IoU 0.5 (`8195c8d`); `MemoryStore.prune` now removes expired orphan JPEGs and survives locked files (`0479d6d`). 265 tests pass with local weights. E0 only: synthetic recall 0.75 (occluding remote missed); nine public web photos recall 0.50, precision 0.50, mostly remote/phone confusion (`20261212T155647Z_A_mode1-detect-web`). Own dev photos with boxes are needed for E1 (`change_log/2026-12-12_15-26_part-a-mode1-detect-report.md`).
+
+## 2026-12-12T16:50Z - Mode 1 round A3: video upload, last-seen evaluation, box helper (Claude MAIN lead + Codex MAIN, part A)
+- (claude) Short-video upload in the Mode 1 UI for member demos (`73c1504`), scripted last-seen evaluation and demo (`109f804`; oracle 8/8, model 7/8, `20261212T164346Z_A_mode1-lastseen-model-web`), box helper for dev photos (`262c5c7`), optional CLIP re-check (off by default; web 0.67/0.67, synthetic worse). 372 tests pass with local weights; E0 only (`change_log/2026-12-12_16-14_part-a-mode1-round-a3.md`).
+- (codex) Loopback E2E of photo and MP4/AVI upload with Mode 2 handoff passed; 8 review findings, 7 applied (`work/codex-main/A-20261212T1527Z-codex-5cd3/HANDBACK.md`). PR merge plan for #1/#2 in `MERGE_PLAN.md` there, awaiting the user.

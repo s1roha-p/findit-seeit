@@ -174,6 +174,148 @@ to the files). Allowed tier: `E0` only (default `E0`); `sha256` required on ever
 consented sessions). The lead edited `eval/eval_mode1_detect.py` and W3's constant test and added
 `test_main_web_split_e0_only_and_pinned`.
 
+## 3. Round A3 (2026-12-13; user: "do" items 1-4; no webcam on this laptop; Part B belongs to another member)
+
+Do not change Part B's or Part D's interfaces. No camera, no new personal data.
+
+### 3.1 `eval/eval_mode1_lastseen.py` (lane W5 implements and tests)
+
+Purpose: the protocol's Mode 1 "last-seen accuracy" (share of scripted queries whose answered location matches the
+ground truth), through the real app path `AppController(backend=LocalBackend(store, detector=...)).ask_mode1(q)`.
+It doubles as the scripted demo.
+
+Script file (UTF-8 JSON):
+
+```text
+{"version": 1,
+ "annotations": "<repo-relative annotation file, LANES 1.2 format>",
+ "steps": [
+   {"capture": {"image": "<a `file` listed in that annotation file>", "location": "<room>", "minutes_ago": 120}},
+   {"ask": {"question": "<text>", "expect_item": "<ITEM_SYNONYMS key> | null", "expect_location": "<room> | null"}}
+ ]}
+```
+
+- `load_script(path, *, image_root) -> dict` validates (`ValueError`): version int 1; `annotations` a relative POSIX path
+  without `..`; `steps` a non-empty list; each step an object with exactly one key `capture` or `ask`; capture keys
+  exactly `image`, `location` (non-empty str after strip), `minutes_ago` (int, not bool, `0 <= m < 1440`, so inside
+  the 24-hour retention); two captures with the same `minutes_ago` are rejected; `image` must be a `file` of the
+  annotation file; ask keys exactly `question` (str), `expect_item` (`null` or an `ITEM_SYNONYMS` key, normalised to
+  the canonical item), `expect_location` (`null` or non-empty str); at least one ask. All captured images must have
+  the same annotation `split`, and a `sha256`.
+- `run_script(script, *, detections, detector=None, data_dir) -> dict`: `detections` is `"oracle"` (annotation objects
+  as `Detection(label, 1.0, box)`) or `"model"` (`detector.detect(frame)` at the default threshold on the decoded
+  saved JPEG). Uses a fresh store under `data_dir` (sets `FINDSEE_DATA_DIR` for the run and restores it after).
+  Steps run in list order with one fixed `start = datetime.now(timezone.utc)`. A capture verifies the image sha256,
+  writes the image as a JPEG named like `capture._save_frame` (`<UTC %Y%m%dT%H%M%S%f>Z_0.jpg`,
+  `taken_at = start - minutes_ago`, camera `"0"`, location as given) into the store's snapshot directory and calls
+  `MemoryStore.record`. An ask calls `ask_mode1(question)`; `got_item` = `answer.query.item`, `got_location` =
+  `answer.sighting.snapshot.location` or `None`; `intent_ok` = `got_item == expect_item`; `location_ok` =
+  `got_location == expect_location`; `correct` = both.
+- Returns `{"n_captures", "n_queries", "intent_accuracy", "location_accuracy", "lastseen_accuracy", "per_query": [...]}`;
+  accuracies are shares in `[0, 1]` over all queries (`lastseen_accuracy` = share `correct`); `per_query` rows hold
+  `index`, `question_ascii` (question with non-ASCII as `\uXXXX`), `expect_item`, `got_item` (ASCII keys from
+  `eval_mode1_detect.ITEM_KEYS` or `null`), `expect_location`, `got_location`, `intent_ok`, `location_ok`, `correct`.
+- `main(argv=None, *, detector_factory=None) -> int`:
+  `--script PATH [--image-root DIR] --detections {oracle,model} [--tier {E0,E1}] [--write-record] [--results-dir DIR]
+  [--data-dir DIR] [--keep-store]`. Default `--data-dir` is a new folder under `work/tmp/lastseen-<UTC stamp>/`;
+  it is deleted after the run unless `--keep-store`. Tier: `oracle` -> `E0` only; `model` with split `synthetic` or
+  `web` -> `E0`; `model` with `dev` -> `E1` (or `E0`); split `test` -> exit 2 (not supported yet). The detector
+  factory is called once, only for `model`, after validation. Prints one ASCII JSON object; record part `A`, id slug
+  `mode1-lastseen-<detections>-<split>`, `config` with at least `detections`, `score_threshold`, `script`,
+  `script_sha256`; usage/validation errors -> stderr, exit 2, nothing written.
+- Unspecified: message texts; key order; extra record fields; how the JPEG is encoded (quality).
+
+Demo script fixture (lead): `tests/fixtures/mode1/lastseen_demo.json` on the web photos.
+
+### 3.2 `scripts/annotate_mode1.py` (lane W6 implements and tests)
+
+Helps members box their own photos into the LANES 1.2 format. Subcommands, `main(argv=None) -> int` (0 ok, 2 error,
+message on stderr):
+
+- `init --images DIR --split {synthetic,dev,test,web} --session S --out PATH [--image-root ROOT]`: every `*.jpg`,
+  `*.jpeg`, `*.png` (case-insensitive) directly in DIR, sorted; `file` relative to ROOT (default repo root) in POSIX
+  form; `sha256` of the bytes; `objects: []`. Refuses an existing `--out`, an empty folder, an image outside ROOT, and
+  any image with EXIF (`eval.manifest.has_image_exif`; message points to `scripts/build_manifest.py sanitize`).
+- `add --annotations PATH --file F --label L --box x1,y1,x2,y2 [--image-root ROOT]`: label must be an
+  `ITEM_SYNONYMS` key (stored as given); box four ints, half-open, inside the image; `file` must exist in the file.
+- `remove --annotations PATH --file F --index N`: removes object N of that image.
+- `draw --annotations PATH --file F --label L [--image-root ROOT]`: opens `cv2.selectROIs` on the image (scaled to fit
+  1280 px, boxes scaled back, rounded outward, clipped); appends every non-empty box; Esc with no box changes nothing.
+- `preview --annotations PATH --out DIR [--image-root ROOT]`: writes one PNG per image with boxes and ASCII item keys;
+  `config.ensure_safe_derived_output` must accept every output (photos from `data/raw/` preview only into
+  `data/private/`).
+- `status --annotations PATH`: ASCII counts per item key and the files with no objects.
+- Every write re-validates the whole file with `eval.eval_mode1_detect.load_annotations` before replacing it
+  (write to a temp file in the same folder, then `os.replace`), ASCII JSON (`ensure_ascii=True`, indent 2).
+- Tests: `tests/test_annotate_mode1.py`, tmp_path only; `draw` tested with a monkeypatched `cv2.selectROIs` and
+  `cv2.imshow`/`destroyAllWindows`; no window is opened in tests.
+
+### 3.3 Lead lanes
+
+- Item 3, remote/phone confusion: optional per-item prompt variants and an optional CLIP re-check of each detection
+  in `src/findsee/mode1/detect.py`, default behaviour unchanged; harness options in `eval/eval_mode1_detect.py`;
+  E0 comparison on `web` only (no tuning claim; dev photos decide).
+- Item 4, P-3 budget: E0 timing of `Detector.detect` and JPEG encode/write on this CPU (scratch script, numbers in
+  the change log).
+
+| Lane | Owner | Writes only |
+|---|---|---|
+| W5 | `stage-runner` | `eval/eval_mode1_lastseen.py`, `tests/eval/test_eval_mode1_lastseen.py`, `subagents/W5_record.md`, `work/tmp/A-20261212T1526Z-claude-08d5/W5/**` |
+| W6 | `stage-runner` | `scripts/annotate_mode1.py`, `tests/test_annotate_mode1.py`, `subagents/W6_record.md`, `work/tmp/A-20261212T1526Z-claude-08d5/W6/**` |
+| L | lead | `src/findsee/mode1/detect.py`, `eval/eval_mode1_detect.py`, `tests/mode1/**`, `tests/eval/test_eval_mode1_detect.py`, `tests/fixtures/mode1/**`, docs, records, coordination files |
+
+### 3.4 Short video upload for member demos (user request 2026-12-13; lead implements, W7 tests blind)
+
+`findsee.mode1.backend`:
+
+- `VIDEO_SAMPLE_SECONDS = 1.0`, `VIDEO_MAX_SECONDS = 60.0`, `VIDEO_MAX_SIDE = 1280`.
+- `class VideoIndexResult(NamedTuple)`: `detections: list[Detection]` (best per label, labels in first-seen
+  order), `frames_sampled: int`, `frames_saved: int`, `truncated: bool`.
+- `LocalBackend.index_video(path, location) -> VideoIndexResult`:
+  - `location` must be a non-empty string (`ValueError`). Prunes expired snapshots first, like `index_photo`.
+  - Opens `cv2.VideoCapture(str(path))`; not opened, or no decodable frame at all -> `ValueError`; the capture is
+    always released.
+  - Reads frames in order. A frame is sampled when its timestamp (`CAP_PROP_POS_MSEC` after the read; if that is not
+    positive and increasing, `frame_index / fps`; if fps is not positive, `frame_index / 30`) has reached the next
+    sample time (0 s, 1 s, 2 s ...). Reading stops at the first frame whose time exceeds `VIDEO_MAX_SECONDS`
+    (`truncated = True`).
+  - Each sampled frame is downscaled with `INTER_AREA` so its longer side is at most `VIDEO_MAX_SIDE` (never
+    upscaled), then passed to the shared detector (same lazy `Detector()` and inference lock as photos).
+  - Per label, the detection with the highest score wins (ties: the earlier frame). Each frame that holds at least one
+    winner is saved once through `capture.save_web_frame(frame, location)` and recorded with only its winning
+    detections, so every label maps to exactly one saved snapshot. Frames with no winner are not stored.
+    `frames_saved` = number of saved frames. A video with no detections stores nothing and returns empty.
+  - If detection or storage fails, every JPEG this call created is deleted before the error propagates.
+  - The uploaded video file itself is never copied or kept.
+- `ui.build_memory_panel`: a `gr.Video` upload (sources `["upload"]`) and a button in the same panel; status text
+  reports sampled/saved frames, found items and truncation; clears the previous answer like the photo path.
+
+Unspecified (do not assert): status wording; exact sample frames chosen when timestamps jitter by less than a frame;
+JPEG quality; log messages; order of saved frames on disk.
+
+W7 (`stage-runner`, blind to `backend.py` changes) writes only `tests/mode1/test_video_upload.py`,
+`subagents/W7_record.md`, `work/tmp/A-20261212T1526Z-claude-08d5/W7/**`. Synthetic videos are written with
+`cv2.VideoWriter` (MJPG in `.avi`) under `tmp_path`; the detector is a fake with `detect(image)`.
+
+### 3.5 Codex lane C-A3 (Codex MAIN `A-20261212T1527Z-codex-5cd3`, own T3 thread; user: Codex usage is back)
+
+Writes only `work/codex-main/A-20261212T1527Z-codex-5cd3/**`, scratch `work/tmp/A-20261212T1527Z-codex-5cd3/**`,
+and the last cell of its workboard row. Never edits source, tests, fixtures, docs, PROGRESS or BACKLOG, never runs
+git commands that change anything (no add/commit/push/stash/checkout), never touches `data/` outside its own
+`FINDSEE_DATA_DIR` scratch, never uses a camera.
+
+1. End-to-end (E0, loopback 127.0.0.1:7864, `FINDSEE_DATA_DIR` = its scratch): start
+   `python -m findsee.mode1 --port 7864`; build a short synthetic video (about 10-20 s, OpenCV `VideoWriter`, mp4v
+   `.mp4` and MJPG `.avi`) from the `tests/fixtures/mode1/web/*.jpg` photos (no people); upload a photo and each
+   video through the UI's HTTP API (gradio_client or the HTTP endpoints); then ask "phone", "remote", "cup", "keys"
+   and hand a found item to Mode 2; record status texts, table rows, HTTP codes, timings, and whether the browser
+   `gr.Video` path delivers a file path the backend can read. Stop the server it started (by its own PID) at the end.
+2. Read-only review of the uncommitted round A3 code: `src/findsee/mode1/{backend,ui,detect}.py` (diff against
+   `ebeda8b`), `eval/eval_mode1_lastseen.py`, `scripts/annotate_mode1.py`, `eval/eval_mode1_detect.py --verify`,
+   against LANES 3.1-3.4, CLAUDE.md and DATA_POLICY.md. Findings ranked, each with file:line, a failure scenario and
+   a suggested fix; the lead decides and applies.
+3. Hand-back: `work/codex-main/A-20261212T1527Z-codex-5cd3/HANDBACK.md` (and its final message).
+
 ## 2. Lanes
 
 | Lane | Owner | Writes only | Budget |
