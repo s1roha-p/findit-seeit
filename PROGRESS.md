@@ -62,3 +62,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
 - (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.
+## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
+- (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
+  (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter
+  `docs/project/RESEARCH_ADVISOR_GEMINI.md`; `change_log/2026-12-03_17-02_gemini-research-advisor.md`.
+- (claude) The user applied the harness patch named in that change log (guard R4), so `AGENT_ADVISOR.md` and the
+  shared research skill and workflow name the role too; proposed commissions P-1 to P-5 are in `work/BACKLOG.md`.

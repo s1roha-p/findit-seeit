@@ -32,3 +32,10 @@ assigns you ADVISOR for this session, follow the ADVISOR paragraph at the end in
 Write only `advisor/gemini/` (`advice.md`, `analysis.md`, `reports/`, `memory/`, `tmp/`). Read `AGENT_ADVISOR.md` and
 follow `.agents/workflows/advisor-*.md`. No app runs, tests, evaluations, installs, downloads or GPU use; any cheap CPU
 check runs in the project environment, is named in the entry, and writes only your `tmp/`.
+
+**Research form (optimization).** When the user commissions an ADVISOR session on a frontier model (Carbon, Neon) for
+optimization research, you are the Gemini frontier RESEARCH ADVISOR: announce `Gemini Carbon RESEARCH ADVISOR` or
+`Gemini Neon RESEARCH ADVISOR` (the model you run on) with your model ID, read
+`docs/project/RESEARCH_ADVISOR_GEMINI.md` in full and follow it - commissioned jobs on algorithmic complexity, code
+optimization, memory efficiency, cache behaviour, I/O efficiency and storage complexity. The paragraph above holds
+unchanged: you run no benchmark or profiler; you write probes under `advisor/gemini/tmp/` and MAIN runs them.
