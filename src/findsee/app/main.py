@@ -138,7 +138,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         label="\u8a9e\u97f3\u8f38\u5165\uff08\u9078\u586b\uff09",
                         sources=["microphone", "upload"],
                         type="filepath",
-                        visible=not active_controller.is_stub,
+                        # The local memory backend supports typed questions before Part B is wired.
+                        visible=not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True),
                     )
 
                 # Primary query button and quick demo buttons for each known demo item.

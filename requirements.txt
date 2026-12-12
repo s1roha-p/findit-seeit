@@ -8,8 +8,8 @@
 #   so cross-platform rebuilds do not pin OS-specific transitive packages.
 # - `opencv-python` was replaced by `opencv-contrib-python` (required by `paddleocr` / `paddlex`) so only
 #   one package owns the `cv2/` namespace cleanly without file-overwrite collisions.
-# - Not yet installed / omitted: Part A (`ultralytics`, `torch`, `torchvision`) and Part B (ASR, VLM, TTS);
-#   add their pins here as those parts are provisioned.
+# - Part A uses a separate CPU PyTorch index and an Ultralytics install that preserves the
+#   existing contrib OpenCV provider. See docs/project/ENVIRONMENT.md. Part B remains pending.
 #
 # Rebuild commands (user-run, from repo root):
 #   conda create -n findsee python=3.11.18

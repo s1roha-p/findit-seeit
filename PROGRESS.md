@@ -62,3 +62,6 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
 - (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.
+
+## 2026-12-12T14:56Z - Mode 2 viewer and local Mode 1 (Codex MAIN, D/A)
+- (codex) Published enhanced image zoom and pan in PR #2 above draft #1. Started one-shot Mode 1 capture, YOLO-World, SQLite lookup and handoff on `part-a/mode1`. 90 tests passed in conda findsee. CPU model returned no detections at 0.30 on the three synthetic demo scenes. Real-photo evaluation pending. See `change_log/2026-12-12_14-47_part-a-mode1.md`.

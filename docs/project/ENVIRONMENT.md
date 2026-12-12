@@ -3,10 +3,23 @@
 **Status: partially verified (updated 2026-12-01; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`).**
 `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
 `paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
-conda `findsee` on the Windows 10 laptop below. Part A (`ultralytics`, `torch`) and Part B (ASR/VLM/TTS)
+conda `findsee` on the Windows 10 laptop below. Part B (ASR/VLM/TTS)
 packages remain unverified proposals. When a member sets up a machine, record what was actually installed in the
 machine table below; package changes are the user's (the guard denies `pip` / `conda` / `uv` package changes from an
 agent session, `CLAUDE.md` rule 5.5).
+
+## Mode 1 CPU detector
+
+On 2026-12-12 the Windows laptop imported `torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`,
+`ultralytics==8.4.235`, CLIP and OpenCV 4.10.0 together. The CPU NMS check passed.
+After installing the base requirements, use these commands in `findsee`. The final command
+keeps PaddleOCR's existing `opencv-contrib-python` as the sole provider of `cv2`.
+
+```powershell
+python -m pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install matplotlib polars nvidia-ml-py ultralytics-thop ultralytics-platform "git+https://github.com/ultralytics/CLIP.git"
+python -m pip install --no-deps ultralytics==8.4.235
+```
 
 ## Project environment (critical instruction 3)
 

@@ -1,0 +1,114 @@
+"""SQLite last-seen index for local Mode 1 JPEG snapshots."""
+
+from collections.abc import Iterable
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+import sqlite3
+
+from findsee.config import get_snapshots_dir
+from findsee.types import Detection, Sighting, Snapshot
+
+
+def _utc_key(value: datetime) -> str:
+    """Use one sortable UTC representation even for mixed source time zones."""
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ValueError("expected a timezone-aware timestamp")
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+class MemoryStore:
+    """Persist one row per snapshot and one per detection, including empty captures."""
+
+    def __init__(self) -> None:
+        """Initialize a runtime-only database shared by camera and UI processes."""
+        self.directory = get_snapshots_dir().resolve()
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.database = self.directory.parent / "mode1.sqlite3"
+        with closing(self._connect()) as db:
+            # WAL lets the UI query the previous capture while a new one is recorded.
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS snapshots (
+                    name TEXT PRIMARY KEY, taken TEXT NOT NULL, location TEXT NOT NULL,
+                    camera TEXT NOT NULL, pending_delete INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS detections (
+                    name TEXT REFERENCES snapshots(name) ON DELETE CASCADE,
+                    label TEXT NOT NULL, score REAL NOT NULL,
+                    x1 INTEGER, y1 INTEGER, x2 INTEGER, y2 INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS by_label ON detections(label, name);
+                CREATE INDEX IF NOT EXISTS by_time ON snapshots(taken);
+            """)
+
+    def _connect(self) -> sqlite3.Connection:
+        """Open a short-lived thread-local connection with cascade deletion enabled."""
+        db = sqlite3.connect(self.database)
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    def _path(self, name: str) -> Path:
+        """Limit read and prune operations to plain JPEG files in this store."""
+        path = self.directory / name
+        if path.name != name or path.suffix.lower() != ".jpg" or path.is_symlink():
+            raise ValueError("expected a local snapshot JPEG filename")
+        return path
+
+    def record(self, snapshot: Snapshot, detections: Iterable[Detection]) -> None:
+        """Atomically replace detections on a retry for the same immutable capture."""
+        name = snapshot.path.name
+        path = self._path(name)
+        if snapshot.path.absolute() != path:
+            raise ValueError("snapshot must belong to the runtime snapshot directory")
+        metadata = (_utc_key(snapshot.taken_at), snapshot.location, snapshot.camera_id)
+        # Materialize model output before taking the write lock.
+        rows = [(name, item.label, item.score, *item.box) for item in detections]
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            prior = db.execute(
+                "SELECT taken, location, camera, pending_delete FROM snapshots WHERE name=?", (name,)
+            ).fetchone()
+            if prior is not None and prior != (*metadata, 0):
+                raise ValueError("snapshot identity changed or deletion is pending")
+            db.execute(
+                "INSERT OR IGNORE INTO snapshots(name, taken, location, camera) VALUES (?, ?, ?, ?)",
+                (name, *metadata),
+            )
+            db.execute("DELETE FROM detections WHERE name=?", (name,))
+            db.executemany("INSERT INTO detections VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
+    def last_seen(self, item: str) -> Sighting | None:
+        """Return the newest available sighting, breaking same-frame ties by confidence."""
+        with closing(self._connect()) as db:
+            results = db.execute("""
+                SELECT name, taken, location, camera, score, x1, y1, x2, y2
+                FROM snapshots JOIN detections USING(name)
+                WHERE label=? AND pending_delete=0
+                ORDER BY taken DESC, score DESC, name DESC, detections.rowid
+            """, (item,))
+            for name, taken, location, camera, score, x1, y1, x2, y2 in results:
+                # A manually removed capture should not hide older available sightings.
+                path = self._path(name)
+                if path.is_file():
+                    snapshot = Snapshot(path, datetime.fromisoformat(taken), location, camera)
+                    return Sighting(snapshot, Detection(item, score, (x1, y1, x2, y2)))
+        return None
+
+    def prune(self, older_than: datetime) -> int:
+        """Hide expired captures first, then remove JPEGs with retryable deletion markers."""
+        cutoff = _utc_key(older_than)
+        with closing(self._connect()) as db:
+            with db:
+                db.execute("UPDATE snapshots SET pending_delete=1 WHERE taken < ?", (cutoff,))
+            # A crash or a locked file leaves a durable marker for the next prune.
+            removed = 0
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                pending = db.execute("SELECT name FROM snapshots WHERE pending_delete=1").fetchall()
+                for (name,) in pending:
+                    self._path(name).unlink(missing_ok=True)
+                    removed += db.execute("DELETE FROM snapshots WHERE name=?", (name,)).rowcount
+            return removed

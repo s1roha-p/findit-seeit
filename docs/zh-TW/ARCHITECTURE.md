@@ -3,7 +3,9 @@
 > **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/ARCHITECTURE.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
-**目前狀態。** 模式二處理流程、即時攝影機檢視、展示用 CLI、攝影機效能基準測試與評估工具均已實作完成。Part D Round 8 新增了共用設定與資料型別，以及含離線模式一展示後端的 Gradio 應用程式外殼，並接通模式二影像增強、ROI 銜接與符合用藥安全的 OCR 路徑。下方所列 Round 8 介面遵循已凍結的開發車道契約，並待整合驗證。規劃中的正式版拍攝、偵測、記憶庫與語音介面則遵循 [`WORK_SPLIT.md`](WORK_SPLIT.md)。
+**目前狀態。** 模式二處理流程、即時攝影機檢視、展示用 CLI、攝影機效能基準測試與評估工具均已實作完成。Part D Round 8 新增了共用設定與資料型別，以及含離線模式一展示後端的 Gradio 應用程式外殼，並接通模式二影像增強、ROI 銜接與符合用藥安全的 OCR 路徑。Part A 已支援本機文字查詢、單次拍攝、YOLO-World 偵測與 SQLite 最後目擊紀錄查詢。定時拍攝及語音整合尚待完成。
+
+在專案根目錄開啟 PowerShell，啟用 conda `findsee` 後設定 `$env:PYTHONPATH='src;.'`，再執行 `python -m findsee.mode1 --port 7863` 查詢本機紀錄。加上 `--camera 0 --location desk` 可在開啟介面前拍攝一張已取得同意的照片。拍攝功能需要 `models/yolov8s-worldv2.pt` 和 `models/clip/ViT-B-32.pt`。系統會在啟動、拍攝與查詢時清除過期照片。`python -m findsee.app` 仍使用離線示範資料。
 當程式碼與本文件不一致時，一律以程式碼為準並回頭修正本文件（`CLAUDE.md` 規則 5.13）。
 
 ## 資料流

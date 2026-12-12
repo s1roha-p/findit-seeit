@@ -4,7 +4,17 @@
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
 **狀態：部分已驗證（2026-12-01 更新；Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` 已於 `requirements.txt` 鎖定版本）。**
-`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part A（`ultralytics`、`torch`）與 Part B（ASR／VLM／TTS）套件目前仍為尚未驗證之建議清單。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
+`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part B（ASR／VLM／TTS）套件目前仍為尚未驗證之建議清單。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
+
+## 模式一 CPU 偵測器
+
+2026-12-12 已在 Windows 筆電同時匯入 `torch==2.15.0+cpu`、`torchvision==0.29.2+cpu`、`ultralytics==8.4.235`、CLIP 與 OpenCV 4.10.0，並通過 CPU NMS 檢查。安裝基本相依套件後，在 `findsee` 執行下列指令。最後一行保留 PaddleOCR 使用的 `opencv-contrib-python` 作為唯一的 `cv2` 來源。
+
+```powershell
+python -m pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install matplotlib polars nvidia-ml-py ultralytics-thop ultralytics-platform "git+https://github.com/ultralytics/CLIP.git"
+python -m pip install --no-deps ultralytics==8.4.235
+```
 
 ## 專案環境（關鍵指示 3）
 

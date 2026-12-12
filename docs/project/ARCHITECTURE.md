@@ -3,8 +3,14 @@
 **Status.** The Mode 2 pipeline, live camera view, demo CLI, camera benchmark, and evaluation tools are implemented.
 Part D Round 8 adds shared configuration and types plus a Gradio app shell with an offline Mode 1 demo backend
 and the Mode 2 image enhancement, ROI handoff, and medication-safe OCR paths. The Round 8 interface below
-follows the frozen lane contract pending integration verification. The planned production capture, detection,
-memory, and voice interfaces follow [`WORK_SPLIT.md`](WORK_SPLIT.md).
+follows the frozen lane contract. The Part A entry point supports local text queries, one-shot camera capture,
+YOLO-World inference and SQLite last-seen lookup. Scheduled capture and voice integration are pending.
+
+From the repository root in PowerShell with conda `findsee` active, set `$env:PYTHONPATH='src;.'` and run
+`python -m findsee.mode1 --port 7863` to browse the local index. Add `--camera 0 --location desk` to record
+one permitted frame before opening the UI. Capture requires `models/yolov8s-worldv2.pt` and
+`models/clip/ViT-B-32.pt`. Expired snapshots are pruned on startup, capture and lookup. The standard
+`python -m findsee.app` entry point continues to use the offline demo.
 When the code and this file disagree, follow the code and correct this file (`CLAUDE.md` rule 5.13).
 
 ## Data flow

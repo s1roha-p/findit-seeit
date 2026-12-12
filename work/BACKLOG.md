@@ -21,9 +21,9 @@ Status: OPEN · DOING · DONE · DROPPED (with the reason).
 
 | ID | Item | Review | Part | Status |
 |---|---|---|---|---|
-| B-01 | Test open-vocabulary detection on 20+ own photos of the target items; recall per item (E1) | H1 | A | OPEN |
+| B-01 | Test open-vocabulary detection on 20+ own photos of the target items; recall per item (E1) | H1 | A | DOING - YOLO-World v2 small CPU adapter on `part-a/mode1`. E0 inference on three synthetic demo frames yielded no detections at 0.30. Real photo recall pending. |
 | B-02 | Fallback plan if B-01 recall is poor: label ~100 photos per weak item and fine-tune, or VLM search | H1 | A | OPEN |
-| B-03 | Memory store with `last_seen` and retention; snapshot cadence decided | H2, L3 | A | OPEN |
+| B-03 | Memory store with `last_seen` and retention; snapshot cadence decided | H2, L3 | A | DOING - One-shot capture, JPEGs, SQLite WAL last-seen lookup and two-phase pruning on `part-a/mode1`. E0 synthetic handoff passed. Scheduled capture pending (`A-006` `Q=85` / `300 s` `Decision: USER`). |
 | B-04 | Record 30+ Mandarin test questions (slow speech, TV noise); ASR CER (E1) | H3 | B | OPEN |
 | B-05 | Intent synonyms table and unknown-item answer | H2 | B | OPEN |
 | B-06 | VLM location prompt (one call per question, zh-TW, short); privacy rule written on the slide | H2, H4 | B | OPEN |

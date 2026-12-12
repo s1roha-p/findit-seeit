@@ -1,0 +1,58 @@
+"""Capture a single local camera frame as an exclusively created snapshot."""
+
+from datetime import datetime, timezone
+
+import cv2
+import numpy as np
+
+from findsee.config import get_snapshots_dir
+from findsee.types import Snapshot
+
+
+def take_snapshot(camera_id: str | int, location: str) -> Snapshot:
+    """Read a numbered camera once and save its frame under the runtime snapshot directory."""
+    # Accept only local device indices. Camera identifiers also become filename suffixes.
+    camera = str(camera_id)
+    if not camera.isascii() or not camera.isdecimal() or int(camera) > 2**31 - 1:
+        raise ValueError("camera_id must be a non-negative local camera index")
+    if not isinstance(location, str) or not location.strip():
+        raise ValueError("location must be a non-empty room label")
+
+    # Release the handle on failed reads as well as successful ones.
+    device = cv2.VideoCapture(int(camera))
+    try:
+        if not device.isOpened():
+            raise RuntimeError(f"could not open camera {camera}")
+        ok, frame = device.read()
+        if not ok or frame is None:
+            raise RuntimeError(f"could not read camera {camera}")
+        taken_at = datetime.now(timezone.utc)
+    finally:
+        device.release()
+
+    # Encode before opening the destination. Exclusive creation protects simultaneous captures.
+    ok, encoded = cv2.imencode(".jpg", frame)
+    if not ok:
+        raise RuntimeError("snapshot JPEG encoding failed")
+    directory = get_snapshots_dir().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{taken_at:%Y%m%dT%H%M%S%fZ}_{camera}.jpg"
+    with path.open("xb") as stream:
+        try:
+            stream.write(encoded.tobytes())
+            stream.flush()
+        except OSError:
+            # Windows requires closing the newly created file before unlinking it.
+            stream.close()
+            path.unlink(missing_ok=True)
+            raise
+    return Snapshot(path, taken_at, location.strip(), camera)
+
+
+def read_snapshot(snapshot: Snapshot) -> np.ndarray:
+    """Decode exactly the saved JPEG in BGR order for both detection and display."""
+    encoded = np.frombuffer(snapshot.path.read_bytes(), dtype=np.uint8)
+    image = cv2.imdecode(encoded, cv2.IMREAD_COLOR) if encoded.size else None
+    if image is None:
+        raise ValueError("snapshot is not a decodable image")
+    return image
