@@ -111,8 +111,8 @@ def rgb_to_bgr(image: np.ndarray) -> np.ndarray:
     """
     # Validate shape (H, W, 3), dtype uint8, and minimum dimensions >= 8 px.
     _validate_image(image)
-    # Reverse the last axis (R, G, B -> B, G, R) and force a fresh contiguous allocation.
-    return np.ascontiguousarray(image[..., ::-1]).copy()
+    # Reverse the last axis (R, G, B -> B, G, R) and force one fresh contiguous allocation (C1).
+    return np.array(image[..., ::-1], dtype=np.uint8, copy=True, order="C")
 
 
 def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
@@ -129,8 +129,8 @@ def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
     """
     # Validate shape (H, W, 3), dtype uint8, and minimum dimensions >= 8 px.
     _validate_image(image)
-    # Reverse the last axis (B, G, R -> R, G, B) and force a fresh contiguous allocation.
-    return np.ascontiguousarray(image[..., ::-1]).copy()
+    # Reverse the last axis (B, G, R -> R, G, B) and force one fresh contiguous allocation (C1).
+    return np.array(image[..., ::-1], dtype=np.uint8, copy=True, order="C")
 
 
 def draw_sighting_box(image_bgr: np.ndarray, detection: Detection) -> np.ndarray:
@@ -873,7 +873,7 @@ class AppController:
         # Execute optional OCR lazily on the unmodified center crop matching preset.zoom (A-013),
         # keeping thin Zh-TW strokes uncorrupted by binary_dark/sharpen filters plus B-17 disclaimer.
         if run_ocr:
-            ocr_crop_bgr: np.ndarray = _crop_center(image_bgr, preset.zoom).copy()
+            ocr_crop_bgr: np.ndarray = _crop_center(image_bgr, preset.zoom)
             crop_h, crop_w = ocr_crop_bgr.shape[:2]
             if crop_h < MIN_SIDE or crop_w < MIN_SIDE:
                 ocr_crop_bgr = cv2.resize(

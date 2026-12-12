@@ -175,6 +175,7 @@ def benchmark_camera_stream(
     draw_overlay: bool = True,
     clock: Callable[[], float] = time.perf_counter,
     preset_overrides: Mapping[str, Preset] | None = None,
+    stage_breakdown: bool = False,
 ) -> dict[str, object]:
     """Benchmark Mode 2 processing latency on a live or fake camera capture stream.
 
@@ -216,6 +217,8 @@ def benchmark_camera_stream(
         raise TypeError(f"cap_to_requested must be a bool; got {type(cap_to_requested).__name__}")
     if not isinstance(draw_overlay, bool):
         raise TypeError(f"draw_overlay must be a bool; got {type(draw_overlay).__name__}")
+    if not isinstance(stage_breakdown, bool):
+        raise TypeError(f"stage_breakdown must be a bool; got {type(stage_breakdown).__name__}")
     # Ensure the injected or default clock is callable before any capture reads.
     if not callable(clock):
         raise TypeError(f"clock must be callable; got {type(clock).__name__}")
@@ -275,6 +278,10 @@ def benchmark_camera_stream(
         loop_ms_samples: list[float] = []
         # Timed enhance() latency samples (milliseconds per frame; empty for "raw").
         enhance_ms_samples: list[float] = []
+        # Optional per-stage loop breakdown samples (populated only when stage_breakdown is True).
+        read_ms_samples: list[float] = []
+        fit_ms_samples: list[float] = []
+        overlay_ms_samples: list[float] = []
         # Capture and processed dimensions observed during timed iterations for this mode.
         mode_cap_w: int = 0
         mode_cap_h: int = 0
@@ -285,7 +292,13 @@ def benchmark_camera_stream(
             # Start end-to-end iteration timer (seconds).
             t0 = clock()
             # Grab one frame; fail fast with RuntimeError if the stream drops or returns None.
-            ok, frame = capture.read()
+            if stage_breakdown:
+                r0 = clock()
+                ok, frame = capture.read()
+                r1 = clock()
+                read_ms_samples.append((r1 - r0) * 1000.0)
+            else:
+                ok, frame = capture.read()
             if not ok or frame is None:
                 raise RuntimeError(
                     f"camera read() failed during timed run for mode {mode!r} at frame {frame_idx}"
@@ -295,10 +308,20 @@ def benchmark_camera_stream(
             # Raw capture dimensions in pixels (shape is (H, W, 3)).
             raw_h, raw_w = int(frame.shape[0]), int(frame.shape[1])
             # Apply aspect-preserving downscale cap only when enabled and capture exceeds requested bounds.
-            if cap_to_requested and (raw_w > max_width or raw_h > max_height):
-                proc = fit_frame_size(frame, max_width, max_height)
+            if stage_breakdown:
+                if cap_to_requested and (raw_w > max_width or raw_h > max_height):
+                    f0 = clock()
+                    proc = fit_frame_size(frame, max_width, max_height)
+                    f1 = clock()
+                    fit_ms_samples.append((f1 - f0) * 1000.0)
+                else:
+                    proc = frame
+                    fit_ms_samples.append(0.0)
             else:
-                proc = frame
+                if cap_to_requested and (raw_w > max_width or raw_h > max_height):
+                    proc = fit_frame_size(frame, max_width, max_height)
+                else:
+                    proc = frame
             # Effective processed dimensions in pixels (shape is (proc_h, proc_w, 3)).
             proc_h, proc_w = int(proc.shape[0]), int(proc.shape[1])
 
@@ -320,7 +343,13 @@ def benchmark_camera_stream(
                     else None
                 )
                 # Draw ASCII status box onto an in-memory copy; output is discarded after the loop.
-                draw_status(out, _status_text(overlay_label, prev_fps))
+                if stage_breakdown:
+                    o0 = clock()
+                    draw_status(out, _status_text(overlay_label, prev_fps))
+                    o1 = clock()
+                    overlay_ms_samples.append((o1 - o0) * 1000.0)
+                else:
+                    draw_status(out, _status_text(overlay_label, prev_fps))
 
             # End end-to-end iteration timer and record duration in milliseconds.
             t1 = clock()
@@ -344,7 +373,7 @@ def benchmark_camera_stream(
             enhance_p90_ms = float(np.percentile(enhance_ms_samples, 90))
 
         # Store per-mode summary entry matching LANES.md section 1.1 schema.
-        per_mode[mode] = {
+        mode_entry: dict[str, object] = {
             "mode": mode,
             "frames": frames,
             "loop_n": frames,
@@ -356,6 +385,32 @@ def benchmark_camera_stream(
             "capture_size": [mode_cap_w, mode_cap_h],
             "process_size": [mode_proc_w, mode_proc_h],
         }
+        if stage_breakdown:
+            # Include exact read, fit, enhance, and overlay medians/p90s when explicitly enabled (A-001).
+            mode_entry["stage_breakdown"] = {
+                "read_ms": {
+                    "median_ms": float(np.median(read_ms_samples)),
+                    "p90_ms": float(np.percentile(read_ms_samples, 90)),
+                },
+                "fit_ms": {
+                    "median_ms": float(np.median(fit_ms_samples)),
+                    "p90_ms": float(np.percentile(fit_ms_samples, 90)),
+                },
+                "enhance_ms": (
+                    {"median_ms": enhance_median_ms, "p90_ms": enhance_p90_ms}
+                    if preset is not None and enhance_median_ms is not None and enhance_p90_ms is not None
+                    else None
+                ),
+                "overlay_ms": (
+                    {
+                        "median_ms": float(np.median(overlay_ms_samples)),
+                        "p90_ms": float(np.percentile(overlay_ms_samples, 90)),
+                    }
+                    if draw_overlay
+                    else None
+                ),
+            }
+        per_mode[mode] = mode_entry
         # Update overall observed capture and process sizes.
         last_cap_w, last_cap_h = mode_cap_w, mode_cap_h
         last_proc_w, last_proc_h = mode_proc_w, mode_proc_h
@@ -424,6 +479,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-overlay",
         action="store_true",
         help="Disable in-memory status overlay drawing during the benchmark.",
+    )
+    parser.add_argument(
+        "--stage-breakdown",
+        action="store_true",
+        help="Opt in to per-stage read/fit/enhance/overlay timing breakdown in mode summaries.",
     )
     parser.add_argument(
         "--tier",
@@ -518,6 +578,8 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
         }
         if preset_overrides is not None:
             bench_kwargs["preset_overrides"] = preset_overrides
+        if args.stage_breakdown:
+            bench_kwargs["stage_breakdown"] = True
         summary = benchmark_camera_stream(capture, **bench_kwargs)
     finally:
         # Always release the camera handle even if benchmark_camera_stream raises.
@@ -563,6 +625,8 @@ def main(argv: list[str] | None = None, *, results_dir: Path | str | None = None
         }
         if args.denoise is not None:
             record_config["denoise_override"] = args.denoise
+        if args.stage_breakdown:
+            record_config["stage_breakdown"] = True
         # Construct protocol-compliant immutable evaluation record (EVALUATION_PROTOCOL.md section 4).
         record: dict[str, object] = {
             "id": record_id,

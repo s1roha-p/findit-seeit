@@ -40,7 +40,17 @@ for search_path in (str(_REPO_ROOT), str(_REPO_ROOT / "src")):
 from eval import records
 
 # Import the frozen Mode 2 interface defined in LANES.md section 1.
-from findsee.mode2.pipeline import enhance
+from findsee.mode2.pipeline import (  # Current Mode 2 pipeline and internal stages for optional breakdown.
+    _clahe_lab_l,
+    _crop_center,
+    _denoise,
+    _display_binary_dark,
+    _display_color_precomp,
+    _unsharp_mask,
+    _upscale_to,
+    _validate_image,
+    enhance,
+)
 from findsee.mode2.presets import PRESETS, get_preset
 from findsee.types import DENOISE_METHODS, Preset  # Allowed denoisers and validated Preset type.
 
@@ -199,6 +209,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default=None,
         help="Optional comma-separated denoiser names from DENOISE_METHODS to benchmark per preset.",
+    )
+
+    # Opt-in per-stage timing breakdown inside enhance() (default False preserves standard metrics).
+    parser.add_argument(
+        "--stage-breakdown",
+        action="store_true",
+        help="Record per-stage median_ms, p90_ms, and share breakdown in a second pass after whole-pipeline timing.",
     )
 
     # Parse raw CLI arguments into a Namespace.
@@ -408,6 +425,101 @@ def build_synthetic_frame(width: int, height: int, seed: int = 0) -> np.ndarray:
     return np.ascontiguousarray(noisy_frame, dtype=np.uint8)
 
 
+def _measure_stage_breakdown(
+    frame: np.ndarray,
+    preset: Preset,
+    frames: int,
+) -> dict[str, object]:
+    """Time individual Mode 2 pipeline stages over ``frames`` iterations in a dedicated pass."""
+    # Track per-stage durations in milliseconds without polluting whole-enhance() loop timings.
+    stage_names: tuple[str, ...] = (
+        "validate_copy",
+        "crop",
+        "denoise",
+        "clahe",
+        "upscale",
+        "unsharp",
+        "display",
+    )
+    stage_samples: dict[str, list[float]] = {name: [] for name in stage_names}
+    total_samples: list[float] = []
+    in_h, in_w = frame.shape[:2]
+
+    for _ in range(frames):
+        iter_start: float = time.perf_counter()
+
+        # Stage 1: input contract validation.
+        t0: float = time.perf_counter()
+        _validate_image(frame)
+        t1: float = time.perf_counter()
+        stage_samples["validate_copy"].append((t1 - t0) * 1000.0)
+
+        # Stage 2: center crop (allocates private contiguous working copy).
+        t2: float = time.perf_counter()
+        img: np.ndarray = _crop_center(frame, preset.zoom)
+        t3: float = time.perf_counter()
+        stage_samples["crop"].append((t3 - t2) * 1000.0)
+
+        # Stage 3: denoiser on crop.
+        t4: float = time.perf_counter()
+        img = _denoise(img, preset.denoise)
+        t5: float = time.perf_counter()
+        stage_samples["denoise"].append((t5 - t4) * 1000.0)
+
+        # Stage 4: CLAHE on Lab L channel.
+        t6: float = time.perf_counter()
+        img = _clahe_lab_l(img, preset.clahe_clip, preset.clahe_tile)
+        t7: float = time.perf_counter()
+        stage_samples["clahe"].append((t7 - t6) * 1000.0)
+
+        # Stage 5: bicubic upscale back to input shape when zoom != 1.0.
+        t8: float = time.perf_counter()
+        if preset.zoom != 1.0:
+            img = _upscale_to(img, in_h, in_w)
+        t9: float = time.perf_counter()
+        stage_samples["upscale"].append((t9 - t8) * 1000.0)
+
+        # Stage 6: unsharp mask sharpening.
+        t10: float = time.perf_counter()
+        img = _unsharp_mask(img, preset.sharpen_amount)
+        t11: float = time.perf_counter()
+        stage_samples["unsharp"].append((t11 - t10) * 1000.0)
+
+        # Stage 7: display transform.
+        t12: float = time.perf_counter()
+        if preset.display == "binary_dark":
+            img = _display_binary_dark(img)
+        elif preset.display == "color_precomp":
+            img = _display_color_precomp(img, preset.blue_gain)
+        t13: float = time.perf_counter()
+        stage_samples["display"].append((t13 - t12) * 1000.0)
+
+        iter_end: float = time.perf_counter()
+        total_samples.append((iter_end - iter_start) * 1000.0)
+
+    # Aggregate medians first so shares divide cleanly by sum of stage medians.
+    stage_medians: dict[str, float] = {
+        name: float(np.median(stage_samples[name])) for name in stage_names
+    }
+    sum_stage_medians_ms: float = float(sum(stage_medians.values()))
+    stages_summary: dict[str, dict[str, float]] = {}
+    for name in stage_names:
+        med_ms = stage_medians[name]
+        p90_ms = float(np.percentile(stage_samples[name], 90))
+        share = (med_ms / sum_stage_medians_ms) if sum_stage_medians_ms > 0.0 else 0.0
+        stages_summary[name] = {
+            "median_ms": med_ms,
+            "p90_ms": p90_ms,
+            "share": float(share),
+        }
+
+    return {
+        "stages": stages_summary,
+        "sum_stage_medians_ms": sum_stage_medians_ms,
+        "instrumented_median_ms": float(np.median(total_samples)),
+    }
+
+
 def benchmark_preset(
     frame: np.ndarray,
     preset_name: str,
@@ -415,6 +527,7 @@ def benchmark_preset(
     frames: int,
     *,
     preset_override: Preset | None = None,
+    stage_breakdown: bool = False,
 ) -> dict[str, object]:
     """Benchmark ``enhance(frame, preset)`` latency and throughput for one preset.
 
@@ -440,7 +553,9 @@ def benchmark_preset(
         RuntimeError: If the returned enhanced frame violates the output
             contract (shape equal to ``frame.shape`` and dtype ``np.uint8``).
     """
-    # Guard against invalid iteration counts when called programmatically.
+    # Guard against non-bool stage_breakdown or invalid iteration counts when called programmatically.
+    if not isinstance(stage_breakdown, bool):
+        raise TypeError(f"stage_breakdown must be a bool; got {type(stage_breakdown).__name__}")
     if frames < 1:
         raise ValueError(f"frames must be >= 1, got {frames}")
     if warmup < 0:
@@ -510,14 +625,17 @@ def benchmark_preset(
     # Derive throughput in frames per second from median latency (None if zero).
     fps: float | None = (1000.0 / median_ms) if median_ms > 0.0 else None
 
-    # Return the structured per-preset timing record.
-    return {
+    # Return the structured per-preset timing record (preserving default 5-key schema unless opted in).
+    result: dict[str, object] = {
         "preset": preset_name,
         "preset_config": dataclasses.asdict(preset),
         "median_ms": median_ms,
         "p90_ms": p90_ms,
         "fps": fps,
     }
+    if stage_breakdown:
+        result["stage_breakdown"] = _measure_stage_breakdown(frame, preset, frames)
+    return result
 
 
 def _git_revision() -> str:
@@ -575,6 +693,7 @@ def main(
 
     # Benchmark each requested preset (and optional denoiser sweep) and collect results.
     results_by_preset: dict[str, dict[str, object]] = {}
+    bench_extra: dict[str, object] = {"stage_breakdown": True} if args.stage_breakdown else {}
     if parsed_denoisers is None:
         for preset_name in target_presets:
             results_by_preset[preset_name] = benchmark_preset(
@@ -582,6 +701,7 @@ def main(
                 preset_name=preset_name,
                 warmup=args.warmup,
                 frames=args.frames,
+                **bench_extra,
             )
     else:
         for preset_name in target_presets:
@@ -598,6 +718,7 @@ def main(
                     warmup=args.warmup,
                     frames=args.frames,
                     preset_override=variant_preset,
+                    **bench_extra,
                 )
 
     # Preserve the stdout summary and report the selected tier.
@@ -638,6 +759,8 @@ def main(
         }
         if parsed_denoisers is not None:
             record_config["denoisers"] = list(parsed_denoisers)
+        if args.stage_breakdown:
+            record_config["stage_breakdown"] = True
         record = {
             "id": record_id,  # Also determines the immutable JSON filename.
             "part": "C",  # Mode 2 owns the reported metrics.

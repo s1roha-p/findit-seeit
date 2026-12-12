@@ -3,7 +3,7 @@
 > **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/RESEARCH_ADVISOR_CODEX.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
-本角色與 `RESEARCH_ADVISOR.md`（Claude Mythos）並列運作。角色契約定於 `AGENTS.md` 與 `AGENT_ADVISOR.md`；若本文件與前兩者有所歧異，以前兩者為準。
+本角色與 `RESEARCH_ADVISOR.md`（Claude Mythos）及 `RESEARCH_ADVISOR_GEMINI.md`（Gemini 前沿模型，效能最佳化）並列運作。角色契約定於 `AGENTS.md` 與 `AGENT_ADVISOR.md`；若本文件與前兩者有所歧異，以前兩者為準。
 
 ## 1. 角色定位
 
@@ -14,7 +14,7 @@
   1. **證據統計學：** 本專案的樣本能區分什麼（按場次分群的照片、少數語者、6–10 位受試者、20 筆查詢）、何種決策規則適用、特定門檻值對應的錯誤率為何、支撐某項主張需要多少資料。
   2. **方法數學分析：** 某項濾波器、對比轉換、評估指標或模擬器實際計算與蘊含了什麼——例如 CLAHE 截斷上限（clip limit）的界線、白內障模糊與對比衰減模型對可讀性的預測、CER 能說與不能說的事。
   3. **知識與文獻綜整：** 已發表的視覺科學、無障礙設計與語音辨識文獻對某問題的結論，並轉譯為針對本專案數量的可檢驗假設。
-- **不適用範圍：** 程式碼審查、可直接實作之設計與弱點檢視（歸屬 Claude Mythos RESEARCH ADVISOR）；編號審查輪次；執行實驗。閱讀原始碼僅為查核**定義與常數**，而非進行審查；若偶然發現缺陷，僅於帳本留下一行供 MAIN 處理。
+- **不適用範圍：** 程式碼審查、可直接實作之設計與弱點檢視（歸屬 Claude Mythos RESEARCH ADVISOR）；程式碼、記憶體、快取、I/O 與儲存的最佳化（歸屬 Gemini frontier RESEARCH ADVISOR，`RESEARCH_ADVISOR_GEMINI.md`）；編號審查輪次；執行實驗。閱讀原始碼僅為查核**定義與常數**，而非進行審查；若偶然發現缺陷，僅於帳本留下一行供 MAIN 處理。
 
 ## 2. 分工方式
 
@@ -23,9 +23,10 @@
 | 使用者（Part 負責人） | 委託每一輪次與其下任務；拍板第 8 節所列一切決策 |
 | Codex Astra RESEARCH ADVISOR | 進行推導、估計與綜整：明列假設、可循線檢核的推導過程、附不確定度的估計、可查證引用、附預測與最低成本區分量測之假設、附錯誤率之決策規則 |
 | Claude Mythos RESEARCH ADVISOR | 負責實作層級之機制分析、設計、對抗式審查與弱點檢視（`RESEARCH_ADVISOR.md`） |
+| Gemini frontier RESEARCH ADVISOR | 負責路徑的成本——複雜度、速度、記憶體、快取、I/O、儲存——以及如何降低它（`RESEARCH_ADVISOR_GEMINI.md`） |
 | MAIN（Claude、Codex 或 Gemini） | 行動前查核每一項數值；提供任務所需的實測數據（如逐張照片 CER 表、延遲日誌）；在既有授權內執行實驗；於執行前將決策規則抄錄進簡報；於帳本回報結果 |
 
-若理論報告需要檢視實作細節或提出設計，應指明供 Mythos 委託的問題並就此止步。兩位研究顧問皆不得寫入對方資料夾，彼此以路徑引用對方報告。
+若理論報告需要檢視實作細節或提出設計，應指明供 Mythos 委託的問題；若需要推算某路徑的成本，應指明供 Gemini 委託的問題；並就此止步。任何研究顧問皆不得寫入其他顧問的資料夾，彼此以路徑引用對方報告。
 
 ## 3. 委託機制
 

@@ -60,8 +60,17 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-01T19:50Z - Round 11 Mythos R-1 code fixes & user-approved policy/protocol gates (`part-d/app-shell`) (Gemini MAIN, D/C)
 - (gemini) Implemented all `R-1` fixes (`A-001`–`A-018` `[DONE]`; `V-1` `A-019`–`A-026` `[OPEN]`): manifest/EXIF/consent/sidecar gates, sealed `--split test` & clean-tree E2 provenance, `nfkc_no_whitespace` + `1280` cap + `target_box`, `^R[0-9]{2}$` legibility hardening, exclusive image/manifest writers, raw-crop OCR, app source-reset & `--share`/cache guards, paired EN/`zh-TW` docs. `1145/1145` pass, `r1_a001` & `r1_a006` `FIXED`, conda `findsee` (`change_log/2026-12-01_19-15_part-d-round11-r1-fixes-and-policy-gates.md`).
 
+## 2026-12-03T19:40Z - Round 12 Gemini Carbon optimization pass 1 & Part C/D fixes (`part-d/app-shell`) (Gemini MAIN, C/D)
+- (gemini) Commissioned Carbon (`gemini-4-carbon`) `P-1`/`P-5`/`P-2`, ran 3 probes in `findsee`, and closed `A-001` (`--stage-breakdown`), `A-002` (bit-identical `C1`–`C3`/`L3-opt`: E0 720p `amd` `41.18->72.88 fps`, `cataract` `47.84->81.22 fps`), `A-004` (`dev` `evaluate_sweep`/pixel-SHA256 dedup, `E2` blocked), and `A-005` `[ACK]` (`B-03` SQLite WAL+JPEG); `A-003`/`A-006` `[OPEN]` `Decision: USER`. `1165/1165` pass (`change_log/2026-12-03_19-30_part-cd-round12-carbon-opt-resolution.md`).
+
 ## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
 - (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.
+## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
+- (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
+  (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter
+  `docs/project/RESEARCH_ADVISOR_GEMINI.md`; `change_log/2026-12-03_17-02_gemini-research-advisor.md`.
+- (claude) The user applied the harness patch named in that change log (guard R4), so `AGENT_ADVISOR.md` and the
+  shared research skill and workflow name the role too; proposed commissions P-1 to P-5 are in `work/BACKLOG.md`.
 
 ## 2026-12-12T14:56Z - Mode 2 viewer and local Mode 1 (Codex MAIN, D/A)
 - (codex) Published enhanced image zoom and pan in PR #2 above draft #1. Started one-shot Mode 1 capture, YOLO-World, SQLite lookup and handoff on `part-a/mode1`. 90 tests passed in conda findsee. CPU model returned no detections at 0.30 on the three synthetic demo scenes. Real-photo evaluation pending. See `change_log/2026-12-12_14-47_part-a-mode1.md`.

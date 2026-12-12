@@ -127,20 +127,20 @@ def _resolve_preset(preset: Preset | str) -> Preset:
 
 
 def _crop_center(img: np.ndarray, zoom: float) -> np.ndarray:
-    """Centre-crop ``img`` to ``1/zoom`` of each side.
+    """Centre-crop ``img`` to ``1/zoom`` of each side into a new C-contiguous buffer.
 
     Args:
         img: BGR ``uint8`` array, shape ``(H, W, 3)``.
-        zoom: magnification ``>= 1.0``; ``1.0`` means no crop.
+        zoom: magnification ``>= 1.0``; ``1.0`` copies the full frame once.
 
     Returns:
-        A contiguous BGR ``uint8`` copy of shape ``(max(1, round(H / zoom)), max(1, round(W / zoom)), 3)``, or
-        ``img`` itself when ``zoom == 1.0``. The window is centred; when the leftover margin is odd the extra pixel
-        goes to the bottom / right side (integer floor of the top / left offset).
+        A new C-contiguous BGR ``uint8`` copy of shape
+        ``(max(1, round(H / zoom)), max(1, round(W / zoom)), 3)`` that never aliases ``img``.
+        When the leftover margin is odd, the extra pixel goes to the bottom / right side.
     """
-    # zoom == 1.0 skips the crop entirely (contract).
+    # zoom == 1.0 allocates one fresh C-contiguous copy without redundant full-frame double-copy.
     if zoom == 1.0:
-        return img
+        return np.array(img, dtype=np.uint8, copy=True, order="C")
     # Input height and width in pixels.
     h, w = img.shape[:2]
     # Crop height / width in pixels: Python round() of H/zoom and W/zoom, at least 1 pixel.
@@ -149,8 +149,8 @@ def _crop_center(img: np.ndarray, zoom: float) -> np.ndarray:
     # Top-left corner of the centred window (floor of half the leftover margin).
     top = (h - crop_h) // 2
     left = (w - crop_w) // 2
-    # Slice the window and copy it to a contiguous buffer so OpenCV never sees a strided view.
-    return np.ascontiguousarray(img[top : top + crop_h, left : left + crop_w])
+    # Slice the O(1) view first, then copy only the crop window to a contiguous buffer (C1).
+    return np.array(img[top : top + crop_h, left : left + crop_w], dtype=np.uint8, copy=True, order="C")
 
 
 def _denoise(img: np.ndarray, method: str) -> np.ndarray:
@@ -292,12 +292,35 @@ def _display_binary_dark(img: np.ndarray) -> np.ndarray:
         _adaptive_block_size(h, w),
         ADAPTIVE_C,
     )
-    # Start from an all-black (background) image of the input shape.
+    # Fast bit-identical BGR channel interleave for the yellow-on-black default palette (C2).
+    if BINARY_BACKGROUND_BGR == (0, 0, 0) and BINARY_FOREGROUND_BGR == (0, 255, 255):
+        zero_b = np.zeros_like(mask)
+        return cv2.merge((zero_b, mask, mask))
+    # Generic fallback if palette constants are overridden.
     out = np.empty_like(img)
     out[...] = BINARY_BACKGROUND_BGR
-    # Paint the foreground (dark text) yellow.
     out[mask == 255] = BINARY_FOREGROUND_BGR
     return out
+
+
+def _build_blue_lut_bgr(blue_gain: float) -> np.ndarray:
+    """Build a 256-entry BGR ``uint8`` lookup table matching float32 ``rint``+``clip`` scaling (C3)."""
+    # Cap effective gain at 255.0: 0 stays 0 and >= 1 saturates to 255 without float32 overflow warnings.
+    effective_gain = float(min(blue_gain, 255.0))
+    # Identity uint8 ramp 0..255 reused for green/red channels and LUT computation.
+    ramp_u8 = np.arange(256, dtype=np.uint8)
+    # Exact IEEE float32 scaling + round-half-to-even (np.rint) + uint8 clip over 256 entries.
+    blue_lut = np.clip(
+        np.rint(ramp_u8.astype(np.float32) * np.float32(effective_gain)),
+        0,
+        255,
+    ).astype(np.uint8)
+    # Assemble (1, 256, 3) BGR table for OpenCV cv2.LUT.
+    lut_bgr = np.empty((1, 256, 3), dtype=np.uint8)
+    lut_bgr[0, :, 0] = blue_lut
+    lut_bgr[0, :, 1] = ramp_u8
+    lut_bgr[0, :, 2] = ramp_u8
+    return lut_bgr
 
 
 def _display_color_precomp(img: np.ndarray, blue_gain: float) -> np.ndarray:
@@ -308,21 +331,11 @@ def _display_color_precomp(img: np.ndarray, blue_gain: float) -> np.ndarray:
         blue_gain: gain ``>= 1.0``.
 
     Returns:
-        A new BGR ``uint8`` array: channel 0 = ``clip(rint(float32(img[..., 0]) * min(blue_gain, 255.0)), 0, 255)``;
-        channels 1 and 2 identical to ``img``. Because ``blue_gain >= 1``, ``out[..., 0] >= img[..., 0]``
-        elementwise. Capping extreme finite gains at ``255.0`` preserves exact uint8 saturation (``0 -> 0``,
-        ``>= 1 -> 255``) without float32 overflow warnings.
+        A new BGR ``uint8`` array bit-identical to float32 ``clip(rint(img[..., 0] * min(blue_gain, 255.0)), 0, 255)``
+        with channels 1 and 2 identical to ``img``.
     """
-    # Copy so channels 1 and 2 stay byte-identical to the plain result and the plain array is not altered.
-    out = img.copy()
-    # Cap effective gain at 255.0: for uint8 inputs, 0 stays 0 and any pixel >= 1 saturates to 255,
-    # avoiding float32 overflow/warnings at extreme finite gains (e.g. 1e40).
-    effective_gain = float(min(blue_gain, 255.0))
-    # Blue channel as float32 (H, W), scaled by the capped effective gain.
-    blue = img[..., 0].astype(np.float32) * np.float32(effective_gain)
-    # Round half to even (np.rint), clip to the uint8 range, convert back to uint8.
-    out[..., 0] = np.clip(np.rint(blue), 0, 255).astype(np.uint8)
-    return out
+    # Apply 256-entry uint8 LUT in one C++ SIMD pass without per-pixel float32 temporaries (C3).
+    return cv2.LUT(img, _build_blue_lut_bgr(blue_gain))
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -356,11 +369,9 @@ def enhance(image: np.ndarray, preset: Preset | str) -> np.ndarray:
     p = _resolve_preset(preset)
     # Input height and width in pixels; the output has exactly this size.
     in_h, in_w = image.shape[:2]
-    # Work on a private contiguous copy so no step (or a strided view) can ever touch the caller's array.
-    img = np.ascontiguousarray(image).copy()
 
-    # 1. Crop the centre 1/zoom of each side (skipped at zoom 1.0).
-    img = _crop_center(img, p.zoom)
+    # 1. Crop the centre 1/zoom first and copy once into a private C-contiguous buffer (C1).
+    img = _crop_center(image, p.zoom)
     # 2. Denoise the (smaller) crop - cheaper than denoising the full frame.
     img = _denoise(img, p.denoise)
     # 3. Local contrast enhancement on lightness only.

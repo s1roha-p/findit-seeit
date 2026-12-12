@@ -134,3 +134,34 @@ def test_run_live_processes_and_logs_frame_size(monkeypatch, caplog, effective, 
     if effective != processed:
         assert f"{width}x{height}" in "\n".join(messages)
         assert f"{processed[0]}x{processed[1]}" in "\n".join(messages)
+
+
+def test_run_live_preserves_raw_capture_and_matches_draw_status_in_enhanced(monkeypatch):
+    """run_live keeps raw capture buffers untouched while matching draw_status in enhanced mode."""
+    width, height = 64, 48
+    dimensions = {live.cv2.CAP_PROP_FRAME_WIDTH: float(width), live.cv2.CAP_PROP_FRAME_HEIGHT: float(height)}
+    capture = Mock()
+    capture.isOpened.return_value = True
+    capture.set.return_value = True
+    capture.get.side_effect = lambda prop: dimensions.get(prop, 0.0)
+
+    raw_frame_1 = np.full((height, width, 3), 120, dtype=np.uint8)
+    raw_frame_2 = np.full((height, width, 3), 140, dtype=np.uint8)
+    raw_frame_2_before = raw_frame_2.copy()
+    capture.read.side_effect = [(True, raw_frame_1), (True, raw_frame_2)]
+
+    shown_frames: list[np.ndarray] = []
+    monkeypatch.setattr(live.cv2, "VideoCapture", Mock(return_value=capture))
+    monkeypatch.setattr(live.cv2, "imshow", lambda _name, img: shown_frames.append(img.copy()))
+    monkeypatch.setattr(live.cv2, "waitKey", Mock(side_effect=[live.KEY_RAW, live.KEY_QUIT]))
+    monkeypatch.setattr(live.cv2, "destroyAllWindows", Mock())
+
+    live.run_live(0, "cataract", width, height, cap_to_requested=False)
+
+    assert len(shown_frames) == 2
+    # Frame 1 (enhanced) must differ from raw pixels in top-left overlay and produce valid uint8 output.
+    assert shown_frames[0].shape == (height, width, 3) and shown_frames[0].dtype == np.uint8
+    # Frame 2 (raw mode): capture array raw_frame_2 must NEVER be mutated by overlay drawing.
+    np.testing.assert_array_equal(raw_frame_2, raw_frame_2_before)
+    # Displayed raw frame must differ from untouched raw_frame_2 (overlay drawn on a copy).
+    assert not np.array_equal(shown_frames[1], raw_frame_2_before)

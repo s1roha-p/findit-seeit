@@ -728,3 +728,28 @@ def test_open_camera_unopened_releases_and_raises_runtime_error(
     # The failed capture must be released exactly once.
     assert created[0].released is True
     assert created[0].release_calls == 1
+
+
+def test_draw_status_inplace_matches_draw_status_and_validates(
+    synthetic_card_bgr: np.ndarray,
+) -> None:
+    """_draw_status_inplace paints byte-identical overlays to draw_status while draw_status copies."""
+    from findsee.mode2.live import _draw_status_inplace
+
+    before: np.ndarray = synthetic_card_bgr.copy()
+    for text in ("", "amd | 30.0 fps", "cataract | -- fps"):
+        expected: np.ndarray = draw_status(synthetic_card_bgr, text)
+        # draw_status never mutates its input frame.
+        assert np.array_equal(synthetic_card_bgr, before)
+        assert not np.shares_memory(expected, synthetic_card_bgr)
+
+        buf: np.ndarray = synthetic_card_bgr.copy()
+        returned: np.ndarray = _draw_status_inplace(buf, text)
+        assert returned is buf
+        assert np.array_equal(returned, expected)
+
+    # Validation parity for bad frame and non-ASCII text.
+    with pytest.raises(ValueError):
+        _draw_status_inplace(np.zeros((7, 8, 3), dtype=np.uint8), "ok")
+    with pytest.raises(ValueError):
+        _draw_status_inplace(synthetic_card_bgr.copy(), "\u6e2c\u8a66")
