@@ -1,0 +1,353 @@
+{
+  "id": "20261212T155616Z_A_mode1-detect-synthetic",
+  "part": "A",
+  "tier": "E0",
+  "git_commit": "0479d6d64c010f3bfb8221e9748dd168f7950e4e+dirty",
+  "machine": "Windows AMD64, CPU inference",
+  "environment": "findsee, Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0, ultralytics 8.4.235",
+  "dataset": {
+    "annotations": "tests/fixtures/mode1/annotations.json",
+    "annotations_sha256": "82dca9580f51069d4d75403cde61a7c473ef1a647c40c2e7ae9e40fb6abb7101",
+    "split": "synthetic",
+    "n": 3,
+    "sessions": 1,
+    "session_ids": [
+      "synth01"
+    ],
+    "n_objects": 4
+  },
+  "config": {
+    "detector": "YOLO-World (ultralytics 8.4.235), CPU",
+    "model_file": "models/yolov8s-worldv2.pt",
+    "model_sha256": "9b2c17ab6124a913e9b3a5c170617920d91b0f01111a8479da69f00e2cf27792",
+    "score_threshold": 0.3,
+    "thresholds": [
+      0.05,
+      0.1,
+      0.2,
+      0.3
+    ],
+    "detector_score_floor": 0.05,
+    "iou_threshold": 0.5,
+    "agnostic_nms_iou": 0.8,
+    "items": [
+      "reading_glasses",
+      "drug_bag",
+      "remote",
+      "keys",
+      "wallet",
+      "phone",
+      "cup"
+    ]
+  },
+  "metrics": {
+    "n_images": 3,
+    "n_sessions": 1,
+    "operating_threshold": 0.3,
+    "iou_threshold": 0.5,
+    "thresholds": {
+      "0.05": {
+        "items": {
+          "reading_glasses": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "drug_bag": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "remote": {
+            "gt": 2,
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "recall": 0.5,
+            "precision": 1.0
+          },
+          "keys": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "wallet": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "phone": {
+            "gt": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "recall": 1.0,
+            "precision": 1.0
+          },
+          "cup": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          }
+        },
+        "all": {
+          "gt": 4,
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "recall": 0.75,
+          "precision": 1.0
+        },
+        "confusions": []
+      },
+      "0.10": {
+        "items": {
+          "reading_glasses": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "drug_bag": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "remote": {
+            "gt": 2,
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "recall": 0.5,
+            "precision": 1.0
+          },
+          "keys": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "wallet": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "phone": {
+            "gt": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "recall": 1.0,
+            "precision": 1.0
+          },
+          "cup": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          }
+        },
+        "all": {
+          "gt": 4,
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "recall": 0.75,
+          "precision": 1.0
+        },
+        "confusions": []
+      },
+      "0.20": {
+        "items": {
+          "reading_glasses": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "drug_bag": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "remote": {
+            "gt": 2,
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "recall": 0.5,
+            "precision": 1.0
+          },
+          "keys": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "wallet": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "phone": {
+            "gt": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "recall": 1.0,
+            "precision": 1.0
+          },
+          "cup": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          }
+        },
+        "all": {
+          "gt": 4,
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "recall": 0.75,
+          "precision": 1.0
+        },
+        "confusions": []
+      },
+      "0.30": {
+        "items": {
+          "reading_glasses": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "drug_bag": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "remote": {
+            "gt": 2,
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "recall": 0.5,
+            "precision": 1.0
+          },
+          "keys": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "wallet": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          },
+          "phone": {
+            "gt": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "recall": 1.0,
+            "precision": 1.0
+          },
+          "cup": {
+            "gt": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "recall": null,
+            "precision": null
+          }
+        },
+        "all": {
+          "gt": 4,
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "recall": 0.75,
+          "precision": 1.0
+        },
+        "confusions": []
+      }
+    },
+    "per_image": [
+      {
+        "file": "tests/fixtures/mode1/desk.png",
+        "gt": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      {
+        "file": "tests/fixtures/mode1/desk_overlap.png",
+        "gt": 2,
+        "tp": 1,
+        "fp": 0,
+        "fn": 1
+      },
+      {
+        "file": "tests/fixtures/mode1/empty.png",
+        "gt": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0
+      }
+    ]
+  },
+  "runs": 1,
+  "limitations": "3 synthetic images from 1 sessions; one deterministic CPU run; recall/precision are micro-counts at IoU >= 0.5 with greedy per-label matching; ratios are null where undefined.",
+  "command": "python eval/eval_mode1_detect.py --annotations tests/fixtures/mode1/annotations.json --split synthetic --write-record"
+}

@@ -79,7 +79,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
+  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01)
+  eval_voice.py        # planned voice evaluation script
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -113,7 +114,7 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | Part | Function | Input → output | Rules |
 |---|---|---|---|
 | A | `take_snapshot(camera_id, location) -> Snapshot` | camera → saved JPEG | never overwrites; filename `<UTC stamp>_<camera>.jpg` |
-| A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → detections | the item list is text (open-vocabulary); score threshold in `config.py` |
+| A | `Detector(items).detect(image, *, score_threshold=None) -> list[Detection]` | BGR `uint8` HxWx3 → detections with `score >= score_threshold` | the item list is text (open-vocabulary); `None` uses `config.DEFAULT_DETECTION_SCORE_THRESHOLD` (0.30); other values must be finite in (0, 1] (`ValueError`); the evaluation passes a lower floor once and filters per threshold |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz mono WAV → text | model name and size recorded with every result |
 | B | `parse_query(text) -> Query` | text → item | Planned voice parser. The Part D demo parser uses the shared aliases in `config.py`. |

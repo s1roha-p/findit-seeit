@@ -71,7 +71,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
+  eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01)
+  eval_voice.py        # planned voice evaluation script
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -100,7 +101,7 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | 部分 | 函式 | 輸入 → 輸出 | 規則 |
 |---|---|---|---|
 | A | `take_snapshot(camera_id, location) -> Snapshot` | 攝影機 → 儲存為 JPEG | 絕不覆寫既有檔案；檔名為 `<UTC stamp>_<camera>.jpg` |
-| A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → 偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；分數門檻值定義於 `config.py` |
+| A | `Detector(items).detect(image, *, score_threshold=None) -> list[Detection]` | BGR `uint8` HxWx3 → `score >= score_threshold` 的偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；`None` 使用 `config.DEFAULT_DETECTION_SCORE_THRESHOLD`（0.30）；其他值須為 (0, 1] 內的有限數（否則 `ValueError`）；評估程式以較低下限執行一次，再依各門檻篩選 |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz 單聲道 WAV → 文字 | 每筆結果皆須記錄模型名稱與規模 |
 | B | `parse_query(text) -> Query` | 文字 → 物品 | 規劃中之語音意圖解析器。Part D 展示用解析器使用 `config.py` 的共用別名表。 |
