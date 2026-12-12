@@ -19,6 +19,7 @@ import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
 from pathlib import Path  # Load the enhanced viewer's local browser controls.
 from tempfile import TemporaryDirectory  # Give each server its own disposable media cache.
 
+import cv2  # Catch native video decoder errors at the Gradio boundary.
 import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
 import numpy as np  # RGB image arrays exchanged across Gradio gr.Image callbacks.
 
@@ -30,7 +31,8 @@ from findsee.app.controller import (  # UI-agnostic controller, result types, an
     rgb_to_bgr,
 )
 from findsee.config import get_runtime_data_dir  # Active runtime data root for ephemeral caches.
-from findsee.mode1.backend import LocalBackend  # Local-only indexing and recent sightings.
+from findsee.app.video import extract_frame  # Decode one selected still without indexing it.
+from findsee.mode1.backend import LocalBackend, VIDEO_MAX_SECONDS  # Shared upload duration limit.
 from findsee.mode2 import (  # Medication disclaimer, named presets, and preset lookup.
     MEDICATION_DISCLAIMER,
     PRESETS,
@@ -204,6 +206,17 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         choices=preset_choices,
                         value=_DEFAULT_PRESET_NAME,
                     )
+
+                # Let the user choose the moment that shows the desired text or object.
+                with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):
+                    with gr.Row():
+                        clip = gr.Video(label="\u4e0a\u50b3\u77ed\u5f71\u7247", sources=["upload"], height=220)
+                        with gr.Column():
+                            gr.Markdown("\u5f71\u7247\u6703\u66ab\u5b58\u5728\u672c\u6a5f\u3002\u8acb\u52ff\u4e0a\u50b3\u4eba\u81c9\u6216\u500b\u8cc7\u3002\u9078\u53d6\u6642\u9593\u5f8c\u64f7\u53d6\u4e00\u5f35\u5f71\u50cf\uff0c\u518d\u6309\u589e\u5f37\u3002")
+                            seconds = gr.Slider(
+                                0, VIDEO_MAX_SECONDS, value=0, step=0.1, label="\u64f7\u53d6\u6642\u9593\uff08\u79d2\uff09",
+                            )
+                            grab = gr.Button("\u64f7\u53d6\u5f71\u50cf")
 
                 # Source image upload/handoff viewer and enhanced output viewer (both RGB numpy).
                 with gr.Row():
@@ -389,6 +402,17 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 "\u5df2\u8f09\u5165\u85e5\u888b\u6a23\u672c\u5f71\u50cf\u3002",
             )
 
+        def grab_video_frame(path: str | None, time_seconds: float) -> tuple:
+            """Replace the source and invalidate the previous enhancement and OCR together."""
+            if not path:
+                raise gr.Error("\u8acb\u5148\u4e0a\u50b3\u5f71\u7247\u3002")
+            try:
+                frame = extract_frame(path, time_seconds)
+            except (OSError, ValueError, cv2.error) as exc:
+                # Never display local cache paths or native error messages in the UI.
+                raise gr.Error("\u7121\u6cd5\u64f7\u53d6\u5f71\u50cf\uff0c\u8acb\u9078\u64c7\u8f03\u65e9\u7684\u6642\u9593\u6216\u5176\u4ed6\u5f71\u7247\u3002") from exc
+            return bgr_to_rgb(frame), None, "", "\u5df2\u64f7\u53d6\u5f71\u50cf\uff0c\u8acb\u6309\u589e\u5f37\u3002"
+
         def _on_source_image_reset(_image: np.ndarray | None) -> tuple[None, str, str]:
             """Clear stale enhanced preview, OCR read-out, and status when user replaces/clears source (A-012)."""
             return (None, "", "")
@@ -538,6 +562,12 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             inputs=[],
             outputs=[mode2_source_image, mode2_enhanced_image, mode2_ocr_output, mode2_status],
         )
+        # Use the same four outputs as the sample button, leaving tuning controls unchanged.
+        grab.click(
+            grab_video_frame, inputs=[clip, seconds],
+            outputs=[mode2_source_image, mode2_enhanced_image, mode2_ocr_output, mode2_status],
+            concurrency_limit=1, trigger_mode="once",
+        )
         # Clear stale enhanced/OCR outputs on interactive upload, input, or clear without wiping handoff.
         for _source_event in (
             mode2_source_image.input,
@@ -591,7 +621,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     Returns:
         Configured ``argparse.ArgumentParser`` supporting ``--host``, ``--port``, ``--share``,
-        and ``--no-launch``.
+        ``--mode1`` and ``--no-launch``.
     """
     parser = argparse.ArgumentParser(
         prog="findsee.app",
@@ -611,6 +641,9 @@ def _build_parser() -> argparse.ArgumentParser:
         default=_DEFAULT_PORT,
         help=f"Server TCP port in 1..65535 (default: {_DEFAULT_PORT}).",
     )
+    # Temporary team demo default (user decision 2026-12-13). Direct builders stay offline.
+    parser.add_argument("--mode1", choices=("demo", "local"), default="local",
+                        help="Local photo/video detection (default) or offline examples without weights (demo)")
     # Optional Gradio public share tunnel (off by default).
     parser.add_argument(
         "--share",
@@ -644,6 +677,22 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
     if args.port < 1 or args.port > 65535:
         parser.error(f"--port must be in 1..65535; got {args.port}")
 
+    # Reject unsafe combinations before loading weights or opening the local database.
+    requested = args.mode1 if controller is None else "injected"
+    if requested == "local":
+        if args.share:
+            parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+        from findsee.mode1.detect import Detector
+        from findsee.mode1.memory import MemoryStore
+
+        # Preflight both weights before opening the store. Never substitute demo answers on failure.
+        try:
+            detector = Detector()
+        except (FileNotFoundError, ImportError) as exc:
+            parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "
+                         "Use --mode1 demo to run without weights.")
+        controller = AppController(backend=LocalBackend(MemoryStore(), detector=detector))
+
     # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
     if controller is not None and args.share and not controller.is_stub:
         parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
@@ -654,6 +703,12 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         attached = getattr(demo, "_findsee_controller", None)
         if args.share and isinstance(attached, AppController) and not attached.is_stub:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+        # Report the backend actually mounted, including the separate Mode 1 CLI injection.
+        if isinstance(attached, AppController):
+            effective = "local" if isinstance(attached.backend, LocalBackend) else (
+                "demo" if attached.is_stub else "custom"
+            )
+            print(f"Mode 1 requested={requested} effective={effective}", flush=True)
         return demo
 
     # Headless construction needs neither a cache directory nor a process environment change.
