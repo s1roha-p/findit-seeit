@@ -393,6 +393,53 @@ def test_storage_error_deletes_jpegs_of_this_call(
     assert _jpegs(store) == []
 
 
+def test_failed_upload_with_locked_jpeg_keeps_older_sighting(
+    store: MemoryStore, five_second_video: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed upload whose first JPEG cannot be removed never replaces a valid older sighting (A-017).
+
+    Earlier sightings of the three scripted items are recorded in "Kitchen". The upload ("Den") has two
+    winner frames: the first is saved for real, the second save fails, and removing the first file
+    fails as a locked file would on Windows. Before the fix the first frame's row was already committed,
+    so last_seen answered "Den" from a failed upload; now nothing of the upload may be visible.
+    """
+    older = save_web_frame(np.zeros((48, 64, 3), np.uint8), "Kitchen")  # Valid earlier capture.
+    store.record(older, [Detection(PHONE, 0.9, (1, 1, 9, 9)), Detection(REMOTE, 0.9, (10, 1, 19, 9)),
+                         Detection(CUP, 0.9, (20, 1, 29, 9))])
+    saved_names: list[str] = []  # File names written by the upload's real saves.
+
+    def failing_save(frame: np.ndarray, location: str) -> Snapshot:
+        """Save the first winner frame for real, then simulate a disk failure on the second."""
+        if saved_names:
+            raise OSError("simulated disk full")
+        snapshot = save_web_frame(frame, location)
+        saved_names.append(snapshot.path.name)
+        return snapshot
+
+    real_unlink = Path.unlink
+
+    def locked_unlink(self: Path, missing_ok: bool = False) -> None:
+        """Refuse to delete the upload's first JPEG (locked); delete anything else normally."""
+        if self.name in saved_names:
+            raise PermissionError("simulated locked file")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(backend_module, "save_web_frame", failing_save)
+    monkeypatch.setattr(Path, "unlink", locked_unlink)
+    backend = LocalBackend(store, detector=FakeDetector(10.0, _SCRIPT))
+    with pytest.raises(OSError, match="simulated disk full"):
+        backend.index_video(five_second_video, "Den")
+    monkeypatch.setattr(Path, "unlink", real_unlink)  # Restore before the fresh reader below.
+    assert len(saved_names) == 1 and (store.directory / saved_names[0]).is_file()  # Still locked/left.
+    fresh = MemoryStore()  # A new reader over the same database (as another process would be).
+    for item in (PHONE, REMOTE, CUP):
+        sighting = fresh.last_seen(item)
+        assert sighting is not None and sighting.snapshot.location == "Kitchen", item
+    with closing(sqlite3.connect(store.database)) as db:
+        # Only the Kitchen capture has a row; the leftover JPEG is an orphan for the expiry sweep.
+        assert db.execute("SELECT name FROM snapshots").fetchall() == [(older.path.name,)]
+
+
 def test_previous_snapshots_survive_and_expired_ones_are_pruned(
     store: MemoryStore, five_second_video: Path
 ) -> None:

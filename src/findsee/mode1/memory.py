@@ -65,28 +65,53 @@ class MemoryStore:
 
     def record(self, snapshot: Snapshot, detections: Iterable[Detection]) -> None:
         """Atomically replace detections on a retry for the same immutable capture."""
-        name = snapshot.path.name
-        path = self._path(name)
-        if snapshot.path.absolute() != path:
-            raise ValueError("snapshot must belong to the runtime snapshot directory")
-        metadata = (_utc_key(snapshot.taken_at), snapshot.location, snapshot.camera_id)
-        # Materialize model output before taking the write lock.
-        rows = [(name, item.label, item.score, *item.box) for item in detections]
+        self.record_many([(snapshot, detections)])
+
+    def record_many(self, captures: Iterable[tuple[Snapshot, Iterable[Detection]]]) -> None:
+        """Record several captures in one transaction: either every one becomes visible or none does.
+
+        Used by ``LocalBackend.index_video``, whose winning frames belong to one upload: recording them
+        one by one let a later failure leave the earlier frames searchable when their JPEG could not be
+        removed (e.g. locked on Windows), so a failed upload could replace a valid older sighting (Codex
+        advisor A-017). Each capture follows ``record``'s rules (file must exist, same identity on a
+        retry, detections replaced).
+
+        Args:
+            captures: ``(snapshot, detections)`` pairs; snapshots must be files in this store's directory.
+
+        Raises:
+            ValueError: a snapshot outside the store directory, a naive timestamp, or a changed identity
+                or pending deletion for an existing row. Nothing is written.
+            FileNotFoundError: a snapshot file is missing at commit time. Nothing is written.
+        """
+        prepared = []  # (path, name, metadata, detection rows) per capture, validated before the lock.
+        for snapshot, detections in captures:
+            name = snapshot.path.name  # Primary key: the immutable snapshot file name.
+            path = self._path(name)
+            if snapshot.path.absolute() != path:
+                raise ValueError("snapshot must belong to the runtime snapshot directory")
+            # (UTC ISO time, room label, camera id) as stored in the snapshots table.
+            metadata = (_utc_key(snapshot.taken_at), snapshot.location, snapshot.camera_id)
+            # Materialize model output before taking the write lock.
+            rows = [(name, item.label, item.score, *item.box) for item in detections]
+            prepared.append((path, name, metadata, rows))
+        # One BEGIN IMMEDIATE ... COMMIT; any exception inside rolls every capture back.
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            prior = db.execute(
-                "SELECT taken, location, camera, pending_delete FROM snapshots WHERE name=?", (name,)
-            ).fetchone()
-            if prior is not None and prior != (*metadata, 0):
-                raise ValueError("snapshot identity changed or deletion is pending")
-            db.execute(
-                "INSERT OR IGNORE INTO snapshots(name, taken, location, camera) VALUES (?, ?, ?, ?)",
-                (name, *metadata),
-            )
-            db.execute("DELETE FROM detections WHERE name=?", (name,))
-            db.executemany("INSERT INTO detections VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+            for path, name, metadata, rows in prepared:
+                if not path.is_file():
+                    raise FileNotFoundError(path)
+                prior = db.execute(
+                    "SELECT taken, location, camera, pending_delete FROM snapshots WHERE name=?", (name,)
+                ).fetchone()
+                if prior is not None and prior != (*metadata, 0):
+                    raise ValueError("snapshot identity changed or deletion is pending")
+                db.execute(
+                    "INSERT OR IGNORE INTO snapshots(name, taken, location, camera) VALUES (?, ?, ?, ?)",
+                    (name, *metadata),
+                )
+                db.execute("DELETE FROM detections WHERE name=?", (name,))
+                db.executemany("INSERT INTO detections VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
 
     def last_seen(self, item: str) -> Sighting | None:
         """Return the newest available sighting, breaking same-frame ties by confidence."""

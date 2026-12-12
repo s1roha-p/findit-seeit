@@ -171,14 +171,17 @@ class LocalBackend:
 
         saved: list[Snapshot] = []  # Snapshots created by this call, for cleanup on failure.
         try:
+            # Write every winning frame first, then make them visible together in one transaction, so a
+            # failure part-way never leaves some frames of this upload searchable (Codex advisor A-017).
             for frame_index in sorted(by_frame):
-                snapshot = save_web_frame(frames[frame_index], location)
-                saved.append(snapshot)
-                self.store.record(snapshot, by_frame[frame_index])
+                saved.append(save_web_frame(frames[frame_index], location))
+            self.store.record_many(
+                (snapshot, by_frame[frame_index]) for snapshot, frame_index in zip(saved, sorted(by_frame), strict=True)
+            )
         except Exception:
-            # Leave no partial upload behind. Rows of already-recorded frames point to removed files, which
-            # last_seen skips and prune deletes. A file that cannot be removed (e.g. locked) is logged and
-            # left to the expired-orphan sweep; it never masks the original error (Codex review C-A3 #4).
+            # Nothing of this upload was recorded, so only its files need removing. A file that cannot be
+            # removed (e.g. locked) has no row: last_seen never sees it and the expired-orphan sweep deletes
+            # it later. Logged, never masking the original error (Codex review C-A3 #4).
             for snapshot in saved:
                 try:
                     snapshot.path.unlink(missing_ok=True)

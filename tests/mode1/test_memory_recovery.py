@@ -318,3 +318,23 @@ def test_naive_cutoff_rejected(store: MemoryStore, cutoff: datetime) -> None:
     with pytest.raises(ValueError):
         store.prune(cutoff.replace(tzinfo=None))
     assert orphan.exists()
+
+
+def test_record_many_is_all_or_nothing(store: MemoryStore) -> None:
+    """``record_many`` commits several captures together, and none of them when one fails (advisor A-017).
+
+    The second capture's file is missing at commit time, so the transaction must roll back the first
+    capture too; once both files exist, both become visible in one call.
+    """
+    now = datetime.now(timezone.utc)  # Recent capture times, inside any retention window.
+    first = Snapshot(make_file(store, capture_name(now, "web")), now, "Den", "web")
+    second_time = now + timedelta(seconds=1)  # Distinct, later capture of the same upload.
+    second_name = capture_name(second_time, "web")
+    second = Snapshot(store.directory / second_name, second_time, "Den", "web")  # File not written yet.
+    with pytest.raises(FileNotFoundError):
+        store.record_many([(first, [CUP]), (second, [CUP])])
+    assert store.last_seen("cup") is None  # First capture rolled back with the failing second one.
+    make_file(store, second_name)
+    store.record_many([(first, [CUP]), (second, [CUP])])
+    sighting = store.last_seen("cup")
+    assert sighting is not None and sighting.snapshot.path.name == second_name  # Newest of the two.
