@@ -21,9 +21,9 @@ Status: OPEN · DOING · DONE · DROPPED (with the reason).
 
 | ID | Item | Review | Part | Status |
 |---|---|---|---|---|
-| B-01 | Test open-vocabulary detection on 20+ own photos of the target items; recall per item (E1) | H1 | A | DOING - On `part-a/mode1`, E0 CPU inference at 0.30 missed three demo drawings. Synthetic desk gave distinct phone and remote crops after cross-class suppression. Real photo recall pending. |
+| B-01 | Test open-vocabulary detection on 20+ own photos of the target items; recall per item (E1) | H1 | A | DOING - Harness `eval/eval_mode1_detect.py` (per-item recall/precision at IoU 0.5, confusions, threshold sweep, records; `8195c8d`). E0 synthetic `20261212T155616Z_A_mode1-detect-synthetic` (recall 0.75: occluding remote missed). E0 public web photos `20261212T155647Z_A_mode1-detect-web` (9 images, recall 0.50, precision 0.50; remote/phone confusion). Own 20+ dev photos with boxes still needed for E1. |
 | B-02 | Fallback plan if B-01 recall is poor: label ~100 photos per weak item and fine-tune, or VLM search | H1 | A | OPEN |
-| B-03 | Memory store with `last_seen` and retention; snapshot cadence decided | H2, L3 | A | DOING - Photo submissions, optional timed capture, JPEGs, SQLite WAL lookup and two-phase pruning on `part-a/mode1`. E0 web handoff passed. Camera hardware untested. Default cadence and quality remain open (`A-006` `Q=85` / `300 s` `Decision: USER`). |
+| B-03 | Memory store with `last_seen` and retention; snapshot cadence decided | H2, L3 | A | DOING - Photo submissions, optional timed capture, JPEGs, SQLite WAL lookup and two-phase pruning on `part-a/mode1`. E0 web handoff passed. Prune removes expired orphan JPEGs and survives locked files (`0479d6d`). Camera hardware untested. Default cadence and quality remain open (`A-006` `Q=85` / `300 s` `Decision: USER`). |
 | B-04 | Record 30+ Mandarin test questions (slow speech, TV noise); ASR CER (E1) | H3 | B | OPEN |
 | B-05 | Intent synonyms table and unknown-item answer | H2 | B | OPEN |
 | B-06 | VLM location prompt (one call per question, zh-TW, short); privacy rule written on the slide | H2, H4 | B | OPEN |

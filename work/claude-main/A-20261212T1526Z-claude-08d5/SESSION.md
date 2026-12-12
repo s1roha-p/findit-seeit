@@ -1,0 +1,38 @@
+# Session record - `A-20261212T1526Z-claude-08d5` (Claude MAIN, lead, Part A with Part D integration)
+
+- **Task:** take over Mode 1 from Codex MAIN (`work/codex-main/A-20261212T1458Z-codex-2c76/HANDBACK.md`) on
+  `part-a/mode1` and continue its next steps with workers. The user asked for Claude workers only this session
+  (no Codex or Gemini usage).
+- **Authorization relayed by the handback:** weight downloads, and discretion over when to commit and push. Not
+  approved: real camera collection, personal data, PR merge, default capture cadence.
+- **Branch / state at start:** `part-a/mode1` head `c9a9972`; uncommitted Gemini Round 12 Part C/D edits in the
+  shared checkout (preserved; never staged by this session).
+- **Environment:** conda `findsee`, Windows 10 19045, CPU; local weights `models/yolov8s-worldv2.pt`,
+  `models/clip/ViT-B-32.pt` (digests in `change_log/2026-12-12_14-47_part-a-mode1.md`).
+
+## Round A1 - B-01 per-item detection report
+
+Contract `LANES.md`. Lanes: L (lead: `Detector.detect(score_threshold)`, fixtures, docs, integration, real-model
+E0 run), W2 (`eval/eval_mode1_detect.py`), W3 (blind tests).
+
+| UTC | Event |
+|---|---|
+| 15:26 | Startup reads; claim; LANES and briefs; W2 and W3 launched in parallel |
+| 15:30 | L: `Detector.detect(image, *, score_threshold=None)` + `test_detect_score_threshold_override`; `tests/mode1` 26 passed, 1 skipped (opt-in weights) |
+| 15:35 | L: `tests/fixtures/mode1/make_fixtures.py` -> `desk_overlap.png`, `empty.png`, `annotations.json` (boxes from pixel regions, not detector output); first overlap image had a faint ghost outline, fixed by erasing the whole old box |
+| 15:38 | L: `ARCHITECTURE.md` EN + zh-TW Mode 1 rows (separate hunks from the Gemini Round 12 hunks) |
+| 15:40 | W2 done (35/35 fake smoke). Round A2 (LANES 1R): lead changed `MemoryStore.prune` (orphan sweep, locked files no longer raise; `test_retry_failed_prune` updated deliberately); W4 launched |
+| 15:42 | Dry real run, synthetic: TP 3 FP 0 FN 1; overlap probe: one `phone` box spans both objects (0.479), remote only 0.022, NMS not the cause |
+| 15:45 | W3 done; 144/144 blind tests pass against W2 on first run |
+| 15:50 | W4 done; 12/12 pass on first run. Integration: 265 passed (`tests/mode1`, `tests/app`, harness, recovery; `FINDSEE_TEST_WORLD=1`) |
+| 15:51 | User: use only Claude runners; fetch real phone and remote photos if possible; decide commit/push timing myself |
+| 15:52-16:00 | Wikimedia Commons search (generic user agent, no personal data sent); excluded 2 photos with hands and 1 ambiguous; 9 kept, hand-boxed on a grid, `tests/fixtures/mode1/web/` + `SOURCES.md` via `build_web_fixtures.py`; LANES 1S `web` split (E0 only) + one lead test (145 pass) |
+| 15:53 | Commits `8195c8d` (B-01) and `0479d6d` (B-03); clean `git archive` export: 1325 passed, 4 failed (in-repo basetemp git/ignore tests, unrelated); working tree full suite: 1346 passed, same 4 failed |
+| 15:56 | E0 records `20261212T155616Z_A_mode1-detect-synthetic`, `20261212T155647Z_A_mode1-detect-web` (git `0479d6d+dirty` from the preserved Gemini edits; model sha256 `9b2c17ab...` matches the 14-47 log) |
+
+## Next
+
+1. Dev photos (B-01 E1): 20+ own consented photos of the seven items, boxed in the LANES 1.2 format with
+   `split: dev`; first comparison: per-item prompt wording for remote vs phone (one change at a time).
+2. Occlusion: the occluding remote (synthetic) and the phone behind a glass (web) were missed; check on dev photos.
+3. B-03: real camera timer still needs the user's permission; A-006 cadence/quality is `Decision: USER`.

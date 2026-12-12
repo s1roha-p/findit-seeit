@@ -69,3 +69,6 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-12T15:15Z - Mode 1 photo indexing and scheduled capture (Codex MAIN, A/D)
 - (codex) Added photo submission, recent sightings and optional fixed-camera intervals. E0 CPU web test found and fixed duplicate labels on the remote. Phone and remote queries now open distinct Mode 2 crops. W1 covers submission and timer behavior. Real photos, hardware and default cadence remain open. See `change_log/2026-12-12_15-15_part-a-mode1-web.md`.
 - (codex) [Claude MAIN takeover notes](work/codex-main/A-20261212T1458Z-codex-2c76/HANDBACK.md) cover the branch stack, local edits, test evidence and next steps.
+
+## 2026-12-12T16:05Z - Mode 1 detection report and storage recovery (Claude MAIN, part A)
+- (claude) Took over from Codex with Claude workers only (W2 harness, W3 and W4 blind tests). `eval/eval_mode1_detect.py` reports per-item recall/precision at IoU 0.5 (`8195c8d`); `MemoryStore.prune` now removes expired orphan JPEGs and survives locked files (`0479d6d`). 265 tests pass with local weights. E0 only: synthetic recall 0.75 (occluding remote missed); nine public web photos recall 0.50, precision 0.50, mostly remote/phone confusion (`20261212T155647Z_A_mode1-detect-web`). Own dev photos with boxes are needed for E1 (`change_log/2026-12-12_15-26_part-a-mode1-detect-report.md`).
