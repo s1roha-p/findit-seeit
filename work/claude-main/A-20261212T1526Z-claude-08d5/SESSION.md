@@ -53,8 +53,13 @@ E0 run), W2 (`eval/eval_mode1_detect.py`), W3 (blind tests).
 | 17:05 | `MODE1_PHOTO_GUIDE.md` EN + zh-TW; 36 annotation tests pass |
 | 17:10 | Codex advisor pass #1 done: A-014..A-024 (A-017 HIGH: failed video upload can stay searchable); user: Mode 1 demo scene like Mode 2's sample -> Codex lane C-A6 (may commit/push) |
 
+| 17:20 | Codex C-A6 pushed `bc2b9ab..806be9d` (one-click demo scene); advisor A-017 fixed (`MemoryStore.record_many`, one transaction per video upload; scenario test fails on the old backend), pushed `806be9d..cb437e8` with the advisor pass |
+| 17:30 | Item 3, missed glasses in `phone_08.jpg` (`glasses_probe.py`, E0, one public photo, no record): not an edge or NMS effect. YOLO-World already boxes the glasses (IoU 0.92) but as `keys` at 0.031; padding 10 % (0.051 keys), a right-half tile (0.044 keys) and input 1280 (0.115 remote, IoU 0.21) do not help; prompt "glasses" 0.106, "eyeglasses" 0.072 (both under 0.30). CLIP on the same box: reading glasses 1.000. So low-score proposals + CLIP confirmation would recover it; precision cost unknown, decide on dev photos (one change at a time). |
+
 ## Next
 
+0. B-01 dev comparison candidate (after the baseline): "CLIP rescue" - keep boxes scoring 0.02-0.30 only when CLIP
+   names an item with p >= 0.9, labelled by CLIP. From the 17:30 probe; measure recall gain and false alarms on dev.
 1. Dev photos (B-01 E1): 20+ own consented photos of the seven items, boxed in the LANES 1.2 format with
    `split: dev`; first comparison: per-item prompt wording for remote vs phone (one change at a time).
 2. Occlusion: the occluding remote (synthetic) and the phone behind a glass (web) were missed; check on dev photos.
