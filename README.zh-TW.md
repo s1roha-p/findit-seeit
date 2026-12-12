@@ -70,6 +70,15 @@ $env:PYTHONPATH = "src;."
 conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
 ```
 
+依使用者於 2026-12-13 的決定，為方便團隊展示測試，模式一暫時預設使用本機上傳功能。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥模型；若沒有權重，可改用離線示範：
+
+```powershell
+conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo
+```
+
+本機模式一可上傳照片或短影片，填寫地點並偵測儲存後再查詢。可試用 `tests/fixtures/mode1/desk.png` 查詢「遙控器」。
+兩種啟動方式都能在模式二上傳圖片，或展開「從短影片擷取影像」，選擇前 60 秒內的時間，按「擷取影像」後再增強。請只使用經同意且已去除個資的素材。
+
 若僅需確認介面可無錯建置（不開啟本機 HTTP 伺服器）：
 
 ```powershell

@@ -16,8 +16,18 @@ first 60 s; only each item's best frame is indexed; the upload itself stays only
 cache under `data/runtime/`, which the app's cache cleanup clears).
 Optionally add `--interval-seconds 60` to wait 60 seconds after each capture before repeating
 while the server runs. This is an example interval. Indexing requires `models/yolov8s-worldv2.pt` and
-`models/clip/ViT-B-32.pt`. Expired snapshots are pruned on startup, capture and lookup. The standard
-`python -m findsee.app` entry point continues to use the offline demo.
+`models/clip/ViT-B-32.pt`. Expired snapshots are pruned on startup, capture and lookup.
+
+Run `python -m findsee.app` for the local photo and video index. The CLI defaults to `--mode1 local`
+(user decision 2026-12-13, temporary for team demo testing). Use `python -m findsee.app --mode1 demo`
+for built-in examples without weights. Local mode loads both weights at startup, refuses `--share` and reports
+missing weights as an error. Startup reports the requested and effective backend.
+
+Both modes offer a Mode 2 video upload. Choose a time in the first 60 seconds and press **擷取影像**.
+The first available frame at or after that time replaces the source, clearing previous enhancement and OCR.
+The decoder caps the longer side at 1280 pixels. Gradio caches uploads locally. Mode 2 adds no sightings
+and runs the existing still-image pipeline only when requested.
+
 When the code and this file disagree, follow the code and correct this file (`CLAUDE.md` rule 5.13).
 
 ## Data flow

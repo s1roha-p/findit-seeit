@@ -58,6 +58,13 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
    conda run -n findsee --no-capture-output pytest -q
    ```
+   Mode 1 defaults to local uploads (user decision 2026-12-13, temporary for team demo testing).
+   Without the weights, run `conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo`.
+   In local Mode 1 upload a photo or short video, enter a room, save and ask
+   about an item. Try `tests/fixtures/mode1/desk.png` and ask for "remote". See [setup](docs/project/ENVIRONMENT.md).
+   With either backend, Mode 2 accepts an image or a short video. Expand **從短影片擷取影像**, select a time
+   within the first 60 seconds, press **擷取影像**, then enhance the still. Use only permitted, de-identified media.
+
 5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads
    `CLAUDE.md` and the hooks; Codex reads `AGENTS.md`; Gemini reads `GEMINI.md`. Check the guard once per machine:
    `python .claude/hooks/selftest.py`.

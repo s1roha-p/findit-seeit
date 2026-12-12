@@ -7,7 +7,12 @@
 
 在專案根目錄開啟 PowerShell，啟用 conda `findsee` 後設定 `$env:PYTHONPATH='src;.'`，再執行 `python -m findsee.mode1 --port 7863` 查詢本機紀錄。上傳已取得同意的照片或透過瀏覽器拍照，填寫地點後按「偵測並儲存」。上傳照片使用登錄時間。可用 `tests/fixtures/mode1/desk.png` 查詢「手機」或「遙控器」，再將裁切影像傳至模式二。沒有攝影機時，可在「上傳短影片」上傳短片（每秒取一張、只讀前 60 秒，每種物品只登錄最佳一張；上傳的影片只暫存在本機 `data/runtime/` 的 Gradio 暫存區，由程式定期清除）。
 
-加上 `--camera 0 --location desk` 可在開啟介面前拍攝一張已取得同意的照片。若要在伺服器運作期間重複拍攝，可再加上 `--interval-seconds 60`，此例會在每次處理完畢後等候 60 秒。偵測功能需要 `models/yolov8s-worldv2.pt` 和 `models/clip/ViT-B-32.pt`。系統會在啟動、拍攝與查詢時清除過期照片。`python -m findsee.app` 仍使用離線示範資料。
+加上 `--camera 0 --location desk` 可在開啟介面前拍攝一張已取得同意的照片。若要在伺服器運作期間重複拍攝，可再加上 `--interval-seconds 60`，此例會在每次處理完畢後等候 60 秒。偵測功能需要 `models/yolov8s-worldv2.pt` 和 `models/clip/ViT-B-32.pt`。系統會在啟動、拍攝與查詢時清除過期照片。
+
+依使用者於 2026-12-13 的決定，為方便團隊展示測試，`python -m findsee.app` 暫時預設使用 `--mode1 local` 的本機照片與影片索引。執行 `python -m findsee.app --mode1 demo` 可使用不需權重的離線示範。本機模式啟動時載入兩個模型，缺少權重時會報錯，且禁止 `--share`。啟動時會顯示要求及實際使用的後端。
+
+兩種模式都可在模式二上傳短影片。選擇前 60 秒內的時間並按「擷取影像」，系統會取該時間點或之後的第一張可用影格，長邊上限為 1280 像素，並清除舊的增強結果及 OCR 文字。Gradio 會在本機暫存上傳檔案。模式二不會新增目擊紀錄，按下增強後才執行原有的單張影像處理流程。
+
 當程式碼與本文件不一致時，一律以程式碼為準並回頭修正本文件（`CLAUDE.md` 規則 5.13）。
 
 ## 資料流

@@ -1,0 +1,6 @@
+# W1 blind regression tests
+
+1. Read project rules. Do not open app/main.py or app/video.py. Write only tests/app/test_upload_modes.py and sibling W1_record.md in this brief directory. ASCII Python with comments and docstrings.
+2. Test findsee.app.main.main(argv) --no-launch default demo and explicit --mode1 local with requested=local effective=local stdout. Patch findsee.mode1.detect.Detector before main; missing weights FileNotFoundError gives SystemExit 2. Local --share rejected before loading. Inspect build_app callbacks for index_photo/index_video on local only and grab_video_frame on both.
+3. findsee.app.video.extract_frame(path, seconds) returns BGR ndarray at first frame at or after requested time 0..60, ValueError for invalid time, no frame or unreadable, longest side <=1280, release capture. Use synthetic MJPG VideoWriter in tmp_path, test colors, boundaries. No real model, device, launch, downloads, installs, git mutations or shared edits. No .env or outside access.
+4. Set PYTHONPATH=src;. and GRADIO_ANALYTICS_ENABLED=False. Run conda run -n findsee --no-capture-output python -B -m pytest -q tests/app/test_upload_modes.py -p no:cacheprovider --basetemp work/tmp/A-20261212T1649Z-codex-cc51/worker after implementation appears. Record results and limitations and hand back. No delegation.
