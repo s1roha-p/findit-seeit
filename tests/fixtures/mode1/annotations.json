@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "file": "tests/fixtures/mode1/desk.png",
+      "split": "synthetic",
+      "session": "synth01",
+      "sha256": "8a52c4edb262c681a45f6bfc7d677d01659b7b3abc1ad022a43e5da488f4dd43",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            169,
+            89,
+            382,
+            513
+          ]
+        },
+        {
+          "label": "remote",
+          "box": [
+            574,
+            79,
+            689,
+            515
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/desk_overlap.png",
+      "split": "synthetic",
+      "session": "synth01",
+      "sha256": "95fdd5fdb7beb6a786bc364362e868b0c5d81501a30fe20da32c3f5fc4d5311e",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            169,
+            89,
+            382,
+            513
+          ]
+        },
+        {
+          "label": "remote",
+          "box": [
+            311,
+            79,
+            426,
+            515
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/empty.png",
+      "split": "synthetic",
+      "session": "synth01",
+      "sha256": "69d916ec9760f68c9244bf48f9911f77fc95cf808cc6d5fb8251872378e0ae7d",
+      "objects": []
+    }
+  ]
+}

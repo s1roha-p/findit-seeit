@@ -52,11 +52,30 @@ class Detector:
         self.model = _load_world() if model is None else model
         self.model.set_classes(prompts)
 
-    def detect(self, image: np.ndarray) -> list[Detection]:
-        """Clip continuous pixel predictions to half-open integer boxes in the source image."""
+    def detect(self, image: np.ndarray, *, score_threshold: float | None = None) -> list[Detection]:
+        """Clip continuous pixel predictions to half-open integer boxes in the source image.
+
+        Args:
+            image: uint8 BGR array of shape (H, W, 3), validated by the Mode 2 pipeline check.
+            score_threshold: minimum confidence in (0, 1]; ``None`` uses the app default
+                ``DEFAULT_DETECTION_SCORE_THRESHOLD`` (0.30). The evaluation harness passes a lower
+                floor once per image and filters the result per threshold afterwards.
+
+        Returns:
+            Detections with ``score >= score_threshold``, labelled with this detector's items.
+
+        Raises:
+            ValueError: invalid image, a threshold that is bool, non-numeric, non-finite or outside
+                (0, 1], or an unknown class index from the model.
+        """
         _validate_image(image)
         height, width = image.shape[:2]
-        threshold = DEFAULT_DETECTION_SCORE_THRESHOLD
+        # None keeps the app's operating point; any explicit value is checked before inference.
+        threshold = DEFAULT_DETECTION_SCORE_THRESHOLD if score_threshold is None else score_threshold
+        # bool is an int subclass, so reject it explicitly before the numeric range check.
+        if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
+                or not math.isfinite(threshold) or not 0 < threshold <= 1):
+            raise ValueError("score_threshold must be a finite number in (0, 1]")
         # Open-vocabulary prompts can assign two labels to the very same object.
         # Keep the best-scoring label at high overlap, retaining separate nearby objects.
         result, = self.model.predict(
