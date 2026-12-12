@@ -1183,3 +1183,38 @@ def test_main_usage_errors(tmp_path, capsys, argv_tail):
     assert code == 2
     assert factory.calls == []
     assert out.strip() == ""
+
+
+@pytest.mark.parametrize(
+    "verify, has_verifier, has_rescue",
+    [("none", False, False), ("clip", True, False), ("rescue", False, True), ("clip+rescue", True, True)],
+)
+def test_default_factory_builds_requested_clip_parts(monkeypatch, verify, has_verifier, has_rescue):
+    """--verify maps to ClipVerifier and/or ClipRescue; both share one CLIP classifier (lead, round A4)."""
+    from findsee.mode1 import detect  # Patched at the definition site the factory imports from.
+
+    shared = object()  # Stand-in for the loaded CLIP classify function.
+
+    class FakeVerifier:
+        """Record construction; expose a classify attribute like ClipVerifier."""
+        def __init__(self, items):
+            self.classify = shared
+
+    class FakeRescue:
+        """Record the classifier it was given."""
+        def __init__(self, items, classify=None):
+            self.classify = classify
+
+    class FakeDetector:
+        """Keep the parts the factory attached."""
+        def __init__(self, items, verifier=None, rescue=None):
+            self.verifier, self.rescue = verifier, rescue
+
+    monkeypatch.setattr(detect, "ClipVerifier", FakeVerifier)
+    monkeypatch.setattr(detect, "ClipRescue", FakeRescue)
+    monkeypatch.setattr(detect, "Detector", FakeDetector)
+    built = m._default_detector_factory(TARGET_ITEMS, verify)
+    assert (built.verifier is not None) is has_verifier
+    assert (built.rescue is not None) is has_rescue
+    if has_verifier and has_rescue:
+        assert built.rescue.classify is shared  # CLIP loaded once for both parts.

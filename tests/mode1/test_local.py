@@ -122,6 +122,47 @@ def test_clip_verifier_relabels_only_confident_disagreements() -> None:
         detect.ClipVerifier(TARGET_ITEMS, classify=classify, min_prob=0)
 
 
+def test_clip_rescue_confirms_only_confident_low_score_boxes() -> None:
+    """Low-score boxes become detections only when CLIP is confident; the rest keep raw scores.
+
+    Fake model output (all labelled keys, class 3): a strong box 0.8, a weak box 0.05 over a bright
+    patch CLIP calls glasses at 0.97, a weak box 0.04 over a dark patch CLIP is unsure about, and a weak
+    0.03 duplicate of the strong box.
+    """
+    glasses, keys = TARGET_ITEMS[0], TARGET_ITEMS[3]  # Canonical labels in TARGET_ITEMS order.
+
+    def classify(crop: np.ndarray) -> np.ndarray:
+        """Bright crop -> glasses 0.97; anything else -> keys 0.6 (unsure)."""
+        probs = np.zeros(len(TARGET_ITEMS))
+        if crop.mean() > 100:
+            probs[0], probs[3] = 0.97, 0.03
+        else:
+            probs[3], probs[0] = 0.6, 0.4
+        return probs
+
+    frame = np.zeros((40, 120, 3), dtype=np.uint8)
+    frame[:, 40:80] = 200  # Bright middle patch.
+    model = Mock()
+    boxes = SimpleNamespace(
+        xyxy=np.array([[0, 0, 40, 40], [40, 0, 80, 40], [80, 0, 120, 40], [0, 0, 39, 40]]),
+        conf=np.array([0.8, 0.05, 0.04, 0.03]), cls=np.array([3, 3, 3, 3]),
+    )
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    rescue = detect.ClipRescue(TARGET_ITEMS, classify=classify)
+    det = detect.Detector(model=model, rescue=rescue)
+    # App threshold: the strong box plus the rescued glasses (score = CLIP probability).
+    assert det.detect(frame) == [Detection(keys, 0.8, (0, 0, 40, 40)), Detection(glasses, 0.97, (40, 0, 80, 40))]
+    assert model.predict.call_args.kwargs["conf"] == detect.RESCUE_FLOOR  # Band requested from the model.
+    # Evaluation floor 0.035: unconfirmed raw candidates above it remain with their raw scores.
+    low = det.detect(frame, score_threshold=0.035)
+    assert Detection(keys, 0.04, (80, 0, 120, 40)) in low and len(low) == 3
+    # Without a rescue the old behaviour holds.
+    assert detect.Detector(model=model).detect(frame) == [Detection(keys, 0.8, (0, 0, 40, 40))]
+    for bad in ({"min_prob": 0}, {"floor": 0.3}, {"max_candidates": 0}):
+        with pytest.raises(ValueError):
+            detect.ClipRescue(TARGET_ITEMS, classify=classify, **bad)
+
+
 def test_camera_table_refreshes_on_new_capture(store: MemoryStore, camera: Mock) -> None:
     """Update each browser once per camera revision even when the item count stays constant."""
     backend = LocalBackend(store)

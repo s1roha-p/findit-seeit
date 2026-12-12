@@ -136,11 +136,91 @@ class ClipVerifier:
         return result
 
 
+# "CLIP rescue" band (round A4 glasses probe): YOLO-World often draws the right box around an object it does not
+# recognise, with a tiny score and a wrong label (glasses as "keys" at 0.031 while CLIP says reading glasses
+# 1.000). Boxes scoring in [RESCUE_FLOOR, RESCUE_BELOW) are shown to CLIP; only a confident CLIP answer turns
+# one into a detection. RESCUE_BELOW is the app's operating threshold, so the band is the same for the app and
+# for the evaluation's threshold sweep. RESCUE_MAX_CANDIDATES bounds the CLIP work per frame (highest scores
+# first); RESCUE_MIN_SIDE skips crops too small for CLIP's 224 px input to mean anything.
+RESCUE_FLOOR: float = 0.02
+RESCUE_BELOW: float = DEFAULT_DETECTION_SCORE_THRESHOLD
+RESCUE_MAX_CANDIDATES: int = 30
+RESCUE_MIN_SIDE: int = 8
+
+
+def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Intersection over union of two half-open (x1, y1, x2, y2) pixel boxes."""
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))  # Overlap width in pixels.
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))  # Overlap height in pixels.
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+class ClipRescue:
+    """Turn low-score YOLO boxes into detections when CLIP confidently names one of the items in the crop.
+
+    Off by default (``Detector(rescue=None)``); an experiment for the B-01 dev comparison and member demos.
+    A rescued detection takes CLIP's label and CLIP's probability as its score (always >= ``min_prob``);
+    a candidate CLIP does not confirm keeps its raw YOLO label and score.
+    """
+
+    def __init__(self, items: Sequence[str], *, classify: Callable[[np.ndarray], np.ndarray] | None = None,
+                 min_prob: float = CLIP_RELABEL_MIN_PROB, floor: float = RESCUE_FLOOR,
+                 below: float = RESCUE_BELOW, max_candidates: int = RESCUE_MAX_CANDIDATES) -> None:
+        """Prepare one CLIP classifier for ``items`` (canonical labels in detector order).
+
+        Args:
+            items: labels in the same order as the probabilities returned by ``classify``.
+            classify: injected ``crop_bgr -> probabilities`` for tests; ``None`` loads local CLIP.
+            min_prob: CLIP probability in (0, 1] its top item needs for a rescue.
+            floor: lowest YOLO score in (0, below) considered a candidate.
+            below: candidates score strictly below this (the app's operating threshold).
+            max_candidates: at most this many candidates (highest YOLO score first) per frame, >= 1.
+        """
+        if not 0 < min_prob <= 1:
+            raise ValueError("min_prob must be in (0, 1]")
+        if not 0 < floor < below <= 1:
+            raise ValueError("need 0 < floor < below <= 1")
+        if isinstance(max_candidates, bool) or not isinstance(max_candidates, int) or max_candidates < 1:
+            raise ValueError("max_candidates must be a positive int")
+        self.items = tuple(items)  # Label per probability index.
+        self.min_prob, self.floor, self.below = float(min_prob), float(floor), float(below)
+        self.max_candidates = max_candidates
+        self.classify = _clip_classifier([_PROMPTS.get(i, i) for i in self.items]) if classify is None else classify
+
+    def rescue(self, image: np.ndarray, candidates: Sequence[Detection]) -> list[Detection]:
+        """Return the candidates CLIP confirms (relabelled, score = CLIP probability) and the rest unchanged.
+
+        Args:
+            image: the uint8 BGR frame the boxes refer to.
+            candidates: YOLO detections scoring in ``[floor, below)``.
+
+        Returns:
+            Same length and order as ``candidates``; confirmed entries replaced.
+        """
+        # Only the highest-scoring candidates are worth CLIP's time (about 15-50 ms each on CPU).
+        order = sorted(range(len(candidates)), key=lambda i: candidates[i].score, reverse=True)
+        chosen = set(order[: self.max_candidates])  # Indices CLIP will look at.
+        result = []
+        for index, det in enumerate(candidates):
+            x1, y1, x2, y2 = det.box
+            if index in chosen and min(x2 - x1, y2 - y1) >= RESCUE_MIN_SIDE:
+                probs = np.asarray(self.classify(image[y1:y2, x1:x2]), dtype=float)  # (n_items,)
+                if probs.shape != (len(self.items),):
+                    raise ValueError("classifier returned the wrong number of probabilities")
+                best = int(probs.argmax())  # CLIP's preferred item index.
+                if probs[best] >= self.min_prob:
+                    det = Detection(self.items[best], float(probs[best]), det.box)
+            result.append(det)
+        return result
+
+
 class Detector:
     """Configure prompts once and run CPU inference on one BGR frame at a time."""
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
-                 download_weights: bool = False) -> None:
+                 download_weights: bool = False, rescue: ClipRescue | None = None) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
@@ -150,6 +230,7 @@ class Detector:
             download_weights: fetch missing weight files (SHA-256 verified, ``findsee.mode1.weights``) before
                 loading; only the web app's startup asks for this. ``False`` keeps the offline rule: a
                 missing file is a ``FileNotFoundError`` (camera CLI, evaluations, tests).
+            rescue: optional ``ClipRescue`` for low-score boxes (off by default).
         """
         if isinstance(items, (str, bytes)) or not items:
             raise ValueError("items must be a non-empty sequence of labels")
@@ -162,6 +243,7 @@ class Detector:
         self.model = _load_world(download=download_weights) if model is None else model
         self.model.set_classes(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
+        self.rescue = rescue  # None: low-score boxes are simply below the threshold (app default).
 
     def detect(self, image: np.ndarray, *, score_threshold: float | None = None) -> list[Detection]:
         """Clip continuous pixel predictions to half-open integer boxes in the source image.
@@ -187,10 +269,12 @@ class Detector:
         if (isinstance(threshold, bool) or not isinstance(threshold, (int, float))
                 or not math.isfinite(threshold) or not 0 < threshold <= 1):
             raise ValueError("score_threshold must be a finite number in (0, 1]")
+        # With a rescue, also ask the model for the low-score band the rescue examines.
+        floor = min(threshold, self.rescue.floor) if self.rescue is not None else threshold
         # Open-vocabulary prompts can assign two labels to the very same object.
         # Keep the best-scoring label at high overlap, retaining separate nearby objects.
         result, = self.model.predict(
-            source=image, conf=threshold, device="cpu", verbose=False, agnostic_nms=True, iou=0.8,
+            source=image, conf=floor, device="cpu", verbose=False, agnostic_nms=True, iou=0.8,
         )
         detections = []
         # Each row is one independent box. Round outward to retain edge pixels.
@@ -198,7 +282,7 @@ class Detector:
         for coords, score, index in zip(
             boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist(), strict=True
         ):
-            if score < threshold:
+            if score < floor:
                 continue
             if not 0 <= index < len(self.items) or int(index) != index:
                 raise ValueError("detector returned an unknown class index")
@@ -207,7 +291,20 @@ class Detector:
             x2, y2 = min(width, math.ceil(right)), min(height, math.ceil(bottom))
             if x1 < x2 and y1 < y2:
                 detections.append(Detection(self.items[int(index)], score, (x1, y1, x2, y2)))
+        candidates: list[Detection] = []  # Rescue band [rescue.floor, rescue.below); empty without a rescue.
+        if self.rescue is not None:
+            candidates = [d for d in detections if self.rescue.floor <= d.score < self.rescue.below]
+            detections = [d for d in detections if not self.rescue.floor <= d.score < self.rescue.below]
         # Optional second opinion on each box's label; boxes and scores never change.
         if self.verifier is not None:
             detections = self.verifier.relabel(image, detections)
-        return detections
+        if candidates:
+            kept = list(detections)  # Detections at or above the band, the reference for duplicates.
+            for raw, det in zip(candidates, self.rescue.rescue(image, candidates), strict=True):
+                # A rescued box that repeats a kept detection of the same item adds nothing; unconfirmed
+                # candidates stay exactly as the model gave them (the threshold sweep sees raw scores).
+                if det is not raw and any(k.label == det.label and _iou(k.box, det.box) > 0.5 for k in kept):
+                    continue
+                detections.append(det)
+        # Back to the caller's threshold: unconfirmed candidates below it drop out here.
+        return [d for d in detections if d.score >= threshold]

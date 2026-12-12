@@ -661,7 +661,9 @@ def _build_parser() -> _Parser:
     parser.add_argument("--write-record", action="store_true", help="also write one record to --results-dir")
     parser.add_argument("--results-dir", default=None, help="record directory (default: work/results/)")
     # LANES 3.3: optional CLIP re-check of each detection's label (off by default, as in the app).
-    parser.add_argument("--verify", default="none", choices=("none", "clip"), help="optional label re-check")
+    # "rescue": low-score boxes confirmed by CLIP (round A4); "clip+rescue": both (one CLIP model shared).
+    parser.add_argument("--verify", default="none", choices=("none", "clip", "rescue", "clip+rescue"),
+                        help="optional CLIP label re-check and/or low-score rescue")
     return parser
 
 
@@ -718,15 +720,20 @@ def _default_detector_factory(items: Sequence[str], verify: str = "none") -> obj
 
     Args:
         items: canonical labels to prompt for.
-        verify: ``"none"`` or ``"clip"`` (adds ``ClipVerifier`` with the local CLIP weights).
+        verify: ``"none"``, ``"clip"`` (``ClipVerifier``), ``"rescue"`` (``ClipRescue``) or
+            ``"clip+rescue"`` (both, sharing one local CLIP model).
 
     Returns:
-        ``findsee.mode1.detect.Detector(items)``, optionally with a CLIP verifier.
+        ``findsee.mode1.detect.Detector(items)``, optionally with a CLIP verifier and/or rescue.
     """
-    from findsee.mode1.detect import ClipVerifier, Detector  # Lazy: loads weights.
+    from findsee.mode1.detect import ClipRescue, ClipVerifier, Detector  # Lazy: loads weights.
 
-    verifier = ClipVerifier(items) if verify == "clip" else None  # None = detector labels only.
-    return Detector(items, verifier=verifier)
+    parts = set(verify.split("+")) - {"none"}  # Requested CLIP components.
+    verifier = ClipVerifier(items) if "clip" in parts else None  # None = detector labels only.
+    # Reuse the verifier's classifier so CLIP is loaded once.
+    rescue = (ClipRescue(items, classify=verifier.classify if verifier else None)
+              if "rescue" in parts else None)
+    return Detector(items, verifier=verifier, rescue=rescue)
 
 
 def _detector_description(detector: object, *, default: bool) -> dict:
@@ -855,9 +862,22 @@ def main(
                 "agnostic_nms_iou": _AGNOSTIC_NMS_IOU,
                 # Requested vs effective re-check: an injected detector may ignore --verify (Codex C-A3 #6).
                 "verify_requested": args.verify,
-                "verify": "clip" if getattr(detector, "verifier", None) is not None else "none",
+                "verify": "+".join(
+                    name for name, attr in (("clip", "verifier"), ("rescue", "rescue"))
+                    if getattr(detector, attr, None) is not None
+                ) or "none",
                 # The verifier's actual relabel threshold, or None when no verifier was attached.
                 "clip_relabel_min_prob": getattr(getattr(detector, "verifier", None), "min_prob", None),
+                # Rescue band and confirmation threshold actually used, or None without a rescue.
+                "rescue": (
+                    {
+                        "floor": detector.rescue.floor,
+                        "below": detector.rescue.below,
+                        "min_prob": detector.rescue.min_prob,
+                        "max_candidates": detector.rescue.max_candidates,
+                    }
+                    if getattr(detector, "rescue", None) is not None else None
+                ),
                 "items": [ITEM_KEYS[item] for item in TARGET_ITEMS],
             },
             "metrics": metrics,
