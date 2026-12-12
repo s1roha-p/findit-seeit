@@ -19,6 +19,11 @@ When the code and this file disagree, follow the code and correct this file (`CL
 
 ## Data flow
 
+On `part-b/voice`, `python -m findsee.mode1 --voice` enables real microphone input and spoken audio
+in the existing Mode 1 tab. The backend reuses Part A's sighting store and preserves the Mode 2 handoff.
+Whisper inference and speech synthesis run locally. Vision-based wording is optional and uses a marked
+crop sent to local Ollama with cloud disabled. Without it, the answer comes from sighting metadata.
+
 The diagram shows the planned end-to-end flow. The Part D shell uses bundled or synthetic demo sightings and
 offline transcription behind its controller. Mode 2 accepts a photo or the Mode 1 sighting crop.
 
@@ -79,7 +84,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
+  eval_voice.py         # Part B CER, intent accuracy and WAV-ready stage timing
+  eval_mode1_detect.py  # planned detection evaluation script
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -115,10 +121,10 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | A | `take_snapshot(camera_id, location) -> Snapshot` | camera → saved JPEG | never overwrites; filename `<UTC stamp>_<camera>.jpg` |
 | A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → detections | the item list is text (open-vocabulary); score threshold in `config.py` |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
-| B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz mono WAV → text | model name and size recorded with every result |
-| B | `parse_query(text) -> Query` | text → item | Planned voice parser. The Part D demo parser uses the shared aliases in `config.py`. |
-| B | `describe_location(sighting) -> str` | one image + one box → short zh-TW sentence | one VLM call per question; only the crop/annotated image is sent (review H4) |
-| B | `speak(text, out_path) -> Path` | text → audio file | zh-TW voice; rate slower than default |
+| B | `transcribe(audio_path, language="zh") -> Transcript` | local recording → text and timing | local CTranslate2 Whisper weights, CPU int8 |
+| B | `parse_query(text) -> Query` | text → item | Uses shared aliases with Simplified Chinese ASR variants. Multiple different items yield `None`. |
+| B | `describe_location(sighting, *, model=None) -> str` | sighting metadata and optional marked crop → short zh-TW answer | at most one local Ollama inference per matched question |
+| B | `speak(text, out_path) -> Path` | text → WAV file | slower Windows zh-TW voice, with eSpeak NG Mandarin as the offline fallback |
 | C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3 (H, W >= 8) → BGR `uint8` of the input shape; `preset` is a `Preset` or a name | pure function, no I/O; deterministic for a given input and preset; bad image `ValueError`, unknown name `KeyError` |
 | C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` frame + detection box → BGR `uint8` crop or enhanced crop, with its source bounds | box coordinates are half-open `(x1, y1, x2, y2)`. Cropping pads and clamps the bounds. Enhancement accepts optional zoom and output size overrides. |
 | D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | typed question or audio fallback → parsed query and answer | A found item includes its sighting, boxed image, and a separate source BGR image. Unmatched or unseen items produce a text fallback. |

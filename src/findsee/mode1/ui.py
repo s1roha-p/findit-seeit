@@ -14,7 +14,7 @@ from findsee.mode1.backend import LocalBackend
 _LOGGER = logging.getLogger(__name__)
 
 
-def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: list) -> None:
+def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: list, *, clear_outputs=()) -> None:
     """Wire photo indexing to the same local store used by the query and handoff controls."""
     # Render the latest record per label on page load and after explicit refresh.
     with gr.Row():
@@ -78,9 +78,10 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             message = "\u5df2\u5132\u5b58\uff0c\u627e\u5230\uff1a" + "\u3001".join(labels)
         else:
             message = "\u7167\u7247\u5df2\u5132\u5b58\uff0c\u9019\u5f35\u7167\u7247\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1\u3002"
-        return message, backend.recent_sightings(), None, "", None, None, ""
+        # Voice-enabled callers also clear stale transcript, speech, and diagnostics.
+        return message, backend.recent_sightings(), None, "", None, None, "", *(None for _ in clear_outputs)
 
     submit.click(
-        index_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs],
+        index_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs, *clear_outputs],
         concurrency_limit=1, trigger_mode="once",
     )

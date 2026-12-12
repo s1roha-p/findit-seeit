@@ -12,6 +12,8 @@
 
 ## 資料流
 
+`part-b/voice` 可用 `python -m findsee.mode1 --voice` 在原有找物分頁啟用語音查詢與回答，沿用 Part A 目擊紀錄及「放大看」功能。Whisper 和語音合成在本機執行。預設用紀錄回答位置，也可選擇由停用雲端功能的本機 Ollama 讀取帶框裁圖。操作與評估詳見 [Part B 語音找物](PART_B_VOICE.md)。
+
 下圖呈現規劃中的端到端資料流。Part D 應用程式外殼在其控制器背後使用內建或合成的展示目擊紀錄與離線語音轉錄。模式二可接收上傳照片或來自模式一目擊紀錄的裁切區域。
 
 ```
@@ -71,7 +73,8 @@ eval/                  # Part D (harness) + each part's evaluation script
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
   records.py           # result record writer (work/results/)
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
-  eval_mode1_detect.py, eval_voice.py  # planned Mode 1 and voice evaluation scripts
+  eval_voice.py         # Part B CER、意圖正確率和 WAV 產生時間
+  eval_mode1_detect.py  # 規劃中的物件偵測評估
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -102,10 +105,10 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | A | `take_snapshot(camera_id, location) -> Snapshot` | 攝影機 → 儲存為 JPEG | 絕不覆寫既有檔案；檔名為 `<UTC stamp>_<camera>.jpg` |
 | A | `Detector(items).detect(image) -> list[Detection]` | BGR `uint8` HxWx3 → 偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；分數門檻值定義於 `config.py` |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
-| B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz 單聲道 WAV → 文字 | 每筆結果皆須記錄模型名稱與規模 |
-| B | `parse_query(text) -> Query` | 文字 → 物品 | 規劃中之語音意圖解析器。Part D 展示用解析器使用 `config.py` 的共用別名表。 |
-| B | `describe_location(sighting) -> str` | 單張影像 + 單一邊界框 → 簡短繁體中文句子 | 每次提問僅呼叫一次 VLM；僅傳送裁切圖或標註圖（審查 H4） |
-| B | `speak(text, out_path) -> Path` | 文字 → 音訊檔案 | zh-TW 語音；語速較預設慢 |
+| B | `transcribe(audio_path, language="zh") -> Transcript` | 本機錄音 → 文字與耗時 | 本機 CTranslate2 Whisper 模型，CPU int8 |
+| B | `parse_query(text) -> Query` | 文字 → 物品 | 沿用共用別名並支援簡體轉錄，提及多種不同物品時回傳 `None` |
+| B | `describe_location(sighting, *, model=None) -> str` | 目擊紀錄及選用的帶框裁圖 → 繁體中文回答 | 一次有效查詢最多呼叫一次本機 Ollama |
+| B | `speak(text, out_path) -> Path` | 文字 → WAV | 原則上使用較慢的 Windows zh-TW 語音，可由 eSpeak NG 普通話語音備援 |
 | C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3（H, W >= 8）→ 同形狀之 BGR `uint8`；`preset` 可為 `Preset` 或名稱字串 | 純函式、無 I/O；相同輸入與預設組具決定性；無效影像拋出 `ValueError`，未知預設組名稱拋出 `KeyError` |
 | C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` 影格 + 偵測框 → BGR `uint8` 裁切圖或增強後裁切圖，附來源邊界 | 邊界框為半開區間 `(x1, y1, x2, y2)`。裁切會外擴邊距並夾限於影像範圍內。增強函式接受選填之縮放倍率與輸出尺寸覆寫。 |
 | D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | 文字提問或離線音訊備案 → 解析後查詢與回答 | 找到物品時包含目擊紀錄、框選圖與獨立的原始 BGR 影像；未比對到或未曾目擊時回傳文字備案。 |

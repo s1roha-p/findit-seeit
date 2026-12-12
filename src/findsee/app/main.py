@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
 import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
+import wave  # Surface invalid speech output while preserving the text result.
 from pathlib import Path  # Load the enhanced viewer's local browser controls.
 from tempfile import TemporaryDirectory  # Give each server its own disposable media cache.
 
@@ -100,6 +101,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
     # Ordered preset names and quick-query demo items for button generation.
     preset_choices: list[str] = list(PRESETS.keys())
     demo_items: tuple[str, ...] = active_controller.known_demo_items()
+    # Only a voice-enabled backend supplies speech output. Keep the demo and text-only UI intact.
+    synthesize_audio = getattr(active_controller.backend, "synthesize_audio", None)
 
     # Build top-level Gradio 6 Blocks container with bounded cache retention (A-014).
     # Never pass theme= or css= to gr.Blocks in Gradio 6; analytics_enabled=False prevents telemetry.
@@ -136,7 +139,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         placeholder="\u4f8b\u5982\uff1a\u6211\u7684\u85e5\u888b\u5728\u54ea\u88e1\uff1f",
                     )
                     mode1_audio = gr.Audio(
-                        label="\u8a9e\u97f3\u8f38\u5165\uff08\u9078\u586b\uff09",
+                        label="\u8a9e\u97f3\u8f38\u5165\uff08\u6587\u5b57\u7559\u7a7a\u6642\u4f7f\u7528\uff09",
                         sources=["microphone", "upload"],
                         type="filepath",
                         # The local memory backend supports typed questions before Part B is wired.
@@ -160,6 +163,14 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     interactive=False,
                     lines=2,
                 )
+                # Keep voice-only controls out of the component tree for existing text-only callers.
+                voice_outputs = []
+                if callable(synthesize_audio):
+                    voice_outputs = [
+                        gr.Textbox(label="\u8fa8\u8b58\u6587\u5b57", interactive=False),
+                        gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=True, interactive=False),
+                        gr.Textbox(label="\u8a9e\u97f3\u72c0\u614b", interactive=False),
+                    ]
                 mode1_image = gr.Image(
                     label="\u6700\u5f8c\u770b\u5230\u7684\u756b\u9762\uff08\u542b\u6a19\u793a\u6846\uff09",
                     type="numpy",
@@ -187,6 +198,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     build_memory_panel(
                         demo, active_controller.backend,
                         [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+                        clear_outputs=voice_outputs,
                     )
 
             # -------------------------------------------------------------------------------------------
@@ -327,15 +339,35 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             )
             return (answer.answer_text, rgb_annotated, answer, "")
 
+        def _on_voice_ask(question: str, audio_filepath: str | None) -> tuple:
+            """Make one spoken lookup and keep textual results available if synthesis fails."""
+            spoken = ""
+            if not (question or "").strip() and audio_filepath:
+                try:
+                    spoken = active_controller.backend.transcribe_audio(audio_filepath).text
+                except (OSError, ImportError, RuntimeError, ValueError):
+                    return "", None, None, "", "", None, "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\u3002\u8acb\u6aa2\u67e5\u672c\u6a5f Whisper \u6a21\u578b\u6216\u6539\u7528\u6587\u5b57\u67e5\u8a62\u3002"
+                if not spoken:
+                    return "", None, None, "", "", None, "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
+
+            # Use the same result state as text queries so the boxed image still opens in Mode 2.
+            response = _on_ask_mode1(spoken or question, None)
+            try:
+                audio = synthesize_audio(response[0])
+            except (OSError, RuntimeError, ValueError, wave.Error, EOFError):
+                return (*response, spoken, None, "\u8a9e\u97f3\u64ad\u653e\u4e0d\u53ef\u7528\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
+            return (*response, spoken, audio, "")
+
         def _make_quick_handler(item_name: str):
             """Create a bound click callback that queries ``item_name`` directly in Mode 1."""
 
-            def _on_quick_click() -> tuple[str, str, np.ndarray | None, Mode1Answer, str]:
+            def _on_quick_click() -> tuple:
                 answer: Mode1Answer = active_controller.ask_mode1(item_name)
                 rgb_annotated: np.ndarray | None = (
                     bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
                 )
-                return (item_name, answer.answer_text, rgb_annotated, answer, "")
+                # Quick text buttons clear the previous transcript and playback result.
+                return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs))
 
             return _on_quick_click
 
@@ -488,15 +520,17 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
         # Wire Gradio component events.
         # -----------------------------------------------------------------------------------------------
 
+        query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
+        query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
         mode1_ask_btn.click(
-            fn=_on_ask_mode1,
+            fn=query_handler,
             inputs=[mode1_question, mode1_audio],
-            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+            outputs=query_outputs,
         )
         mode1_question.submit(
-            fn=_on_ask_mode1,
+            fn=query_handler,
             inputs=[mode1_question, mode1_audio],
-            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+            outputs=query_outputs,
         )
         for item_label, quick_btn in quick_buttons:
             quick_btn.click(
@@ -508,6 +542,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     mode1_image,
                     last_answer_state,
                     mode1_handoff_status,
+                    *voice_outputs,
                 ],
             )
 
