@@ -1,0 +1,1876 @@
+{
+  "tier": "E0",
+  "synthetic": true,
+  "note": "Zero-PII synthetic diagnostic sweep via eval/mode2_diagnostics.py; does not transfer to real photos.",
+  "synthetic_card": {
+    "amd_denoisers": {
+      "source": "synthetic_card",
+      "denoisers": [
+        "none",
+        "median",
+        "bilateral",
+        "nlm"
+      ],
+      "diagnostics": {
+        "none": {
+          "preset": "amd",
+          "preset_config": {
+            "name": "amd",
+            "zoom": 3.0,
+            "denoise": "none",
+            "clahe_clip": 2.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.5,
+            "display": "binary_dark",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 180,
+            "left": 320,
+            "bottom": 360,
+            "right": 640,
+            "crop_height": 180,
+            "crop_width": 320,
+            "area_fraction": 0.1111111111111111
+          },
+          "luma_mean_in": 233.7429899691358,
+          "luma_std_in": 14.98285372419348,
+          "luma_mean_out": 38.89824459876543,
+          "luma_std_out": 85.31078388138044,
+          "blue_clipping": null,
+          "binary_speckle": {
+            "is_strict_binary_dark": true,
+            "foreground_share": 0.17211612654320987,
+            "foreground_pixels": 89225,
+            "total_components": 6319,
+            "speckle_components": 5411,
+            "speckle_pixels": 34573,
+            "speckle_pixel_share_of_fg": 0.3874810871392547,
+            "max_speckle_area_px": 16
+          }
+        },
+        "median": {
+          "preset": "amd",
+          "preset_config": {
+            "name": "amd",
+            "zoom": 3.0,
+            "denoise": "median",
+            "clahe_clip": 2.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.5,
+            "display": "binary_dark",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 180,
+            "left": 320,
+            "bottom": 360,
+            "right": 640,
+            "crop_height": 180,
+            "crop_width": 320,
+            "area_fraction": 0.1111111111111111
+          },
+          "luma_mean_in": 233.7429899691358,
+          "luma_std_in": 14.98285372419348,
+          "luma_mean_out": 13.235648148148147,
+          "luma_std_out": 53.06669482434254,
+          "blue_clipping": null,
+          "binary_speckle": {
+            "is_strict_binary_dark": true,
+            "foreground_share": 0.05856481481481481,
+            "foreground_pixels": 30360,
+            "total_components": 568,
+            "speckle_components": 419,
+            "speckle_pixels": 1361,
+            "speckle_pixel_share_of_fg": 0.044828722002635046,
+            "max_speckle_area_px": 16
+          }
+        },
+        "bilateral": {
+          "preset": "amd",
+          "preset_config": {
+            "name": "amd",
+            "zoom": 3.0,
+            "denoise": "bilateral",
+            "clahe_clip": 2.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.5,
+            "display": "binary_dark",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 180,
+            "left": 320,
+            "bottom": 360,
+            "right": 640,
+            "crop_height": 180,
+            "crop_width": 320,
+            "area_fraction": 0.1111111111111111
+          },
+          "luma_mean_in": 233.7429899691358,
+          "luma_std_in": 14.98285372419348,
+          "luma_mean_out": 15.289440586419753,
+          "luma_std_out": 56.75955055393942,
+          "blue_clipping": null,
+          "binary_speckle": {
+            "is_strict_binary_dark": true,
+            "foreground_share": 0.06765239197530865,
+            "foreground_pixels": 35071,
+            "total_components": 102,
+            "speckle_components": 8,
+            "speckle_pixels": 9,
+            "speckle_pixel_share_of_fg": 0.0002566222805166662,
+            "max_speckle_area_px": 16
+          }
+        },
+        "nlm": {
+          "preset": "amd",
+          "preset_config": {
+            "name": "amd",
+            "zoom": 3.0,
+            "denoise": "nlm",
+            "clahe_clip": 2.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.5,
+            "display": "binary_dark",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 180,
+            "left": 320,
+            "bottom": 360,
+            "right": 640,
+            "crop_height": 180,
+            "crop_width": 320,
+            "area_fraction": 0.1111111111111111
+          },
+          "luma_mean_in": 233.7429899691358,
+          "luma_std_in": 14.98285372419348,
+          "luma_mean_out": 15.394506172839506,
+          "luma_std_out": 56.94003490301122,
+          "blue_clipping": null,
+          "binary_speckle": {
+            "is_strict_binary_dark": true,
+            "foreground_share": 0.06811728395061728,
+            "foreground_pixels": 35312,
+            "total_components": 127,
+            "speckle_components": 33,
+            "speckle_pixels": 70,
+            "speckle_pixel_share_of_fg": 0.0019823289533303125,
+            "max_speckle_area_px": 16
+          }
+        }
+      }
+    },
+    "cataract_blue_gain_1_0": {
+      "source": "synthetic_card",
+      "diagnostics": {
+        "preset": "custom",
+        "preset_config": {
+          "name": "custom",
+          "zoom": 2.0,
+          "denoise": "bilateral",
+          "clahe_clip": 3.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.0,
+          "display": "color_precomp",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "crop_box": {
+          "top": 135,
+          "left": 240,
+          "bottom": 405,
+          "right": 720,
+          "crop_height": 270,
+          "crop_width": 480,
+          "area_fraction": 0.25
+        },
+        "luma_mean_in": 233.7429899691358,
+        "luma_std_in": 14.98285372419348,
+        "luma_mean_out": 226.9054012345679,
+        "luma_std_out": 31.771075708745883,
+        "blue_clipping": {
+          "blue_gain": 1.0,
+          "clip_threshold_input": 255.0,
+          "input_at_or_above_threshold_share": 0.015713734567901233,
+          "output_saturated_255_share": 0.015713734567901233,
+          "mean_blue_before": 226.85472993827162,
+          "mean_blue_after": 226.85472993827162
+        },
+        "binary_speckle": null
+      }
+    },
+    "cataract_blue_gain_1_3": {
+      "source": "synthetic_card",
+      "diagnostics": {
+        "preset": "custom",
+        "preset_config": {
+          "name": "custom",
+          "zoom": 2.0,
+          "denoise": "bilateral",
+          "clahe_clip": 3.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.0,
+          "display": "color_precomp",
+          "blue_gain": 1.3
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "crop_box": {
+          "top": 135,
+          "left": 240,
+          "bottom": 405,
+          "right": 720,
+          "crop_height": 270,
+          "crop_width": 480,
+          "area_fraction": 0.25
+        },
+        "luma_mean_in": 233.7429899691358,
+        "luma_std_in": 14.98285372419348,
+        "luma_mean_out": 229.49776041666667,
+        "luma_std_out": 31.846791906038018,
+        "blue_clipping": {
+          "blue_gain": 1.3,
+          "clip_threshold_input": 196.15384615384616,
+          "input_at_or_above_threshold_share": 0.9649266975308642,
+          "output_saturated_255_share": 0.9654533179012346,
+          "mean_blue_before": 226.85472993827162,
+          "mean_blue_after": 249.61103202160493
+        },
+        "binary_speckle": null
+      }
+    }
+  },
+  "fixtures": {
+    "large_01.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_01.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.54382330246915,
+            "luma_std_in": 9.906757072372383,
+            "luma_mean_out": 52.63960262345679,
+            "luma_std_out": 95.5281237570685,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.23291859567901235,
+              "foreground_pixels": 120745,
+              "total_components": 6874,
+              "speckle_components": 4467,
+              "speckle_pixels": 32533,
+              "speckle_pixel_share_of_fg": 0.2694355873949232,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.54382330246915,
+            "luma_std_in": 9.906757072372383,
+            "luma_mean_out": 8.121875,
+            "luma_std_out": 42.06636300518949,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.0359375,
+              "foreground_pixels": 18630,
+              "total_components": 1747,
+              "speckle_components": 1614,
+              "speckle_pixels": 7415,
+              "speckle_pixel_share_of_fg": 0.39801395598497047,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.54382330246915,
+            "luma_std_in": 9.906757072372383,
+            "luma_mean_out": 5.739807098765432,
+            "luma_std_out": 35.556307721555534,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.025397376543209876,
+              "foreground_pixels": 13166,
+              "total_components": 252,
+              "speckle_components": 229,
+              "speckle_pixels": 442,
+              "speckle_pixel_share_of_fg": 0.03357132006683883,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.54382330246915,
+            "luma_std_in": 9.906757072372383,
+            "luma_mean_out": 5.666130401234568,
+            "luma_std_out": 35.333276623534616,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.025071373456790124,
+              "foreground_pixels": 12997,
+              "total_components": 96,
+              "speckle_components": 74,
+              "speckle_pixels": 261,
+              "speckle_pixel_share_of_fg": 0.020081557282449796,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.54382330246915,
+          "luma_std_in": 9.906757072372383,
+          "luma_mean_out": 226.5410648148148,
+          "luma_std_out": 19.87922580144747,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.005023148148148148,
+            "output_saturated_255_share": 0.005023148148148148,
+            "mean_blue_before": 226.53972800925925,
+            "mean_blue_after": 226.53972800925925
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.54382330246915,
+          "luma_std_in": 9.906757072372383,
+          "luma_mean_out": 229.5565412808642,
+          "luma_std_out": 19.870019210435213,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9870235339506173,
+            "output_saturated_255_share": 0.9872048611111112,
+            "mean_blue_before": 226.53972800925925,
+            "mean_blue_after": 253.02394290123456
+          },
+          "binary_speckle": null
+        }
+      }
+    },
+    "large_02.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_02.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.4845486111111,
+            "luma_std_in": 10.520130085991633,
+            "luma_mean_out": 52.61693287037037,
+            "luma_std_out": 95.51379588320549,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.23281828703703702,
+              "foreground_pixels": 120693,
+              "total_components": 6801,
+              "speckle_components": 4427,
+              "speckle_pixels": 32609,
+              "speckle_pixel_share_of_fg": 0.27018136925919484,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.4845486111111,
+            "luma_std_in": 10.520130085991633,
+            "luma_mean_out": 8.557831790123457,
+            "luma_std_out": 43.13737937821274,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.03786651234567901,
+              "foreground_pixels": 19630,
+              "total_components": 1705,
+              "speckle_components": 1574,
+              "speckle_pixels": 7001,
+              "speckle_pixel_share_of_fg": 0.35664798777381557,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.4845486111111,
+            "luma_std_in": 10.520130085991633,
+            "luma_mean_out": 6.585563271604938,
+            "luma_std_out": 38.01273018053826,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.02913966049382716,
+              "foreground_pixels": 15106,
+              "total_components": 195,
+              "speckle_components": 165,
+              "speckle_pixels": 300,
+              "speckle_pixel_share_of_fg": 0.01985965841387528,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.4845486111111,
+            "luma_std_in": 10.520130085991633,
+            "luma_mean_out": 6.583383487654321,
+            "luma_std_out": 38.00662744922729,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.029130015432098765,
+              "foreground_pixels": 15101,
+              "total_components": 106,
+              "speckle_components": 75,
+              "speckle_pixels": 268,
+              "speckle_pixel_share_of_fg": 0.017747169061651545,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.4845486111111,
+          "luma_std_in": 10.520130085991633,
+          "luma_mean_out": 226.0934452160494,
+          "luma_std_out": 21.191001855935554,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.006244212962962963,
+            "output_saturated_255_share": 0.006244212962962963,
+            "mean_blue_before": 226.04953317901234,
+            "mean_blue_after": 226.04953317901234
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\large_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.4845486111111,
+          "luma_std_in": 10.520130085991633,
+          "luma_mean_out": 229.1320100308642,
+          "luma_std_out": 21.19713422323115,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9848746141975309,
+            "output_saturated_255_share": 0.9851060956790123,
+            "mean_blue_before": 226.04953317901234,
+            "mean_blue_after": 252.71400077160493
+          },
+          "binary_speckle": null
+        }
+      }
+    },
+    "medium_01.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_01.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.66613040123457,
+            "luma_std_in": 8.609153061162658,
+            "luma_mean_out": 52.983572530864194,
+            "luma_std_out": 95.74460002445026,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.2344405864197531,
+              "foreground_pixels": 121534,
+              "total_components": 6996,
+              "speckle_components": 4449,
+              "speckle_pixels": 33036,
+              "speckle_pixel_share_of_fg": 0.2718251682656705,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.66613040123457,
+            "luma_std_in": 8.609153061162658,
+            "luma_mean_out": 7.5917515432098766,
+            "luma_std_out": 40.71978827636022,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.03359182098765432,
+              "foreground_pixels": 17414,
+              "total_components": 1713,
+              "speckle_components": 1566,
+              "speckle_pixels": 7149,
+              "speckle_pixel_share_of_fg": 0.41053175605834386,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.66613040123457,
+            "luma_std_in": 8.609153061162658,
+            "luma_mean_out": 4.549209104938272,
+            "luma_std_out": 31.739974074274166,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.020129243827160494,
+              "foreground_pixels": 10435,
+              "total_components": 216,
+              "speckle_components": 179,
+              "speckle_pixels": 346,
+              "speckle_pixel_share_of_fg": 0.03315764254911356,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.66613040123457,
+            "luma_std_in": 8.609153061162658,
+            "luma_mean_out": 4.54397762345679,
+            "luma_std_out": 31.72209340914875,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.020106095679012347,
+              "foreground_pixels": 10423,
+              "total_components": 121,
+              "speckle_components": 84,
+              "speckle_pixels": 309,
+              "speckle_pixel_share_of_fg": 0.029645975247049795,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.66613040123457,
+          "luma_std_in": 8.609153061162658,
+          "luma_mean_out": 226.8831423611111,
+          "luma_std_out": 17.279496603114573,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.004103009259259259,
+            "output_saturated_255_share": 0.004103009259259259,
+            "mean_blue_before": 226.89079089506174,
+            "mean_blue_after": 226.89079089506174
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.66613040123457,
+          "luma_std_in": 8.609153061162658,
+          "luma_mean_out": 229.9157851080247,
+          "luma_std_out": 17.210962517205022,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9894907407407407,
+            "output_saturated_255_share": 0.9896296296296296,
+            "mean_blue_before": 226.89079089506174,
+            "mean_blue_after": 253.50159336419753
+          },
+          "binary_speckle": null
+        }
+      }
+    },
+    "medium_02.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_02.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.60433449074074,
+            "luma_std_in": 9.224348280326254,
+            "luma_mean_out": 53.26650848765432,
+            "luma_std_out": 95.92137400884398,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.23569251543209876,
+              "foreground_pixels": 122183,
+              "total_components": 6962,
+              "speckle_components": 4458,
+              "speckle_pixels": 33330,
+              "speckle_pixel_share_of_fg": 0.2727875400014732,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.60433449074074,
+            "luma_std_in": 9.224348280326254,
+            "luma_mean_out": 7.709895833333333,
+            "luma_std_out": 41.02430943443756,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.03411458333333333,
+              "foreground_pixels": 17685,
+              "total_components": 1750,
+              "speckle_components": 1619,
+              "speckle_pixels": 7257,
+              "speckle_pixel_share_of_fg": 0.41034775233248516,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.60433449074074,
+            "luma_std_in": 9.224348280326254,
+            "luma_mean_out": 5.076280864197531,
+            "luma_std_out": 33.48836884496502,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.02246141975308642,
+              "foreground_pixels": 11644,
+              "total_components": 259,
+              "speckle_components": 228,
+              "speckle_pixels": 358,
+              "speckle_pixel_share_of_fg": 0.03074544829955342,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.60433449074074,
+            "luma_std_in": 9.224348280326254,
+            "luma_mean_out": 5.001296296296296,
+            "luma_std_out": 33.24575158301608,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.02212962962962963,
+              "foreground_pixels": 11472,
+              "total_components": 95,
+              "speckle_components": 62,
+              "speckle_pixels": 237,
+              "speckle_pixel_share_of_fg": 0.02065899581589958,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.60433449074074,
+          "luma_std_in": 9.224348280326254,
+          "luma_mean_out": 226.62516589506174,
+          "luma_std_out": 18.49095898563917,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.004525462962962963,
+            "output_saturated_255_share": 0.004525462962962963,
+            "mean_blue_before": 226.59974729938273,
+            "mean_blue_after": 226.59974729938273
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\medium_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.60433449074074,
+          "luma_std_in": 9.224348280326254,
+          "luma_mean_out": 229.66457561728396,
+          "luma_std_out": 18.446175614594672,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9880941358024692,
+            "output_saturated_255_share": 0.988292824074074,
+            "mean_blue_before": 226.59974729938273,
+            "mean_blue_after": 253.27518132716048
+          },
+          "binary_speckle": null
+        }
+      }
+    },
+    "small_01.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_01.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.78555941358024,
+            "luma_std_in": 7.287483919069627,
+            "luma_mean_out": 53.112179783950616,
+            "luma_std_out": 95.82509582447673,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.2350096450617284,
+              "foreground_pixels": 121829,
+              "total_components": 7181,
+              "speckle_components": 4605,
+              "speckle_pixels": 33906,
+              "speckle_pixel_share_of_fg": 0.27830812039826314,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.78555941358024,
+            "luma_std_in": 7.287483919069627,
+            "luma_mean_out": 6.283009259259259,
+            "luma_std_out": 37.15486357451276,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.027800925925925927,
+              "foreground_pixels": 14412,
+              "total_components": 1800,
+              "speckle_components": 1688,
+              "speckle_pixels": 7664,
+              "speckle_pixel_share_of_fg": 0.5317790729947266,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.78555941358024,
+            "luma_std_in": 7.287483919069627,
+            "luma_mean_out": 3.1061921296296298,
+            "luma_std_out": 26.312563382348806,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.013744212962962963,
+              "foreground_pixels": 7125,
+              "total_components": 288,
+              "speckle_components": 260,
+              "speckle_pixels": 454,
+              "speckle_pixel_share_of_fg": 0.06371929824561404,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.78555941358024,
+            "luma_std_in": 7.287483919069627,
+            "luma_mean_out": 2.947067901234568,
+            "luma_std_out": 25.63887939174654,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.013040123456790124,
+              "foreground_pixels": 6760,
+              "total_components": 60,
+              "speckle_components": 32,
+              "speckle_pixels": 114,
+              "speckle_pixel_share_of_fg": 0.01686390532544379,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.78555941358024,
+          "luma_std_in": 7.287483919069627,
+          "luma_mean_out": 227.32192515432098,
+          "luma_std_out": 14.111028488295407,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.00236304012345679,
+            "output_saturated_255_share": 0.00236304012345679,
+            "mean_blue_before": 227.2804224537037,
+            "mean_blue_after": 227.2804224537037
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_01.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.78555941358024,
+          "luma_std_in": 7.287483919069627,
+          "luma_mean_out": 230.3713888888889,
+          "luma_std_out": 13.979368287997904,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9929263117283951,
+            "output_saturated_255_share": 0.993011188271605,
+            "mean_blue_before": 227.2804224537037,
+            "mean_blue_after": 254.04617669753085
+          },
+          "binary_speckle": null
+        }
+      }
+    },
+    "small_02.png": {
+      "amd_denoisers": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_02.png",
+        "denoisers": [
+          "none",
+          "median",
+          "bilateral",
+          "nlm"
+        ],
+        "diagnostics": {
+          "none": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "none",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.77605324074074,
+            "luma_std_in": 7.51120191288836,
+            "luma_mean_out": 52.993599537037035,
+            "luma_std_out": 95.75088460937852,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.2344849537037037,
+              "foreground_pixels": 121557,
+              "total_components": 7102,
+              "speckle_components": 4498,
+              "speckle_pixels": 33468,
+              "speckle_pixel_share_of_fg": 0.2753276240775932,
+              "max_speckle_area_px": 16
+            }
+          },
+          "median": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "median",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.77605324074074,
+            "luma_std_in": 7.51120191288836,
+            "luma_mean_out": 6.1840470679012345,
+            "luma_std_out": 36.8693938003822,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.02736304012345679,
+              "foreground_pixels": 14185,
+              "total_components": 1759,
+              "speckle_components": 1644,
+              "speckle_pixels": 7336,
+              "speckle_pixel_share_of_fg": 0.5171660204441311,
+              "max_speckle_area_px": 16
+            }
+          },
+          "bilateral": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "bilateral",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.77605324074074,
+            "luma_std_in": 7.51120191288836,
+            "luma_mean_out": 2.9143711419753084,
+            "luma_std_out": 25.49812383163203,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.012895447530864197,
+              "foreground_pixels": 6685,
+              "total_components": 239,
+              "speckle_components": 213,
+              "speckle_pixels": 415,
+              "speckle_pixel_share_of_fg": 0.06207928197456993,
+              "max_speckle_area_px": 16
+            }
+          },
+          "nlm": {
+            "preset": "amd",
+            "preset_config": {
+              "name": "amd",
+              "zoom": 3.0,
+              "denoise": "nlm",
+              "clahe_clip": 2.0,
+              "clahe_tile": 8,
+              "sharpen_amount": 1.5,
+              "display": "binary_dark",
+              "blue_gain": 1.0
+            },
+            "input_shape": [
+              540,
+              960,
+              3
+            ],
+            "crop_box": {
+              "top": 180,
+              "left": 320,
+              "bottom": 360,
+              "right": 640,
+              "crop_height": 180,
+              "crop_width": 320,
+              "area_fraction": 0.1111111111111111
+            },
+            "luma_mean_in": 234.77605324074074,
+            "luma_std_in": 7.51120191288836,
+            "luma_mean_out": 2.7521952160493828,
+            "luma_std_out": 24.787527918691598,
+            "blue_clipping": null,
+            "binary_speckle": {
+              "is_strict_binary_dark": true,
+              "foreground_share": 0.012177854938271605,
+              "foreground_pixels": 6313,
+              "total_components": 49,
+              "speckle_components": 23,
+              "speckle_pixels": 73,
+              "speckle_pixel_share_of_fg": 0.011563440519562807,
+              "max_speckle_area_px": 16
+            }
+          }
+        }
+      },
+      "cataract_blue_gain_1_0": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.0
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.77605324074074,
+          "luma_std_in": 7.51120191288836,
+          "luma_mean_out": 227.3057600308642,
+          "luma_std_out": 14.431317165266432,
+          "blue_clipping": {
+            "blue_gain": 1.0,
+            "clip_threshold_input": 255.0,
+            "input_at_or_above_threshold_share": 0.0022993827160493825,
+            "output_saturated_255_share": 0.0022993827160493825,
+            "mean_blue_before": 227.27183449074073,
+            "mean_blue_after": 227.27183449074073
+          },
+          "binary_speckle": null
+        }
+      },
+      "cataract_blue_gain_1_3": {
+        "source": "tests\\fixtures\\mode2_zh_synth\\small_02.png",
+        "diagnostics": {
+          "preset": "custom",
+          "preset_config": {
+            "name": "custom",
+            "zoom": 2.0,
+            "denoise": "bilateral",
+            "clahe_clip": 3.0,
+            "clahe_tile": 8,
+            "sharpen_amount": 1.0,
+            "display": "color_precomp",
+            "blue_gain": 1.3
+          },
+          "input_shape": [
+            540,
+            960,
+            3
+          ],
+          "crop_box": {
+            "top": 135,
+            "left": 240,
+            "bottom": 405,
+            "right": 720,
+            "crop_height": 270,
+            "crop_width": 480,
+            "area_fraction": 0.25
+          },
+          "luma_mean_in": 234.77605324074074,
+          "luma_std_in": 7.51120191288836,
+          "luma_mean_out": 230.35271797839505,
+          "luma_std_out": 14.317477291755663,
+          "blue_clipping": {
+            "blue_gain": 1.3,
+            "clip_threshold_input": 196.15384615384616,
+            "input_at_or_above_threshold_share": 0.9935185185185185,
+            "output_saturated_255_share": 0.9936014660493827,
+            "mean_blue_before": 227.27183449074073,
+            "mean_blue_after": 254.01476273148148
+          },
+          "binary_speckle": null
+        }
+      }
+    }
+  }
+}

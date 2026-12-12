@@ -10,6 +10,41 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 - (claude) Proposal reviewed (`docs/project/PROPOSAL_REVIEW.md`); four parts proposed (`docs/project/WORK_SPLIT.md`).
   For the team: decisions D1-D8 and proposed research commissions V-1, R-1, T-1, T-2 in `work/BACKLOG.md`.
 
+## 2026-11-22T16:38Z - Part C v1 built by two parallel orchestrators (Claude MAIN lead + Gemini MAIN, part C)
+- (claude) Trial of parallel orchestrators on branch `part-c/dual-orch-test` (uncommitted): frozen contract in
+  `work/claude-main/C-20261122T1606Z-claude-0984/LANES.md`; C1 wrote `enhance()`, presets, `make_custom`, `live.py`.
+  182/182 tests pass, E0, conda `findsee`, Windows 10. E0 synthetic 720p CPU: cataract ~82 fps, amd ~61 fps (not a
+  camera run). Method: `docs/project/ORCHESTRATION_METHOD.md` "Parallel orchestrators".
+- (gemini) C2 wrote the contract tests and `eval/bench_mode2_fps.py` blind to the C1 code (two sessions, 1384 and
+  1777, `gemini-4-neon` runners); they passed on first run against C1.
+
+## 2026-11-26T05:45Z - Part C env recorded; LANES gaps closed (Gemini MAIN lead + Codex MAIN, part C)
+- (gemini) Added `requirements.txt` (`numpy==2.4.6`, `opencv-python==5.1.0.95`, `pytest==9.2.0`; `pillow` absent) & laptop row in `docs/project/ENVIRONMENT.md`; 182/182 `tests/mode2` pass, E0, conda `findsee` (`change_log/2026-11-26_05-30_part-c-env-and-lanes-gaps.md`).
+- (codex) Added `Unspecified (do not assert)` lists to `LANES.md` §1 & §2R using two `gpt-6.2-sol` medium runners (`work/codex-main/C-20261126T0530Z-codex-7c2d/HANDBACK.md`).
+
+## 2026-11-29T17:12Z - Eval harness, Part C fixes, B-10 & PP-OCR E0 (Gemini + Codex, C/D)
+- (gemini) Fixed Mode 2 bugs, recorded B-10 webcam E1 (1080p: 12.49/12.40/31.57 fps, 20261129T165300Z_C_mode2-live-webcam), E0-verified PP-OCR (enable_mkldnn=False, CER=0.0), pinned requirements.txt.
+- (codex) Built eval/eval_mode2_ocr.py & blind tests/eval/ (128 cases); 317/317 pass in findsee (change_log/2026-11-29_15-35_part-cd-eval-harness-and-mode2-fixes.md).
+
+## 2026-11-29T17:50Z - Mode 2 safety, 720p cap, manifest tool & zh-TW E0 OCR (Gemini + Codex, C/D)
+- (gemini) Built safety/live-cap/manifest/visuals, 6 zh-TW synth cards & PNGs; E0 PP-OCR (`20261129T174212Z_C_mode2-ocr-cataract-denoisers`, `20261129T174846Z_C_mode2-ocr-amd-denoisers`: bilateral/nlm 0.000 vs median 0.318/0.668).
+- (codex) Added bench `--write-record` (720p `20261129T173429Z_C_mode2-fps-synthetic`: 47.84/41.17 fps) & blind tests; 417/417 pass in `findsee`.
+
+## 2026-11-29T18:54Z - Round 4 camera bench, CLI, legibility tool & Codex Astra T-1/T-2/T-3 (Gemini + Codex, C/D)
+- (gemini) Built `bench_mode2_camera.py`, `mode2.cli`, `legibility.py`; E1 720p webcam `20261129T184841Z_C_mode2-camera-bench` (`raw 32.04`, `cataract 26.51`, `amd 23.67 fps`); `529/529` pass; triaged `A-001`–`A-006` (`A-003`–`A-006` `Decision: USER`).
+- (codex) Cached `compare_denoisers` baselines (`(2+K)*N` OCR calls), synced `ARCHITECTURE.md`, wrote 111 blind tests (all passed); Codex Astra delivered `T-2`, `T-3`, `T-1` (`advisor/codex/reports/`).
+
+## 2026-11-29T23:28Z - Round 5 A-003 reverse charts, A-005 zero-PII audits & MODE2_EVAL_BRIEF (Gemini + Codex, C/D)
+- (gemini) Froze `docs/project/MODE2_EVAL_BRIEF.md` (`A-004`/`A-006`), added `compute_cer_details`, `summarize_by_session`, 4-sheet `legibility.py generate` (`A-003`) & `audit_legibility_scores` (`A-005`); `596/596` pass in `findsee`; E0 4-sheet & audit smoke pass; `A-003`–`A-006` `[DONE]` (`change_log/2026-11-29_19-00_part-cd-round5-a003-a005-audit-and-reverse-charts.md`).
+- (codex) Wrote Round 5 blind tests (`test_{ocr,eval_mode2_ocr,legibility}.py`) & synced `ARCHITECTURE.md` (`change_log/2026-11-29_19-00_part-cd-round5-blind-tests-and-arch-sync.md`).
+
+## 2026-11-30T00:05Z - Round 6 ROI handoff, diagnostics, denoiser FPS & Astra T-5/T-6/T-7 (Gemini + Codex, C/D)
+- (gemini) Added `mode2.roi` (`crop_box`/`enhance_roi`), `mode2_diagnostics.py`, bench denoiser flags & `MODE2_DEMO_GUIDE.md`; E0/E1 720p timings (`20261129T234000Z`, `234201Z`, `234219Z`, `234237Z`, `234342Z`: `amd:bilateral` 30.81 fps vs `median` 32.39 vs `nlm` 1.44); E0 speckle/OCR sweeps; `740/740` pass (`change_log/2026-11-29_23-27_part-cd-round6-roi-diagnostics-and-denoiser-timing.md`).
+- (codex) Added `eval_mode2_ocr.py` CLI overrides & 144 blind tests (`STAGED`); Astra delivered `T-5`–`T-7` (`A-007`–`A-009` `Decision: USER`, verified).
+
+## 2026-11-30T16:08Z - Round 7 A-009 dev pilot & A-007 binary probe (Gemini + Codex, C/D)
+- (gemini) User approved `A-009`/`A-007` (webcam offline -> `A-008` deferred). Froze `MODE2_EVAL_BRIEF.md` (`A-009` 7-row dev-pilot lookup, `A-007` probe), built `eval/{dev_pilot,binary_probe}.py`, verified E0 smokes (`evidence/{dev_pilot,binary_probe}_e0_smoke.json`); `885/885` pass (`ALL_ASCII_OK`, `change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
+- (codex) Wrote 145 blind contract tests (`tests/eval/test_{dev_pilot,binary_probe}.py`) & synced `ARCHITECTURE.md` (`STAGED`, `change_log/2026-11-30_15-53_part-cd-round7-blind-tests-and-arch-sync.md`).
 ## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
 - (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
   (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter

@@ -1,0 +1,983 @@
+{
+  "tier": "E0",
+  "synthetic": true,
+  "note": "Synthetic E0 smoke check only; does not transfer to real photos.",
+  "result": {
+    "source": "tests\\fixtures\\mode2_zh_synth\\small_01.png",
+    "n_probes": 12,
+    "probes": [
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 21,
+        "effective_block_size": 21,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -16,
+          "max_deficit": 18,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 1062,
+          "count_ge_c_base": 159,
+          "count_ge_c_high": 20,
+          "share_ge_c_low": 0.0708,
+          "share_ge_c_base": 0.0106,
+          "share_ge_c_high": 0.0013333333333333333,
+          "count_in_base_to_high": 139,
+          "share_in_base_to_high": 0.009266666666666666,
+          "count_in_low_to_base": 903,
+          "share_in_low_to_base": 0.0602
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -147,
+          "max_deficit": 152,
+          "median_deficit": -7.0,
+          "count_ge_c_low": 240,
+          "count_ge_c_base": 224,
+          "count_ge_c_high": 220,
+          "share_ge_c_low": 0.4166666666666667,
+          "share_ge_c_base": 0.3888888888888889,
+          "share_ge_c_high": 0.3819444444444444,
+          "count_in_base_to_high": 4,
+          "share_in_base_to_high": 0.006944444444444444,
+          "count_in_low_to_base": 16,
+          "share_in_low_to_base": 0.027777777777777776
+        },
+        "separability": {
+          "max_paper_deficit": 18,
+          "min_stroke_deficit": -147,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 9362,
+        "full_frame_foreground_share_at_base": 0.018059413580246913
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 31,
+        "effective_block_size": 31,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -17,
+          "max_deficit": 20,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 1609,
+          "count_ge_c_base": 281,
+          "count_ge_c_high": 50,
+          "share_ge_c_low": 0.10726666666666666,
+          "share_ge_c_base": 0.018733333333333334,
+          "share_ge_c_high": 0.0033333333333333335,
+          "count_in_base_to_high": 231,
+          "share_in_base_to_high": 0.0154,
+          "count_in_low_to_base": 1328,
+          "share_in_low_to_base": 0.08853333333333334
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -135,
+          "max_deficit": 168,
+          "median_deficit": -6.0,
+          "count_ge_c_low": 253,
+          "count_ge_c_base": 246,
+          "count_ge_c_high": 236,
+          "share_ge_c_low": 0.4392361111111111,
+          "share_ge_c_base": 0.4270833333333333,
+          "share_ge_c_high": 0.4097222222222222,
+          "count_in_base_to_high": 10,
+          "share_in_base_to_high": 0.017361111111111112,
+          "count_in_low_to_base": 7,
+          "share_in_low_to_base": 0.012152777777777778
+        },
+        "separability": {
+          "max_paper_deficit": 20,
+          "min_stroke_deficit": -135,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 14412,
+        "full_frame_foreground_share_at_base": 0.027800925925925927
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 45,
+        "effective_block_size": 45,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -18,
+          "max_deficit": 21,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 1940,
+          "count_ge_c_base": 399,
+          "count_ge_c_high": 70,
+          "share_ge_c_low": 0.12933333333333333,
+          "share_ge_c_base": 0.0266,
+          "share_ge_c_high": 0.004666666666666667,
+          "count_in_base_to_high": 329,
+          "share_in_base_to_high": 0.021933333333333332,
+          "count_in_low_to_base": 1541,
+          "share_in_low_to_base": 0.10273333333333333
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -118,
+          "max_deficit": 181,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 269,
+          "count_ge_c_base": 264,
+          "count_ge_c_high": 258,
+          "share_ge_c_low": 0.4670138888888889,
+          "share_ge_c_base": 0.4583333333333333,
+          "share_ge_c_high": 0.4479166666666667,
+          "count_in_base_to_high": 6,
+          "share_in_base_to_high": 0.010416666666666666,
+          "count_in_low_to_base": 5,
+          "share_in_low_to_base": 0.008680555555555556
+        },
+        "separability": {
+          "max_paper_deficit": 21,
+          "min_stroke_deficit": -118,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 19148,
+        "full_frame_foreground_share_at_base": 0.03693672839506173
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 21,
+        "effective_block_size": 21,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -13,
+          "max_deficit": 15,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 773,
+          "count_ge_c_base": 77,
+          "count_ge_c_high": 7,
+          "share_ge_c_low": 0.051533333333333334,
+          "share_ge_c_base": 0.0051333333333333335,
+          "share_ge_c_high": 0.00046666666666666666,
+          "count_in_base_to_high": 70,
+          "share_in_base_to_high": 0.004666666666666667,
+          "count_in_low_to_base": 696,
+          "share_in_low_to_base": 0.0464
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -138,
+          "max_deficit": 134,
+          "median_deficit": -6.0,
+          "count_ge_c_low": 240,
+          "count_ge_c_base": 225,
+          "count_ge_c_high": 212,
+          "share_ge_c_low": 0.4166666666666667,
+          "share_ge_c_base": 0.390625,
+          "share_ge_c_high": 0.3680555555555556,
+          "count_in_base_to_high": 13,
+          "share_in_base_to_high": 0.022569444444444444,
+          "count_in_low_to_base": 15,
+          "share_in_low_to_base": 0.026041666666666668
+        },
+        "separability": {
+          "max_paper_deficit": 15,
+          "min_stroke_deficit": -138,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 6692,
+        "full_frame_foreground_share_at_base": 0.01290895061728395
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 31,
+        "effective_block_size": 31,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -14,
+          "max_deficit": 18,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 1358,
+          "count_ge_c_base": 165,
+          "count_ge_c_high": 20,
+          "share_ge_c_low": 0.09053333333333333,
+          "share_ge_c_base": 0.011,
+          "share_ge_c_high": 0.0013333333333333333,
+          "count_in_base_to_high": 145,
+          "share_in_base_to_high": 0.009666666666666667,
+          "count_in_low_to_base": 1193,
+          "share_in_low_to_base": 0.07953333333333333
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -123,
+          "max_deficit": 148,
+          "median_deficit": -4.0,
+          "count_ge_c_low": 256,
+          "count_ge_c_base": 246,
+          "count_ge_c_high": 234,
+          "share_ge_c_low": 0.4444444444444444,
+          "share_ge_c_base": 0.4270833333333333,
+          "share_ge_c_high": 0.40625,
+          "count_in_base_to_high": 12,
+          "share_in_base_to_high": 0.020833333333333332,
+          "count_in_low_to_base": 10,
+          "share_in_low_to_base": 0.017361111111111112
+        },
+        "separability": {
+          "max_paper_deficit": 18,
+          "min_stroke_deficit": -123,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 10637,
+        "full_frame_foreground_share_at_base": 0.020518904320987654
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "median",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 45,
+        "effective_block_size": 45,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -15,
+          "max_deficit": 19,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 1688,
+          "count_ge_c_base": 250,
+          "count_ge_c_high": 34,
+          "share_ge_c_low": 0.11253333333333333,
+          "share_ge_c_base": 0.016666666666666666,
+          "share_ge_c_high": 0.002266666666666667,
+          "count_in_base_to_high": 216,
+          "share_in_base_to_high": 0.0144,
+          "count_in_low_to_base": 1438,
+          "share_in_low_to_base": 0.09586666666666667
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -109,
+          "max_deficit": 160,
+          "median_deficit": 2.5,
+          "count_ge_c_low": 275,
+          "count_ge_c_base": 269,
+          "count_ge_c_high": 259,
+          "share_ge_c_low": 0.4774305555555556,
+          "share_ge_c_base": 0.4670138888888889,
+          "share_ge_c_high": 0.4496527777777778,
+          "count_in_base_to_high": 10,
+          "share_in_base_to_high": 0.017361111111111112,
+          "count_in_low_to_base": 6,
+          "share_in_low_to_base": 0.010416666666666666
+        },
+        "separability": {
+          "max_paper_deficit": 19,
+          "min_stroke_deficit": -109,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 14824,
+        "full_frame_foreground_share_at_base": 0.02859567901234568
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 21,
+        "effective_block_size": 21,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -9,
+          "max_deficit": 10,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 269,
+          "count_ge_c_base": 2,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.017933333333333332,
+          "share_ge_c_base": 0.00013333333333333334,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 2,
+          "share_in_base_to_high": 0.00013333333333333334,
+          "count_in_low_to_base": 267,
+          "share_in_low_to_base": 0.0178
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -130,
+          "max_deficit": 160,
+          "median_deficit": 38.0,
+          "count_ge_c_low": 318,
+          "count_ge_c_base": 312,
+          "count_ge_c_high": 306,
+          "share_ge_c_low": 0.5520833333333334,
+          "share_ge_c_base": 0.5416666666666666,
+          "share_ge_c_high": 0.53125,
+          "count_in_base_to_high": 6,
+          "share_in_base_to_high": 0.010416666666666666,
+          "count_in_low_to_base": 6,
+          "share_in_low_to_base": 0.010416666666666666
+        },
+        "separability": {
+          "max_paper_deficit": 10,
+          "min_stroke_deficit": -130,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 6216,
+        "full_frame_foreground_share_at_base": 0.011990740740740741
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 31,
+        "effective_block_size": 31,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -11,
+          "max_deficit": 11,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 585,
+          "count_ge_c_base": 12,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.039,
+          "share_ge_c_base": 0.0008,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 12,
+          "share_in_base_to_high": 0.0008,
+          "count_in_low_to_base": 573,
+          "share_in_low_to_base": 0.0382
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -124,
+          "max_deficit": 178,
+          "median_deficit": 45.0,
+          "count_ge_c_low": 321,
+          "count_ge_c_base": 316,
+          "count_ge_c_high": 314,
+          "share_ge_c_low": 0.5572916666666666,
+          "share_ge_c_base": 0.5486111111111112,
+          "share_ge_c_high": 0.5451388888888888,
+          "count_in_base_to_high": 2,
+          "share_in_base_to_high": 0.003472222222222222,
+          "count_in_low_to_base": 5,
+          "share_in_low_to_base": 0.008680555555555556
+        },
+        "separability": {
+          "max_paper_deficit": 11,
+          "min_stroke_deficit": -124,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 7125,
+        "full_frame_foreground_share_at_base": 0.013744212962962963
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 1.5,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 45,
+        "effective_block_size": 45,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -12,
+          "max_deficit": 13,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 850,
+          "count_ge_c_base": 40,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.056666666666666664,
+          "share_ge_c_base": 0.0026666666666666666,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 40,
+          "share_in_base_to_high": 0.0026666666666666666,
+          "count_in_low_to_base": 810,
+          "share_in_low_to_base": 0.054
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -112,
+          "max_deficit": 189,
+          "median_deficit": 52.0,
+          "count_ge_c_low": 330,
+          "count_ge_c_base": 322,
+          "count_ge_c_high": 319,
+          "share_ge_c_low": 0.5729166666666666,
+          "share_ge_c_base": 0.5590277777777778,
+          "share_ge_c_high": 0.5538194444444444,
+          "count_in_base_to_high": 3,
+          "share_in_base_to_high": 0.005208333333333333,
+          "count_in_low_to_base": 8,
+          "share_in_low_to_base": 0.013888888888888888
+        },
+        "separability": {
+          "max_paper_deficit": 13,
+          "min_stroke_deficit": -112,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 8328,
+        "full_frame_foreground_share_at_base": 0.016064814814814816
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 21,
+        "effective_block_size": 21,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -8,
+          "max_deficit": 9,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 122,
+          "count_ge_c_base": 0,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.008133333333333333,
+          "share_ge_c_base": 0.0,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 0,
+          "share_in_base_to_high": 0.0,
+          "count_in_low_to_base": 122,
+          "share_in_low_to_base": 0.008133333333333333
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -130,
+          "max_deficit": 160,
+          "median_deficit": 34.5,
+          "count_ge_c_low": 318,
+          "count_ge_c_base": 311,
+          "count_ge_c_high": 307,
+          "share_ge_c_low": 0.5520833333333334,
+          "share_ge_c_base": 0.5399305555555556,
+          "share_ge_c_high": 0.5329861111111112,
+          "count_in_base_to_high": 4,
+          "share_in_base_to_high": 0.006944444444444444,
+          "count_in_low_to_base": 7,
+          "share_in_low_to_base": 0.012152777777777778
+        },
+        "separability": {
+          "max_paper_deficit": 9,
+          "min_stroke_deficit": -130,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 6361,
+        "full_frame_foreground_share_at_base": 0.012270447530864198
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 31,
+        "effective_block_size": 31,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -10,
+          "max_deficit": 10,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 369,
+          "count_ge_c_base": 2,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.0246,
+          "share_ge_c_base": 0.00013333333333333334,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 2,
+          "share_in_base_to_high": 0.00013333333333333334,
+          "count_in_low_to_base": 367,
+          "share_in_low_to_base": 0.024466666666666668
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -123,
+          "max_deficit": 174,
+          "median_deficit": 40.0,
+          "count_ge_c_low": 327,
+          "count_ge_c_base": 319,
+          "count_ge_c_high": 315,
+          "share_ge_c_low": 0.5677083333333334,
+          "share_ge_c_base": 0.5538194444444444,
+          "share_ge_c_high": 0.546875,
+          "count_in_base_to_high": 4,
+          "share_in_base_to_high": 0.006944444444444444,
+          "count_in_low_to_base": 8,
+          "share_in_low_to_base": 0.013888888888888888
+        },
+        "separability": {
+          "max_paper_deficit": 10,
+          "min_stroke_deficit": -123,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 6901,
+        "full_frame_foreground_share_at_base": 0.013312114197530865
+      },
+      {
+        "preset": "amd",
+        "preset_config": {
+          "name": "amd",
+          "zoom": 3.0,
+          "denoise": "bilateral",
+          "clahe_clip": 2.0,
+          "clahe_tile": 8,
+          "sharpen_amount": 0.75,
+          "display": "binary_dark",
+          "blue_gain": 1.0
+        },
+        "input_shape": [
+          540,
+          960,
+          3
+        ],
+        "requested_block_size": 45,
+        "effective_block_size": 45,
+        "thresholds": {
+          "c_low": 6,
+          "c_base": 10,
+          "c_high": 14
+        },
+        "paper_boxes": [
+          [
+            10,
+            10,
+            160,
+            110
+          ]
+        ],
+        "stroke_boxes": [
+          [
+            536,
+            276,
+            560,
+            300
+          ]
+        ],
+        "paper": {
+          "pixel_count": 15000,
+          "min_deficit": -11,
+          "max_deficit": 12,
+          "median_deficit": 0.0,
+          "count_ge_c_low": 631,
+          "count_ge_c_base": 20,
+          "count_ge_c_high": 0,
+          "share_ge_c_low": 0.04206666666666667,
+          "share_ge_c_base": 0.0013333333333333333,
+          "share_ge_c_high": 0.0,
+          "count_in_base_to_high": 20,
+          "share_in_base_to_high": 0.0013333333333333333,
+          "count_in_low_to_base": 611,
+          "share_in_low_to_base": 0.04073333333333334
+        },
+        "strokes": {
+          "pixel_count": 576,
+          "min_deficit": -112,
+          "max_deficit": 182,
+          "median_deficit": 44.5,
+          "count_ge_c_low": 332,
+          "count_ge_c_base": 327,
+          "count_ge_c_high": 320,
+          "share_ge_c_low": 0.5763888888888888,
+          "share_ge_c_base": 0.5677083333333334,
+          "share_ge_c_high": 0.5555555555555556,
+          "count_in_base_to_high": 7,
+          "share_in_base_to_high": 0.012152777777777778,
+          "count_in_low_to_base": 5,
+          "share_in_low_to_base": 0.008680555555555556
+        },
+        "separability": {
+          "max_paper_deficit": 12,
+          "min_stroke_deficit": -112,
+          "is_linearly_separable": false,
+          "separating_c_range": null
+        },
+        "full_frame_foreground_pixels_at_base": 7688,
+        "full_frame_foreground_share_at_base": 0.014830246913580246
+      }
+    ]
+  }
+}

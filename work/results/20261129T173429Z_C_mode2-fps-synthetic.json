@@ -1,0 +1,57 @@
+{
+  "id": "20261129T173429Z_C_mode2-fps-synthetic",
+  "part": "C",
+  "tier": "E0",
+  "git_commit": "1cc2da447b82d236a31db872e4e9f8ddbcff3b34",
+  "machine": "Windows-10-10.0.19045-SP0; CPU AMD64, 8 logical CPUs; GPU unused",
+  "environment": "findsee; Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0",
+  "dataset": {
+    "synthetic": true,
+    "width": 1280,
+    "height": 720,
+    "seed": 0
+  },
+  "config": {
+    "preset": "both",
+    "frames": 300,
+    "warmup": 30,
+    "cv2_num_threads": 8
+  },
+  "metrics": {
+    "amd": {
+      "preset": "amd",
+      "preset_config": {
+        "name": "amd",
+        "zoom": 3.0,
+        "denoise": "median",
+        "clahe_clip": 2.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.5,
+        "display": "binary_dark",
+        "blue_gain": 1.0
+      },
+      "median_ms": 24.28660000441596,
+      "p90_ms": 31.083490001037738,
+      "fps": 41.17496890541175
+    },
+    "cataract": {
+      "preset": "cataract",
+      "preset_config": {
+        "name": "cataract",
+        "zoom": 2.0,
+        "denoise": "bilateral",
+        "clahe_clip": 3.0,
+        "clahe_tile": 8,
+        "sharpen_amount": 1.0,
+        "display": "color_precomp",
+        "blue_gain": 1.3
+      },
+      "median_ms": 20.90239996323362,
+      "p90_ms": 26.27623997395858,
+      "fps": 47.841396287457655
+    }
+  },
+  "runs": 1,
+  "limitations": "Synthetic CPU enhance() timing only; excludes capture, display, and disk I/O. E2 requires a recorded run on the demo machine.",
+  "command": "python eval/bench_mode2_fps.py --preset both --frames 300 --warmup 30 --width 1280 --height 720 --tier E0 --write-record"
+}

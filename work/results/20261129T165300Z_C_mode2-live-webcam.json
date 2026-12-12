@@ -1,0 +1,60 @@
+{
+  "id": "20261129T165300Z_C_mode2-live-webcam",
+  "part": "C",
+  "tier": "E1",
+  "git_commit": "0a3077ee6cbced203d9d9bff56a534337757ab63+dirty",
+  "machine": "Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM, Intel Core i7-11370H (4C/8T), CPU-only (Intel Iris Xe active; RTX 3060 Laptop GPU unverified), camera index 0",
+  "environment": "conda findsee, Python 3.11.18, numpy 2.4.6, opencv-python 5.1.0.95 (cv2 5.1.0), pytest 9.2.0",
+  "dataset": {
+    "type": "live_webcam",
+    "camera_index": 0,
+    "frames_saved": false,
+    "n": 763,
+    "notes": "in-memory interactive webcam stream; zero frames written to disk"
+  },
+  "config": {
+    "requested_size": [
+      1280,
+      720
+    ],
+    "effective_size": [
+      1920,
+      1080
+    ],
+    "modes_visited": [
+      "cataract",
+      "amd",
+      "raw"
+    ],
+    "preset_status": "draft_untuned"
+  },
+  "metrics": {
+    "cataract": {
+      "frames": 155,
+      "loop_n": 153,
+      "loop_median_ms": 80.04,
+      "loop_p90_ms": 105.46,
+      "loop_fps": 12.49,
+      "enhance_median_ms": 55.71
+    },
+    "amd": {
+      "frames": 316,
+      "loop_n": 314,
+      "loop_median_ms": 80.64,
+      "loop_p90_ms": 132.2,
+      "loop_fps": 12.4,
+      "enhance_median_ms": 60.26
+    },
+    "raw": {
+      "frames": 292,
+      "loop_n": 291,
+      "loop_median_ms": 31.68,
+      "loop_p90_ms": 43.91,
+      "loop_fps": 31.57,
+      "enhance_median_ms": null
+    }
+  },
+  "runs": 1,
+  "limitations": "Interactive real-camera E1 run on dev laptop (uncommitted live.py summary logging on 0a3077e); camera 0 ignored 1280x720 request and delivered 1920x1080 (2.25x pixels vs 720p); untuned draft presets; no separate 30-frame warmup discard; not an E2 slide number.",
+  "command": "python -c \"import sys, logging; sys.path.insert(0, 'src'); logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s'); from findsee.mode2.live import run_live; run_live()\""
+}
