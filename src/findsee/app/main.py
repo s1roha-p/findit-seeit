@@ -46,6 +46,25 @@ __all__ = ["build_app", "main"]
 # Default Mode 2 preset name used to initialize the Mode 2 radio and parameter controls.
 _DEFAULT_PRESET_NAME: str = "cataract"
 
+# Gradio displays the bilingual label but passes the original key to callbacks and API clients.
+# Keep the same wording in the completion and handoff messages, including slider overrides.
+_PRESET_LABELS = {
+    "cataract": "\u767d\u5167\u969c (Cataract)",
+    "amd": "\u8001\u5e74\u6027\u9ec3\u6591\u90e8\u75c5\u8b8a (AMD)",
+    "custom": "\u81ea\u8a02 (Custom)",
+}
+_DISPLAY_LABELS = {
+    "plain": "\u4e00\u822c (Standard)",
+    "binary_dark": "\u9ed1\u5e95\u9ec3\u5b57 (Yellow on black)",
+    "color_precomp": "\u8272\u5f69\u9810\u88dc\u511f (Color precompensation)",
+}
+_DENOISE_LABELS = {
+    "none": "\u4e0d\u964d\u566a (None)",
+    "median": "\u4e2d\u503c\u6ffe\u6ce2 (Median)",
+    "bilateral": "\u96d9\u908a\u6ffe\u6ce2 (Bilateral)",
+    "nlm": "\u975e\u5c40\u90e8\u5e73\u5747 (Non-local means, NLM)",
+}
+
 # Default CLI host and port values for launching the Gradio HTTP server.
 _DEFAULT_HOST: str = "127.0.0.1"
 _DEFAULT_PORT: int = 7860
@@ -100,7 +119,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
         _DEFAULT_PRESET_NAME
     )
     # Ordered preset names and quick-query demo items for button generation.
-    preset_choices: list[str] = list(PRESETS.keys())
+    preset_choices = [(_PRESET_LABELS[key], key) for key in PRESETS]
     demo_items: tuple[str, ...] = active_controller.known_demo_items()
 
     # Build top-level Gradio 6 Blocks container with bounded cache retention (A-014).
@@ -283,12 +302,12 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 with gr.Row():
                     mode2_display = gr.Dropdown(
                         label="\u986f\u793a\u6a21\u5f0f (display)",
-                        choices=list(DISPLAY_MODES),
+                        choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
                         value=init_display,
                     )
                     mode2_denoise = gr.Dropdown(
                         label="\u964d\u566a\u65b9\u5f0f (denoise)",
-                        choices=list(DENOISE_METHODS),
+                        choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
                         value=init_denoise,
                     )
                     mode2_blue_gain = gr.Slider(
@@ -388,7 +407,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             enhanced_rgb: np.ndarray = bgr_to_rgb(handoff.enhanced_bgr)
             ok_msg: str = (
                 f"\u5df2\u8f49\u5165\u6a21\u5f0f\u4e8c\uff1a{handoff.sighting.detection.label} "
-                f"({handoff.preset.name})"
+                f"\uff0d{_PRESET_LABELS.get(handoff.preset.name, handoff.preset.name)}"
             )
             return (gr.update(selected="mode2"), cropped_rgb, enhanced_rgb, "", ok_msg, ok_msg)
 
@@ -457,7 +476,9 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 )
                 enhanced_rgb: np.ndarray = bgr_to_rgb(result.enhanced_bgr)
                 ocr_display: str = result.ocr_text if result.ocr_text is not None else ""
-                status_text: str = f"\u5b8c\u6210\uff08{result.preset.name}\uff09"
+                # Preserve names supplied by callers for presets outside the built-in list.
+                label = _PRESET_LABELS.get(result.preset.name, result.preset.name)
+                status_text: str = f"\u5b8c\u6210\uff1a{label}"
                 return (enhanced_rgb, ocr_display, status_text)
             except (KeyError, TypeError, ValueError, RuntimeError) as exc:
                 return (None, "", f"Mode 2 error: {exc}")
