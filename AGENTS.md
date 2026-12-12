@@ -69,7 +69,7 @@ change. MAIN verifies it and applies or rejects it; an entry that would change a
 permission, an acceptance gate, a default, or delete text the user wrote is marked `Decision: USER` and goes to the
 user.
 
-**Research advisors.** Two research forms of the ADVISOR role, each started by the user with a
+**Research advisors.** Three research forms of the ADVISOR role, each started by the user with a
 commission and each keeping this contract in full (write scope, read-only review, no runs, installs or downloads):
 
 - **Claude Mythos RESEARCH ADVISOR** - a Claude ADVISOR session on Mythos, launched with `FINDSEE_AGENT_ROLE=ADVISOR`,
@@ -84,6 +84,15 @@ commission and each keeping this contract in full (write scope, read-only review
   synthesis, theoretical critique - with a summary a teammate can act on, citations exact or absent, decision rules
   fixed before the data. No code or vulnerability review (those are Mythos's). Charter:
   `docs/project/RESEARCH_ADVISOR_CODEX.md`.
+- **Gemini frontier RESEARCH ADVISOR** - a Gemini ADVISOR session on one of Gemini's frontier models (Carbon, Neon; it
+  announces the one it runs on, e.g. `Gemini Carbon RESEARCH ADVISOR`), writing `advisor/gemini/`. One or several
+  commissioned optimization jobs per pass, one report each, in one of seven forms - complexity analysis, code
+  optimization, memory efficiency, cache behaviour, I/O efficiency, storage complexity, budget - each proposal with
+  its predicted gain, its equivalence class (identical output, within a stated tolerance, or a change of output that is
+  the user's to decide) and the probe that would confirm it. It runs no benchmark or profiler: probes are files under
+  `advisor/gemini/tmp/` that MAIN runs, and a performance number is a fact only once MAIN measured it. No correctness
+  or vulnerability review (Mythos's), no statistics or derivations (Astra's). Charter:
+  `docs/project/RESEARCH_ADVISOR_GEMINI.md`.
 
 A research pass is not a numbered advisor pass: it prunes and archives nothing and records in its
 `memory/advisor-state.md` what the next numbered pass still owes. MAIN checks a research entry's numbers before acting,

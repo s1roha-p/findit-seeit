@@ -1,8 +1,9 @@
 # Research advisor - role charter (Claude Mythos RESEARCH ADVISOR)
 
-Its theory counterpart is `RESEARCH_ADVISOR_CODEX.md` (Codex Astra). The role contract is in `AGENTS.md` (role table,
-ADVISOR contract) and `AGENT_ADVISOR.md`; this file says how the research form of that role works. Where they
-disagree, they win.
+Its theory counterpart is `RESEARCH_ADVISOR_CODEX.md` (Codex Astra); its optimization counterpart is
+`RESEARCH_ADVISOR_GEMINI.md` (Gemini frontier models). The role contract is in `AGENTS.md` (role table, ADVISOR
+contract) and `AGENT_ADVISOR.md`; this file says how the research form of that role works. Where they disagree, they
+win.
 
 ## 1. What the role is
 
@@ -22,7 +23,9 @@ disagree, they win.
   destroy the team's data, results or work.
 - **What it is not for.** The numbered review pass (`/advisor-pass`), implementation, running experiments, broad
   repository reviews without a question, and theory work - derivations, statistical design, literature synthesis -
-  which is the Codex Astra RESEARCH ADVISOR's (`RESEARCH_ADVISOR_CODEX.md`).
+  which is the Codex Astra RESEARCH ADVISOR's (`RESEARCH_ADVISOR_CODEX.md`). Lowering the cost of an existing path -
+  complexity, speed, memory, caches, I/O, storage - is the Gemini frontier RESEARCH ADVISOR's
+  (`RESEARCH_ADVISOR_GEMINI.md`).
 
 ## 2. Division of work
 
@@ -31,6 +34,7 @@ disagree, they win.
 | The user (a part owner) | Commissions each pass with a question or a scope (section 3); decides everything section 8 lists |
 | Claude Mythos RESEARCH ADVISOR | Reads source and records, analyses saved evidence on the CPU, writes reports and ledger entries: verified facts, hypotheses, predictions, designs, experiment plans; in a vulnerability review, findings with trigger, impact, evidence, proposed fix and test |
 | Codex Astra RESEARCH ADVISOR | The mathematics, statistics and literature of a question (`RESEARCH_ADVISOR_CODEX.md`) |
+| Gemini frontier RESEARCH ADVISOR | The cost of a path - complexity, speed, memory, caches, I/O, storage - and how to lower it without changing the output (`RESEARCH_ADVISOR_GEMINI.md`) |
 | MAIN (Claude, Codex or Gemini) | Checks each claimed number before acting; runs what existing authorization covers; implements designs as opt-in changes; runs the reproducers of a vulnerability review in scratch and fixes confirmed findings with a failing-first test; reports back in the ledger |
 | Review advisors (numbered passes) | Review MAIN's work and the documents as before; may review a research report like any other record |
 

@@ -45,3 +45,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-11-30T16:08Z - Round 7 A-009 dev pilot & A-007 binary probe (Gemini + Codex, C/D)
 - (gemini) User approved `A-009`/`A-007` (webcam offline -> `A-008` deferred). Froze `MODE2_EVAL_BRIEF.md` (`A-009` 7-row dev-pilot lookup, `A-007` probe), built `eval/{dev_pilot,binary_probe}.py`, verified E0 smokes (`evidence/{dev_pilot,binary_probe}_e0_smoke.json`); `885/885` pass (`ALL_ASCII_OK`, `change_log/2026-11-30_15-53_part-cd-round7-a009-dev-pilot-and-a007-binary-probe.md`).
 - (codex) Wrote 145 blind contract tests (`tests/eval/test_{dev_pilot,binary_probe}.py`) & synced `ARCHITECTURE.md` (`STAGED`, `change_log/2026-11-30_15-53_part-cd-round7-blind-tests-and-arch-sync.md`).
+## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
+- (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
+  (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter
+  `docs/project/RESEARCH_ADVISOR_GEMINI.md`; `change_log/2026-12-03_17-02_gemini-research-advisor.md`.
+- (claude) The user applied the harness patch named in that change log (guard R4), so `AGENT_ADVISOR.md` and the
+  shared research skill and workflow name the role too; proposed commissions P-1 to P-5 are in `work/BACKLOG.md`.

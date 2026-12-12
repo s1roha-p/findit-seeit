@@ -57,8 +57,12 @@ files, personal data or keys leaving the machine, destruction of the team's work
 `docs/project/RESEARCH_ADVISOR.md`, write scope `advisor/claude/`. A Codex ADVISOR session on Astra, the **Codex Astra
 RESEARCH ADVISOR**, takes commissioned theory jobs - statistical design of the evaluation, derivations, literature
 synthesis, critiques of reasoning - and reviews no code - charter `docs/project/RESEARCH_ADVISOR_CODEX.md`, write scope
-`advisor/codex/`. Both keep the ADVISOR contract in full and run nothing; MAIN checks their numbers, runs what existing
-authorization covers and answers in their ledgers.
+`advisor/codex/`. A Gemini ADVISOR session on one of Gemini's frontier models (Carbon, Neon), the **Gemini frontier
+RESEARCH ADVISOR**, takes commissioned optimization jobs - algorithmic complexity, code optimization, memory
+efficiency, cache behaviour, I/O efficiency, storage complexity - and measures nothing itself: MAIN runs its probes -
+charter `docs/project/RESEARCH_ADVISOR_GEMINI.md`, write scope `advisor/gemini/`. All three keep the ADVISOR contract
+in full and run nothing; MAIN checks their numbers, runs what existing authorization covers and answers in their
+ledgers.
 
 Each human member owns one part (`WORK_SPLIT.md`); an agent works on the part its human assigns and touches another
 part's files only through the interfaces in `ARCHITECTURE.md` or with that owner's agreement. MAINs claim files and

@@ -1,7 +1,8 @@
 # Theory research advisor - role charter (Codex Astra RESEARCH ADVISOR)
 
-It stands beside `RESEARCH_ADVISOR.md` (Claude Mythos). The role contract is in `AGENTS.md` and `AGENT_ADVISOR.md`;
-where they disagree with this file, they win.
+It stands beside `RESEARCH_ADVISOR.md` (Claude Mythos) and `RESEARCH_ADVISOR_GEMINI.md` (Gemini frontier models,
+optimization). The role contract is in `AGENTS.md` and `AGENT_ADVISOR.md`; where they disagree with this file, they
+win.
 
 ## 1. What the role is
 
@@ -24,7 +25,8 @@ where they disagree with this file, they win.
   3. **Knowledge work:** what published vision science, accessibility and speech-recognition literature say about a
      question, mapped onto this project's quantities as testable hypotheses.
 - **What it is not for.** Code review, implementation-ready designs and vulnerability reviews (the Claude Mythos
-  RESEARCH ADVISOR's); the numbered review pass; running experiments. It reads source for **definitions and
+  RESEARCH ADVISOR's); optimization of code, memory, caches, I/O and storage (the Gemini frontier RESEARCH ADVISOR's,
+  `RESEARCH_ADVISOR_GEMINI.md`); the numbered review pass; running experiments. It reads source for **definitions and
   constants**, not to review it; a defect it happens to see is one ledger line for MAIN.
 
 ## 2. Division of work
@@ -34,10 +36,12 @@ where they disagree with this file, they win.
 | The user (a part owner) | Commissions each pass and its jobs; decides everything section 8 lists |
 | Codex Astra RESEARCH ADVISOR | Derives, estimates and synthesizes: stated assumptions, derivations a reader can follow, estimates with uncertainty, checkable citations, hypotheses with predictions and the cheapest separating measurement, decision rules with error rates |
 | Claude Mythos RESEARCH ADVISOR | Mechanisms at the implementation level, designs, adversarial and vulnerability reviews (`RESEARCH_ADVISOR.md`) |
+| Gemini frontier RESEARCH ADVISOR | The cost of a path - complexity, speed, memory, caches, I/O, storage - and how to lower it (`RESEARCH_ADVISOR_GEMINI.md`) |
 | MAIN (Claude, Codex or Gemini) | Checks each number before acting; supplies measured quantities a job asks for (a per-photo CER table, a latency log); runs what existing authorization covers; copies a decision rule into the brief before the run; reports back in the ledger |
 
-A theory report that needs a reading of the implementation or a design names the question for a Mythos commission and
-stops there. Neither research advisor writes in the other's folder; each cites the other's reports by path.
+A theory report that needs a reading of the implementation or a design names the question for a Mythos commission, one
+that needs the cost of a path worked out names it for a Gemini commission, and stops there. No research advisor writes
+in another's folder; each cites the others' reports by path.
 
 ## 3. Commissions
 

@@ -13,8 +13,10 @@ touch only status tags and `> main:` reply lines inside `advice.md`. Protocol: `
 Research forms: a Claude advisor on Mythos commissioned for research is the **Claude Mythos RESEARCH
 ADVISOR** (`docs/project/RESEARCH_ADVISOR.md`; it uses `claude/`, its vulnerability reproducers go to `claude/tmp/` for
 MAIN to run); a Codex advisor on Astra commissioned for theory is the **Codex Astra RESEARCH ADVISOR**
-(`docs/project/RESEARCH_ADVISOR_CODEX.md`; it uses `codex/`). Their reports and entries share the folder's ledger with
-the numbered passes and name their role in the Advice Log.
+(`docs/project/RESEARCH_ADVISOR_CODEX.md`; it uses `codex/`); a Gemini advisor on a frontier model (Carbon, Neon)
+commissioned for optimization is the **Gemini frontier RESEARCH ADVISOR** (`docs/project/RESEARCH_ADVISOR_GEMINI.md`;
+it uses `gemini/`, its measurement probes go to `gemini/tmp/` for MAIN to run). Their reports and entries share the
+folder's ledger with the numbered passes and name their role in the Advice Log.
 
 Per folder:
 
