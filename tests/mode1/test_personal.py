@@ -90,7 +90,8 @@ def test_ui_register_find_and_delete(backend):
     name = "\u6211\u7684\u9059\u63a7\u5668"
     photo = np.zeros((96, 96, 3), np.uint8)
     saved = callbacks["register_personal"](name, TARGET_ITEMS[2], photo, None, None)
-    assert saved[1].endswith("Registered") and saved[-3:] == (None, None, None)
+    # The zh-TW-only status still ends with "registered" (Gemini zh-TW review dropped "/ English").
+    assert saved[1].endswith("\u5df2\u767b\u8a18") and saved[-3:] == (None, None, None)
     _, gallery = callbacks["find_personal"](name)
     assert len(gallery) == 1 and "Desk" in gallery[0][1]
     with pytest.raises(gr.Error):
@@ -146,4 +147,4 @@ def test_ui_skips_corrupt_candidate_and_locate_clamps_odd_bounds(backend, monkey
 
     monkeypatch.setattr(personal_mod.PersonalItems, "search", corrupt_after_search)
     status, gallery = callbacks["find_personal"]("OddPattern")
-    assert gallery == [] and "No similar item" in status
+    assert gallery == [] and "\u627e\u4e0d\u5230\u76f8\u4f3c" in status  # zh-TW "no similar item found"

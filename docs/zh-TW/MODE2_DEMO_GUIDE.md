@@ -152,7 +152,7 @@ conda run -n findsee --no-capture-output python eval/bench_mode2_camera.py --cam
 
 ## 6. 互動式 Part D 應用程式外殼（`python -m findsee.app`，`B-13`）
 
-啟動整合式 Gradio 6 網頁外殼，結合 Mode 1（提問／框選偵測結果與展示用替代後端）與一鍵 `"放大看"` ROI 交接至 Mode 2（圖片上傳、預設模式選擇器與參數滑桿，以及附帶 `「僅供參考，以藥師說明為準」` 的用藥安全 PP-OCR 朗讀／辨識輸出）。
+啟動整合式 Gradio 6 網頁外殼，結合 Mode 1（提問／框選偵測結果與展示用替代後端）與一鍵 `"放大看"` ROI 交接至 Mode 2（圖片上傳、視覺模式選擇器與參數滑桿，以及附帶 `「僅供參考，以藥師說明為準」` 的用藥安全 PP-OCR 朗讀／辨識輸出）。
 
 ```powershell
 $env:PYTHONPATH = "src;."

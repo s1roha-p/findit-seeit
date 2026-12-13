@@ -60,7 +60,7 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    ```
    Then open http://127.0.0.1:7860.
    - **Mode 1 (find things):** upload a photo or short video, enter the room, save, then ask about an item.
-     To try it, click **載入示範場景** and ask **遙控器在哪裡**. **My Items** finds one particular object
+     To try it, click **載入示範場景** and ask **遙控器在哪裡**. **我的物品** (My Items) finds one particular object
      from one to three close-ups you register. Percentages rank matches; they are not the chance of being right.
    - **Mode 2 (magnifier):** upload an image, or take a still from a short video, and enhance it.
    - The first start downloads the Mode 1 weights (about 380 MB). If detection does not work, run

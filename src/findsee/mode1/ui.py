@@ -28,9 +28,10 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     # Render the latest record per label on page load and after explicit refresh.
     with gr.Row():
         gr.Markdown("### \u6700\u8fd1\u770b\u5230\u7684\u7269\u54c1")
-        refresh = gr.Button("\u66f4\u65b0\u7d00\u9304", size="sm", scale=0)
+        # Same refresh wording as the My Items panel; plain "confidence" column (Gemini zh-TW review 5.3).
+        refresh = gr.Button("\u91cd\u65b0\u6574\u7406", size="sm", scale=0)
     recent = gr.Dataframe(
-        headers=["\u7269\u54c1", "\u5730\u9ede", "\u7d00\u9304\u6642\u9593", "\u4f86\u6e90", "\u4fe1\u5fc3\u5206\u6578"],
+        headers=["\u7269\u54c1", "\u5730\u9ede", "\u7d00\u9304\u6642\u9593", "\u4f86\u6e90", "\u628a\u63e1\u5ea6"],
         datatype="str", interactive=False, show_label=False, max_height=260,
     )
     demo.load(backend.recent_sightings, inputs=[], outputs=recent)
@@ -44,7 +45,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
             # Earlier frames may already be indexed. Keep paths in the server log only.
             _LOGGER.exception("Mode 1 demo scene import failed")
-            raise gr.Error("\u793a\u7bc4\u5834\u666f\u672a\u5b8c\u6574\u8f09\u5165\uff0c\u8acb\u66f4\u65b0\u7d00\u9304\u4e26\u6aa2\u67e5\u793a\u7bc4\u7167\u7247\u8207\u6a21\u578b\u3002") from exc
+            raise gr.Error("\u793a\u7bc4\u5834\u666f\u672a\u5b8c\u6574\u8f09\u5165\uff0c\u8acb\u6309\u300c\u91cd\u65b0\u6574\u7406\u300d\u4e26\u6aa2\u67e5\u793a\u7bc4\u7167\u7247\u8207\u6a21\u578b\u3002") from exc
         return message, rows, "", None, None, ""
 
     # Serialize repeated loads across clients. The detector is shared with regular uploads.
@@ -80,13 +81,13 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             with gr.Column():
                 room = gr.Textbox(label="\u62cd\u651d\u5730\u9ede", placeholder="\u4f8b\u5982\uff1a\u5ba2\u5ef3\u8336\u51e0")
                 gr.Markdown(
-                    f"\u8acb\u4f7f\u7528\u5df2\u7372\u540c\u610f\u4e26\u906e\u4f4f\u500b\u8cc7\u7684\u7167\u7247\u3002"
-                    f"\u7167\u7247\u5132\u5b58\u65bc\u672c\u6a5f\uff0c\u4fdd\u7559 {DEFAULT_RETENTION_HOURS} \u5c0f\u6642\u3002"
-                    "\u7d00\u9304\u6642\u9593\u70ba\u767b\u9304\u6642\u9593\u3002"
+                    "\u8acb\u78ba\u8a8d\u7167\u7247\u5df2\u7372\u540c\u610f\u4e26\u906e\u4f4f\u500b\u4eba\u8cc7\u6599\u3002"
+                    f"\u7167\u7247\u53ea\u6703\u5132\u5b58\u5728\u9019\u53f0\u96fb\u8166\uff0c\u4fdd\u7559 {DEFAULT_RETENTION_HOURS} \u5c0f\u6642\uff1b"
+                    "\u7d00\u9304\u6642\u9593\u4ee5\u5132\u5b58\u6642\u9593\u70ba\u6e96\u3002"
                 )
                 submit = gr.Button("\u5075\u6e2c\u4e26\u5132\u5b58", variant="primary")
                 # Separate action keeps the standard photo and video inference settings intact.
-                detailed_submit = gr.Button("\u5c0f\u7269\u4ef6\u7cbe\u7d30\u5075\u6e2c\u4e26\u5132\u5b58\uff08\u8f03\u6162\uff09/ Detailed scan")
+                detailed_submit = gr.Button("\u7cbe\u7d30\u5075\u6e2c\u4e26\u5132\u5b58\uff08\u8f03\u6162\uff0c\u9069\u5408\u5c0f\u7269\u54c1\uff09")
                 status = gr.Textbox(label="\u5075\u6e2c\u7d50\u679c", interactive=False)
 
     def index_photo(rgb: np.ndarray | None, location: str, *, detailed: bool = False) -> tuple:
@@ -98,14 +99,14 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
             # Keep framework diagnostics in local logs and avoid exposing machine paths in the UI.
             _LOGGER.exception("Mode 1 photo indexing failed")
-            raise gr.Error("\u5075\u6e2c\u5931\u6557\uff0c\u8acb\u6aa2\u67e5\u6a21\u578b\u6a94\u6848\u548c\u7167\u7247\u3002") from exc
+            raise gr.Error("\u5075\u6e2c\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u7167\u7247\u8207\u6a21\u578b\u6a94\u6848\u662f\u5426\u6b63\u5e38\u3002") from exc
 
         # Keep successful empty captures distinct from older positive sightings in the table.
         labels = list(dict.fromkeys(item.label for item in detections))
         if labels:
-            message = "\u5df2\u5132\u5b58\uff0c\u627e\u5230\uff1a" + "\u3001".join(labels)
+            message = "\u5df2\u5132\u5b58\uff0c\u627e\u5230\uff1a" + "\u3001".join(labels) + "\u3002"
         else:
-            message = "\u7167\u7247\u5df2\u5132\u5b58\uff0c\u9019\u5f35\u7167\u7247\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1\u3002"
+            message = "\u7167\u7247\u5df2\u5132\u5b58\uff0c\u4f46\u756b\u9762\u4e2d\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1\u3002"
         return message, backend.recent_sightings(), None, "", None, None, ""
 
     def index_detailed_photo(rgb: np.ndarray | None, location: str) -> tuple:
@@ -134,10 +135,11 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
                     "\u6bcf\u79d2\u53d6\u4e00\u5f35\u756b\u9762\u5075\u6e2c\uff0c\u6bcf\u7a2e\u7269\u54c1\u53ea\u4fdd\u7559"
                     # Codex review C-A3 #2: Gradio keeps the upload in its local temporary cache
                     # (data/runtime, cleared by the app's cache cleanup); only the best frames are indexed.
-                    "\u4fe1\u5fc3\u6700\u9ad8\u7684\u4e00\u5f35\u767b\u9304\u3002\u4e0a\u50b3\u7684\u5f71\u7247"
-                    "\u6703\u66ab\u5b58\u65bc\u672c\u6a5f\u66ab\u5b58\u5340\uff08data/runtime\uff09\uff0c"
+                    # The visible text leaves out the folder path and jargon (Gemini zh-TW review 5.3).
+                    "\u628a\u63e1\u5ea6\u6700\u9ad8\u7684\u4e00\u5f35\u756b\u9762\u3002\u4e0a\u50b3\u7684\u5f71\u7247"
+                    "\u6703\u66ab\u5b58\u5728\u9019\u53f0\u96fb\u8166\uff0c"
                     "\u7531\u7a0b\u5f0f\u5b9a\u671f\u6e05\u9664\uff0c\u4e0d\u6703\u4e0a\u50b3\u5230\u7db2\u8def\u3002"
-                    "\u8acb\u52ff\u62cd\u5165\u4eba\u81c9\u6216\u500b\u8cc7\u3002"
+                    "\u8acb\u52ff\u62cd\u5230\u4eba\u81c9\u6216\u500b\u4eba\u8cc7\u6599\u3002"
                 )
                 video_submit = gr.Button("\u5075\u6e2c\u5f71\u7247\u4e26\u5132\u5b58", variant="primary")
                 video_status = gr.Textbox(label="\u5f71\u7247\u5075\u6e2c\u7d50\u679c", interactive=False)
@@ -154,7 +156,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             raise gr.Error("\u5f71\u7247\u5075\u6e2c\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u6a94\u6848\u683c\u5f0f\u3002") from exc
         labels = [item.label for item in result.detections]  # Best detection per item.
         found = ("\u627e\u5230\uff1a" + "\u3001".join(labels)) if labels else "\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1"
-        message = (f"\u53d6\u6a23 {result.frames_sampled} \u5f35\uff0c\u5132\u5b58 {result.frames_saved} \u5f35\uff1b"
+        message = (f"\u5171\u6aa2\u67e5 {result.frames_sampled} \u5f35\u756b\u9762\uff0c\u5132\u5b58 {result.frames_saved} \u5f35\uff1b"
                    f"{found}\u3002")
         if result.truncated:
             message += "\u5f71\u7247\u8d85\u904e 60 \u79d2\uff0c\u53ea\u8b80\u53d6\u524d 60 \u79d2\u3002"

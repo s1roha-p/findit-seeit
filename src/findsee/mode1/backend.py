@@ -311,12 +311,13 @@ class LocalBackend:
         local_time = snapshot.taken_at.astimezone().strftime("%m/%d %H:%M")
         # Avoid presenting an uncertain prediction as a confirmed location.
         if sighting.detection.score < 0.5:
-            return (f"{local_time}\u300c{snapshot.location}\u300d\u53ef\u80fd\u6709\u300c{sighting.detection.label}\u300d"
-                    f"\uff08\u5206\u6578 {sighting.detection.score:.0%}\uff09\uff0c\u8acb\u78ba\u8a8d\u6a19\u793a\u6846\u3002")
+            # Plain zh-TW: "confidence" instead of "score", and point to the drawn box (Gemini zh-TW review 5.2).
+            return (f"{local_time} \u5728\u300c{snapshot.location}\u300d\u53ef\u80fd\u6709\u300c{sighting.detection.label}\u300d"
+                    f"\uff08\u628a\u63e1\u5ea6 {sighting.detection.score:.0%}\uff09\uff0c\u8acb\u78ba\u8a8d\u6846\u8d77\u4f86\u7684\u4f4d\u7f6e\u3002")
         if snapshot.camera_id == "web":
             # An uploaded photo may be older than its submission time.
             return (
-                f"{local_time} \u767b\u9304\u7684\u300c{snapshot.location}\u300d"
+                f"{local_time} \u4e0a\u50b3\u7684\u300c{snapshot.location}\u300d"
                 f"\u7167\u7247\u4e2d\u6709\u300c{sighting.detection.label}\u300d\u3002"
             )
         return (

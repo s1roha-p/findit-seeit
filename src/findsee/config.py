@@ -116,6 +116,18 @@ _ITEM_SYNONYMS_DATA: dict[str, str] = {
     "\u9059\u63a7": "\u9059\u63a7\u5668",  # remote (short) -> remote control
     "\u76ae\u593e": "\u9322\u5305",  # billfold / wallet -> wallet
     "\u6c34\u676f": "\u676f\u5b50",  # water cup -> cup
+    # Further everyday Taiwan words (Gemini zh-TW review 5.1). Each key maps to exactly one item and
+    # never occurs inside another item's alias, so longest-first substring matching stays unambiguous.
+    "\u9396\u5319": "\u9470\u5319",  # keys (colloquial variant) -> keys
+    "\u99ac\u514b\u676f": "\u676f\u5b50",  # mug -> cup
+    "\u4fdd\u6eab\u676f": "\u676f\u5b50",  # thermos cup -> cup
+    "\u8336\u676f": "\u676f\u5b50",  # tea cup -> cup
+    "\u76ae\u5305": "\u9322\u5305",  # purse / leather wallet -> wallet
+    "\u9577\u593e": "\u9322\u5305",  # long wallet -> wallet
+    "\u77ed\u593e": "\u9322\u5305",  # short (bifold) wallet -> wallet
+    "\u96fb\u8a71": "\u624b\u6a5f",  # telephone -> phone (the only phone-like target)
+    "\u884c\u52d5\u96fb\u8a71": "\u624b\u6a5f",  # mobile telephone -> phone
+    "\u8001\u82b1": "\u8001\u82b1\u773c\u93e1",  # "presbyopia", colloquial for reading glasses -> reading glasses
     # Lowercase English aliases for bilingual prompts and tests.
     "glasses": "\u8001\u82b1\u773c\u93e1",
     "reading glasses": "\u8001\u82b1\u773c\u93e1",
@@ -127,6 +139,7 @@ _ITEM_SYNONYMS_DATA: dict[str, str] = {
     "wallet": "\u9322\u5305",
     "phone": "\u624b\u6a5f",
     "cup": "\u676f\u5b50",
+    "mug": "\u676f\u5b50",  # matched as a whole word by LocalBackend.parse_query
 }
 
 # Read-only synonym lookup table mapping aliases to canonical TARGET_ITEMS entries.

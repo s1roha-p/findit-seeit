@@ -539,14 +539,14 @@ class DemoBackend:
         return (sighting, frame_bgr.copy())
 
     def describe_location(self, sighting: Sighting) -> str:
-        """Format a zh-TW location summary for ``sighting`` including an offline DEMO stub notice.
+        """Format a zh-TW location summary for ``sighting`` including an offline-demo notice.
 
         Args:
             sighting: validated ``Sighting`` instance.
 
         Returns:
             Non-empty zh-TW sentence naming ``sighting.detection.label``, ``sighting.snapshot.location``,
-            and an explicit offline ``DEMO`` stub notice.
+            and an explicit offline-demo notice (the full-width bracketed tag at the start).
 
         Raises:
             ValueError: ``sighting`` is not a ``Sighting``.
@@ -556,10 +556,9 @@ class DemoBackend:
             raise ValueError(f"sighting must be a Sighting; got {type(sighting).__name__}")
         # Compose concise zh-TW answer containing label, location, and offline demo-stub notice.
         return (
-            f"[DEMO \u793a\u7bc4\u8cc7\u6599] "
+            f"\u3010\u96e2\u7dda\u793a\u7bc4\u3011"
             f"\u6700\u5f8c\u770b\u5230\u300c{sighting.detection.label}\u300d"
-            f"\u7684\u4f4d\u7f6e\u5728\u300c{sighting.snapshot.location}\u300d"
-            f"\uff08\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f\uff09\u3002"
+            f"\u7684\u4f4d\u7f6e\u5728\u300c{sighting.snapshot.location}\u300d\u3002"
         )
 
     def transcribe_audio(self, audio_path: Path | str | None) -> Transcript:
@@ -686,7 +685,8 @@ class AppController:
         # Capture backend stub status for UI notices and result metadata.
         stub_flag: bool = bool(getattr(self._backend, "is_stub", False))
         # Prefix offline demo/stub notice when operating on a stub backend.
-        stub_prefix: str = "[DEMO \u793a\u7bc4\u6a21\u5f0f] " if stub_flag else ""
+        # zh-TW tag in full-width brackets, so no separating space is needed (Gemini zh-TW review 5.3).
+        stub_prefix: str = "\u3010\u96e2\u7dda\u793a\u7bc4\u3011" if stub_flag else ""
 
         # Case 1: no known item name was detected in the query.
         if query.item is None:
@@ -707,9 +707,17 @@ class AppController:
         # Case 2: item recognized, but no sighting exists in memory.
         found = self._backend.last_seen(query.item)
         if found is None:
+            # Next step: upload a photo (local backend), or note that the offline demo has only its
+            # built-in example items (it has no upload panel).
+            next_step: str = (
+                "\u96e2\u7dda\u793a\u7bc4\u53ea\u6709\u5167\u5efa\u7684\u7bc4\u4f8b\u7269\u54c1\u3002"
+                if stub_flag else
+                "\u8acb\u5148\u4e0a\u50b3\u6216\u62cd\u651d\u7167\u7247\u5f8c\u518d\u67e5\u8a62\u3002"
+            )
             fallback_missing: str = (
-                f"{stub_prefix}\u76ee\u524d\u627e\u4e0d\u5230\u300c{query.item}\u300d"
-                f"\u7684\u6700\u8fd1\u8a18\u9304\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002"
+                # Noun form of "record" (Gemini zh-TW review 5.2), then the backend-specific next step.
+                f"{stub_prefix}\u76ee\u524d\u6c92\u6709\u300c{query.item}\u300d"
+                f"\u7684\u6700\u8fd1\u7d00\u9304\uff0c{next_step}"
             )
             return Mode1Answer(
                 query=query,

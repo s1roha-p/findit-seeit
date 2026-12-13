@@ -102,3 +102,8 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 - (claude) User decision: the web app now uses the synonym prompts with fused ranking (`--mode1-prompts single`
   restores one name per item); temporary until B-01 photos. 1532 passed.
   `change_log/2026-12-13_16-40_part-a-synonyms-app-default.md`.
+
+## 2026-12-13T17:25Z - Web UI Traditional Chinese wording (Claude MAIN, A/D)
+- (claude) Applied Gemini MAIN's zh-TW wording review (handoff section 5) with an Opus worker: no raw English
+  errors in the browser, plain labels for elders (去除雜訊, 減黃補償, 把握度), zh-TW-only My Items panel, 11 new
+  everyday item words. 1531 passed. `change_log/2026-12-13_16-55_part-a-webui-zh-tw-wording.md`.
