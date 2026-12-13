@@ -93,3 +93,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-13T14:50Z - Mode 1 My Items registration & S/M/L/X E0 comparison (`part-a/mode1`) (Gemini MAIN lead, part A)
 - (codex+gemini) Codex implemented and Gemini hardened **My Items / 我的物品** local personal-item registration & ORB/color search (`mode1/{memory,personal,personal_ui,ui}.py`, `README*.md`); `396/396` tests pass in `findsee` (`FINDSEE_TEST_WORLD=1`). Small Fused stays web default.
 - (codex+gemini) Finished S/M/L/X x 640/960/1280 + rotation/ensemble E0 comparison (`l640` best precision `.9038` `10/0`, `x640/960` best rotation `.784/.791`, `1280` hurts all sizes; no L/X deploy, `0` keys/wallet/drug_bag GT, `change_log/2026-12-13_14-50_part-a-personal-items-and-size-comparison.md`).
+
+## 2026-12-13T16:35Z - Mode 1 CPU speed-ups and opt-in synonym prompts (Claude MAIN lead, part A)
+- (claude) Took the lead from Gemini MAIN. Lossless fused pruning (CLIP crops 135 -> 84 on 48 E0 frames, same
+  output), video still-frame reuse (10 s still clip 2.83 -> 0.75 s, same result) and opt-in `--mode1-prompts
+  synonyms` (E0 web AP50 0.887 -> 0.904, 0 FP, but rotation mean 0.648 -> 0.614, so off). Int8 CLIP rejected
+  (AP50 0.843). 1529 tests passed. `change_log/2026-12-13_16-10_part-a-mode1-cpu-speed-and-synonyms.md`.
