@@ -95,15 +95,19 @@ def _clip_classifier(prompts: Sequence[str]) -> Callable[[np.ndarray], np.ndarra
         text = model.encode_text(tokens).float()
         text /= text.norm(dim=-1, keepdim=True)  # (n_items, 512) unit vectors.
 
-    def classify(crop_bgr: np.ndarray, *, detailed: bool = False) -> np.ndarray:
-        """Return CLIP's softmax probabilities over the item prompts for one BGR crop."""
-        rgb = Image.fromarray(cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB))  # CLIP expects PIL RGB.
+    def classify(crop_bgr: np.ndarray | list[np.ndarray], *, detailed: bool = False) -> np.ndarray:
+        """Encode a single crop or a bounded group of differently sized BGR crops."""
+        batch = isinstance(crop_bgr, list)
+        crops = crop_bgr if batch else [crop_bgr]
+        # Preprocess separately to the encoder's fixed input size before stacking.
+        tensors = [preprocess(Image.fromarray(cv2.cvtColor(c, cv2.COLOR_BGR2RGB))) for c in crops]
         with torch.no_grad():
-            feature = model.encode_image(preprocess(rgb).unsqueeze(0)).float()
-            feature /= feature.norm(dim=-1, keepdim=True)  # (1, 512) unit vector.
+            feature = model.encode_image(torch.stack(tensors)).float()
+            feature /= feature.norm(dim=-1, keepdim=True)  # One unit vector per crop.
             # CLIP's logit scale of 100 turns cosine similarities into a sharp softmax.
             choices = text if detailed else text[:len(prompts)]
-            return (100.0 * feature @ choices.T).softmax(dim=-1)[0].numpy()
+            probabilities = (100.0 * feature @ choices.T).softmax(dim=-1).numpy()
+            return probabilities if batch else probabilities[0]
 
     return classify
 
@@ -201,12 +205,13 @@ class ClipRescue:
         # CLIP sees a tight crop. The detector sees the whole scene and uses shorter names.
         descriptions = dict(zip(TARGET_ITEMS, (
             "glasses", "medicine bag", "television remote", "set of keys",
-            "leather wallet", "smartphone", "mug",
+            "wallet", "smartphone", "cup",
         ), strict=True)) if fused else _PROMPTS
         self.classify = _clip_classifier([descriptions.get(i, i) for i in self.items]) if classify is None else classify
 
-    def crop_probabilities(self, image: np.ndarray, det: Detection) -> np.ndarray:
-        """Score the entire object against targets and optional distractor prompts."""
+    @staticmethod
+    def _square(image: np.ndarray, det: Detection) -> np.ndarray:
+        """Pad a full object crop for the square CLIP input."""
         x1, y1, x2, y2 = det.box
         crop = image[y1:y2, x1:x2]
         # Preserve the ends of elongated objects through CLIP's square center crop.
@@ -222,11 +227,20 @@ class ClipRescue:
         square = np.full((side, side, 3), 114, dtype=np.uint8)
         top, left = (side - height) // 2, (side - width) // 2
         square[top:top + height, left:left + width] = crop
-        return self.classify(square, detailed=True) if self._builtin else self.classify(square)
+        return square
+
+    def score_crops(self, image: np.ndarray, boxes: list[Detection]) -> Sequence[np.ndarray]:
+        """Use one encoder call per scale while retaining single-crop test classifiers."""
+        if not boxes:
+            return []
+        crops = [self._square(image, det) for det in boxes]
+        if self._builtin:
+            return self.classify(crops, detailed=True)
+        return [self.classify(crop) for crop in crops]
 
     def check_crop(self, image: np.ndarray, det: Detection) -> str | None:
         """Return a confident target, an empty string for a distractor, or None if uncertain."""
-        probs = self.crop_probabilities(image, det)
+        probs = self.score_crops(image, [det])[0]
         best = int(np.argmax(probs))
         if probs[best] < self.min_prob:
             return None
@@ -294,7 +308,7 @@ class Detector:
                 raise ValueError("fused ranking requires matching label order")
             # These are proposal prompts only. The output vocabulary remains unchanged.
             aliases = {"reading glasses": "glasses", "keys": "key", "cell phone": "smartphone",
-                       "prescription medicine bag": "medicine bag", "cup": "mug"}
+                       "prescription medicine bag": "medicine bag"}
             prompts = [aliases.get(prompt, prompt) for prompt in prompts]
         if len(set(prompts)) != len(prompts):
             raise ValueError("duplicate detector prompts")
@@ -354,12 +368,18 @@ class Detector:
         for size in ((640, 960) if detailed else (640,)):
             proposals = []
             boxes = self._predict(image, rescue.floor, size)
-            for det in sorted(boxes, key=lambda d: -d.score)[:min(12, rescue.max_candidates)]:
-                if det.box not in cache:
-                    cache[det.box] = rescue.crop_probabilities(image, det)
+            # Discard slivers before allocating the twelve available slots.
+            eligible = [d for d in boxes if min(d.box[2] - d.box[0], d.box[3] - d.box[1]) >= RESCUE_MIN_SIDE]
+            chosen = sorted(eligible, key=lambda d: -d.score)[:min(12, rescue.max_candidates)]
+            missing = {d.box: d for d in chosen if d.box not in cache}
+            cache.update(zip(missing, rescue.score_crops(image, list(missing.values())), strict=True))
+            for det in chosen:
                 probabilities = cache[det.box]
                 best = int(np.argmax(probabilities))
                 label = self.items.index(det.label)
+                # Only add new fine-scale objects when both models agree on identity.
+                if size == 960 and (best != label or probabilities[best] < rescue.min_prob):
+                    continue
                 if probabilities[best] >= rescue.min_prob:
                     if best >= len(self.items):
                         continue  # A confident distractor should never become a sighting.
@@ -371,15 +391,17 @@ class Detector:
             scales.append(self._suppress(proposals))
         if not detailed:
             return scales[0]
-        # Average support across both views. A missing counterpart contributes zero.
-        # Visit stronger boxes first so tied averages retain the better localization.
-        combined = []
-        for index, group in enumerate(scales):
-            for det in group:
-                partner = max((other.score for other in scales[1 - index]
-                               if other.label == det.label and _iou(det.box, other.box) > 0.5), default=0.0)
-                combined.append((det.score, Detection(det.label, (det.score + partner) / 2, det.box)))
-        return self._suppress([d for _, d in sorted(combined, key=lambda pair: -pair[0])])
+        # Preserve every primary score. A shifted duplicate must not add another
+        # sighting for an already accepted label or replace the primary box.
+        combined = scales[0]
+        for det in scales[1]:
+            if det.score < DEFAULT_DETECTION_SCORE_THRESHOLD:
+                continue
+            if any((d.label == det.label and d.score >= DEFAULT_DETECTION_SCORE_THRESHOLD)
+                   or _iou(d.box, det.box) > 0.5 for d in combined):
+                continue
+            combined.append(det)
+        return sorted(combined, key=lambda d: -d.score)
 
     @staticmethod
     def _suppress(proposals: list[Detection]) -> list[Detection]:

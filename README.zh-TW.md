@@ -81,7 +81,12 @@ conda run -n findsee --no-capture-output python scripts/fetch_mode1_weights.py -
 
 `--mode1 demo` 無法偵測任何物品：它只用內建範例回答，也沒有上傳功能。
 
-本機模式一另外會請 CLIP 確認低分的偵測框，可找回偵測器單獨漏掉的物品（CLIP 補救；依使用者於 2026-12-12 的決定，為成員展示暫時預設開啟；CPU 上每張照片約 0.24 秒）。加上 `--mode1-rescue off` 則只用偵測器。請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件；若暫時沒有權重，可改用離線示範：
+本機模式一暫時預設使用 **Small Fused** 供團隊展示（2026-12-13）。快速查詢只會查找畫面列出的七類物品的已儲存紀錄。要重新辨識舊照片，請再次上傳並儲存。
+畫面上的百分比是 YOLO 分數與 CLIP 支持度相乘後開平方根的排序分數，並非辨識正確的機率。低於 0.50 時會提示結果不確定。
+加上 `--mode1-ranking standard` 可恢復原本的排序，或用 `--mode1-rescue off` 只使用 YOLO。
+E0 調整僅使用同一批九張網路照片，沒有鑰匙、錢包或藥袋的正例。合成圖片中的四個物品找到三個，原版找到四個，仍待團隊實拍驗證。
+CPU 暖機後的處理時間中位數為每張照片 0.365 秒、每段十影格影片 2.686 秒。
+請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件。若暫時沒有權重，可改用離線示範。
 
 ```powershell
 conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo

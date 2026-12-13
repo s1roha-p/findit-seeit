@@ -36,6 +36,18 @@ def test_rescue_option_reaches_detector(detector: Mock, capsys, argv: list[str],
     assert f"Mode 1 CLIP rescue {'on' if expected else 'off'}" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("argv, fused", [
+    ([], True), (["--mode1-ranking", "standard"], False),
+    (["--mode1-rescue", "off"], False), (["--mode1-ranking", "fused"], True),
+])
+def test_local_ranking_default_and_overrides(detector: Mock, capsys, argv: list[str], fused: bool) -> None:
+    """Keep the temporary Small Fused default reversible and preserve detector-only commands."""
+    assert app_main.main(["--no-launch", *argv]) == 0
+    options = detector.call_args.kwargs
+    assert options["medium"] is False and options["fused"] is fused
+    assert f"Mode 1 ranking {'fused' if fused else 'standard'}" in capsys.readouterr().out
+
+
 def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch) -> None:
     """rescue=True builds a ClipRescue over the detector's items; False and None leave it off."""
     monkeypatch.setattr(detect, "_clip_classifier", lambda prompts: (lambda crop: np.ones(len(prompts)) / len(prompts)))
@@ -43,6 +55,8 @@ def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch
     model.predict.return_value = [SimpleNamespace(boxes=SimpleNamespace(
         xyxy=np.zeros((0, 4)), conf=np.zeros(0), cls=np.zeros(0)))]
     built = detect.Detector(model=model, rescue=True)
+    # Standalone and evaluation callers must continue to opt in explicitly.
+    assert not built.fused and not detect.Detector(model=model).fused
     assert isinstance(built.rescue, detect.ClipRescue) and built.rescue.items == built.items
     assert detect.Detector(model=model, rescue=False).rescue is None
     assert detect.Detector(model=model).rescue is None

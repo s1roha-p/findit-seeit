@@ -16,6 +16,7 @@ team chat for a same-day task).
 
 | UTC start | Session / agent / part | Item (and why) | Files it may write | Host / device | ETA | Log / result |
 |---|---|---|---|---|---|---|
+| 2026-12-13T14:15Z (released 14:22Z) | A-20261213T1415Z-codex-cde9 / Codex MAIN / A,D | Gemini review and temporary Small Fused default | app/main.py, mode1/detect.py, tests/mode1/test_ranking.py, tests/app/test_mode1_rescue_flag.py, README pair, own records | findsee CPU | 2026-12-13T14:40Z | Gemini approved, 390 passed. change_log/2026-12-13_14-15_part-a-small-fused-demo.md |
 | 2026-12-13T13:51Z (released 14:02Z) | A-20261213T1351Z-codex-5f39 / Codex MAIN / A | Compare Mode 1 precision-recall area | mode1/detect.py, app/main.py, eval/mode1_ap.py, own tests and records | findsee CPU | 2026-12-13T15:00Z | Done, E0 only, 386 passed. change_log/2026-12-13_13-51_part-a-fused-ranking.md |
 | 2026-12-13T13:36Z (released 13:48Z) | A-20261213T1336Z-codex-7ec3 / Codex MAIN / A,D | Browse prior matches and improve detection | mode1/memory.py, backend.py, detect.py, weights.py, ui.py, app/main.py, controller.py, tests/mode1/test_history.py, own records | findsee CPU | 2026-12-13T14:15Z | Done, 381 passed, two loopbacks. change_log/2026-12-13_13-36_part-a-history-and-detailed-scan.md |
 | 2026-12-12T17:37Z (released 2026-12-12T17:40Z) | B-20261212T1737Z-codex-b501 / Codex MAIN / B review | C-B1 PR 3 offline review | work/tmp/C-B1, own review notes | findsee CPU | 2026-12-12T18:00Z | Needs changes, 111 passed and one skip. work/codex-main/B-20261212T1737Z-codex-b501/REVIEW.md |

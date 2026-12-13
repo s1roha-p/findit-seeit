@@ -70,17 +70,21 @@ def test_fused_requires_clip():
     assert error.value.code == 2
 
 
-def test_consensus_uses_both_scales_and_higher_scoring_box():
-    """Single-scale hits have half support and matched boxes use the stronger location."""
+def test_detailed_keeps_primary_scores_and_rejects_shifted_duplicates():
+    """Keep both remotes and add a distinct fine-scale target without penalizing either."""
     model = Mock()
     first = SimpleNamespace(xyxy=np.array([[0, 0, 20, 20], [30, 0, 50, 20]]),
                             conf=np.array([0.36, 0.25]), cls=np.array([2, 2]))
-    second = SimpleNamespace(xyxy=np.array([[1, 0, 21, 20]]), conf=np.array([0.81]), cls=np.array([2]))
+    second = SimpleNamespace(xyxy=np.array([[10, 0, 30, 20], [60, 0, 80, 20], [81, 0, 83, 20]]),
+                             conf=np.array([0.81, 0.16, 0.92]), cls=np.array([2, 5, 5]))
     model.predict.side_effect = [[SimpleNamespace(boxes=first)], [SimpleNamespace(boxes=second)]]
-    rescue = ClipRescue(TARGET_ITEMS, classify=Mock(return_value=np.eye(7)[2]))
+    classify = Mock(side_effect=[np.eye(7)[k] for k in (2, 2, 2, 5)])
+    rescue = ClipRescue(TARGET_ITEMS, classify=classify)
     detector = Detector(model=model, rescue=rescue, fused=True)
-    # The shared detection scores (0.60 + 0.90) / 2, the single one scores 0.50 / 2.
-    hits = detector.detect(np.zeros((20, 50, 3), np.uint8), detailed=True, score_threshold=0.02)
-    assert [hit.score for hit in hits] == pytest.approx([0.75, 0.25])
-    assert hits[0].box == (1, 0, 21, 20)
+    # The two-pixel sliver never reaches CLIP, even though it ranks first by raw score.
+    hits = detector.detect(np.zeros((20, 84, 3), np.uint8), detailed=True, score_threshold=0.02)
+    assert [hit.score for hit in hits] == pytest.approx([0.6, 0.5, 0.4])
+    assert hits[0].box == (0, 0, 20, 20)
+    assert hits[-1].label == TARGET_ITEMS[5]
+    assert classify.call_count == 4
     assert [call.kwargs["conf"] for call in model.predict.call_args_list] == [0.02, 0.02]
