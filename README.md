@@ -66,6 +66,14 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    `--mode1 demo` cannot detect anything: it answers from built-in examples and has no upload panel.
    Local Mode 1 temporarily defaults to **Small Fused** for team demos (2026-12-13).
    Quick search looks up saved results for the seven listed items. Upload old photos again to rescan them.
+   For a specific object, open **My Items** below the upload controls. Pick one of the seven categories,
+   enter a nickname, add one to three close-ups from different angles and choose **Register item**.
+   Save a scene using the normal upload controls, then select the nickname and choose **Find item**.
+   Review up to three suggestions from the latest 20 retained frames. Distinctive patterns can match
+   even without a category detection. Plain or similar-looking items can be missed or confused.
+   Registration does not train the detector or change Quick search. Names and visual features remain
+   in the local database until deleted and are shared with everyone using this server. Use only
+   consented images without people or personal details. **Delete registration** leaves scene history intact.
    Displayed percentages rank matches using `sqrt(YOLO score * CLIP support)`. They do not estimate
    the probability of a correct match. Scores below 0.50 trigger an uncertainty message.
    Use `--mode1-ranking standard` for the previous ranking or `--mode1-rescue off` for YOLO alone.

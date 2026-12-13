@@ -89,3 +89,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-12T17:20Z - Mode 1 round A4: photo guide for members, annotation helper fixes (Claude MAIN lead, part A)
 - (claude) `docs/project/MODE1_PHOTO_GUIDE.md` (+ zh-TW) tells members what to photograph for B-01 E1 (seven items, home-camera framing, no people or personal data, sessions split 60/40 by session) and the exact box/merge/eval commands. `scripts/annotate_mode1.py` now claims a new annotation file atomically (Codex C-A3 #7) and gains `merge`; 36 annotation tests pass. `change_log/2026-12-12_16-57_part-a-mode1-round-a4.md`.
 - (codex) Main app defaults to the local Mode 1 upload panel (user decision, temporary) and Mode 2 takes a short video frame (`a7e2676`, `4209355`). Codex advisor pass #1 opened A-014..A-024.
+
+## 2026-12-13T14:50Z - Mode 1 My Items registration & S/M/L/X E0 comparison (`part-a/mode1`) (Gemini MAIN lead, part A)
+- (codex+gemini) Codex implemented and Gemini hardened **My Items / 我的物品** local personal-item registration & ORB/color search (`mode1/{memory,personal,personal_ui,ui}.py`, `README*.md`); `396/396` tests pass in `findsee` (`FINDSEE_TEST_WORLD=1`). Small Fused stays web default.
+- (codex+gemini) Finished S/M/L/X x 640/960/1280 + rotation/ensemble E0 comparison (`l640` best precision `.9038` `10/0`, `x640/960` best rotation `.784/.791`, `1280` hurts all sizes; no L/X deploy, `0` keys/wallet/drug_bag GT, `change_log/2026-12-13_14-50_part-a-personal-items-and-size-comparison.md`).

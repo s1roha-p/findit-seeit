@@ -164,3 +164,8 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         index_video, inputs=[video, video_room], outputs=[video_status, recent, video, *answer_outputs],
         concurrency_limit=1, trigger_mode="once",
     )
+
+    # Registration is local-only. Reference pictures never enter the normal scene index.
+    from findsee.mode1.personal_ui import build_personal_panel
+
+    build_personal_panel(demo, backend)

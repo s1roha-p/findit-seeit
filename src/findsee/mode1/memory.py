@@ -148,6 +148,34 @@ class MemoryStore:
                         break
         return sightings
 
+    def recent_frames(self, item: str, limit: int = 20) -> list[tuple[Snapshot, list[Detection]]]:
+        """Return recent retained frames and every box for one label, including empty frames.
+
+        Personal search can match distinctive reference details even in a scene the
+        category detector missed. Keep JPEG decoding outside the database lock.
+        """
+        if limit < 1:
+            raise ValueError("frame limit must be positive")
+        frames = []
+        with closing(self._connect()) as db:
+            # Limit frames before fetching boxes so multiple objects share one slot.
+            rows = db.execute("""
+                SELECT name, taken, location, camera FROM snapshots
+                WHERE pending_delete=0 ORDER BY taken DESC, name DESC LIMIT ?
+            """, (limit,))
+            for name, taken, location, camera in rows:
+                path = self._path(name)
+                if not path.is_file():
+                    continue
+                snapshot = Snapshot(path, datetime.fromisoformat(taken), location, camera)
+                boxes = db.execute("""
+                    SELECT score, x1, y1, x2, y2 FROM detections
+                    WHERE name=? AND label=? ORDER BY score DESC
+                """, (name, item))
+                frames.append((snapshot, [Detection(item, score, (x1, y1, x2, y2))
+                                          for score, x1, y1, x2, y2 in boxes]))
+        return frames
+
     def prune(self, older_than: datetime) -> int:
         """Hide expired captures first, then remove JPEGs with retryable deletion markers.
 
