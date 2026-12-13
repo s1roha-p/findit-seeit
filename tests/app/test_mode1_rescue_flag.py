@@ -60,3 +60,18 @@ def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch
     assert isinstance(built.rescue, detect.ClipRescue) and built.rescue.items == built.items
     assert detect.Detector(model=model, rescue=False).rescue is None
     assert detect.Detector(model=model).rescue is None
+
+
+@pytest.mark.parametrize("argv, synonyms", [([], False), (["--mode1-prompts", "synonyms"], True)])
+def test_prompt_option_reaches_detector(detector: Mock, capsys, argv: list[str], synonyms: bool) -> None:
+    """Synonym prompts are opt-in and printed as the effective option."""
+    assert app_main.main(["--no-launch", *argv]) == 0
+    assert detector.call_args.kwargs["synonyms"] is synonyms
+    assert f"Mode 1 prompts {'synonyms' if synonyms else 'single'}" in capsys.readouterr().out
+
+
+def test_synonym_prompts_require_fused_ranking(detector: Mock) -> None:
+    """Standard ranking has no synonym prompts: an explicit conflict is a usage error before any loading."""
+    with pytest.raises(SystemExit):
+        app_main.main(["--no-launch", "--mode1-ranking", "standard", "--mode1-prompts", "synonyms"])
+    detector.assert_not_called()

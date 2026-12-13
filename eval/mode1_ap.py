@@ -89,9 +89,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=("small", "medium"), default="small")
     parser.add_argument("--ranking", choices=("standard", "fused"), default="standard")
+    # Fused only: averaged synonym prompts (findsee.mode1.detect.PROMPT_SYNONYMS) instead of one per item.
+    parser.add_argument("--prompts", choices=("single", "synonyms"), default="single")
     args = parser.parse_args()
     fused = args.ranking == "fused"
-    detector = Detector(medium=args.model == "medium", rescue=True, fused=fused)
+    detector = Detector(medium=args.model == "medium", rescue=True, fused=fused,
+                        synonyms=args.prompts == "synonyms")
     # Keep the proposal floor fixed and the synthetic and web panels separate.
     fixtures = REPO_ROOT / "tests" / "fixtures" / "mode1"
     for split, folder in (("web", fixtures / "web"), ("synthetic", fixtures)):
@@ -103,7 +106,8 @@ def main() -> None:
         for detailed in ((False, True) if fused else (False,)):
             pairs = [(row["objects"], detector.detect(_read_image(row), score_threshold=0.02,
                                                       detailed=detailed)) for row in rows]
-            print(json.dumps(dict(split=split, model=args.model, ranking=args.ranking, detailed=detailed, floor=0.02,
+            print(json.dumps(dict(split=split, model=args.model, ranking=args.ranking, prompts=args.prompts,
+                                  detailed=detailed, floor=0.02,
                                   **report(pairs))), flush=True)
 
 

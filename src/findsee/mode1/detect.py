@@ -17,6 +17,22 @@ _PROMPTS = dict(zip(TARGET_ITEMS, (
 ), strict=True))
 
 
+# Opt-in prompt ensembles for the fused proposal prompts (Detector(synonyms=True)): YOLO-World's text feature for
+# an item becomes the renormalised mean of its synonyms' CLIP text embeddings, a standard zero-shot prompt-
+# ensembling technique. Computed once at start-up, so inference cost is unchanged. E0 only (change log
+# 2026-12-13_16-10): upright web AP50 0.8869 -> 0.9038 and 1 -> 0 false hits at 0.30, but the mean over
+# four rotations fell 0.6482 -> 0.6142; off by default until team photos decide.
+PROMPT_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "glasses": ("glasses", "eyeglasses"),
+    "medicine bag": ("medicine bag", "pill pouch"),
+    "remote control": ("remote control", "television remote"),
+    "key": ("key", "keys"),
+    "wallet": ("wallet", "billfold"),
+    "smartphone": ("smartphone", "cell phone"),
+    "cup": ("cup", "mug"),
+}
+
+
 def _load_world(*, download: bool = False, medium: bool = False):
     """Load the local detector only when requested, before opening the camera.
 
@@ -278,7 +294,7 @@ class Detector:
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
                  download_weights: bool = False, rescue: ClipRescue | bool | None = None,
-                 medium: bool = False, fused: bool = False) -> None:
+                 medium: bool = False, fused: bool = False, synonyms: bool = False) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
@@ -292,7 +308,11 @@ class Detector:
                 missing file is a ``FileNotFoundError`` (camera CLI, evaluations, tests).
             rescue: optional ``ClipRescue`` for low-score boxes (off by default); ``True`` builds one with the
                 local CLIP weights after the model (and any download) is ready, ``False``/``None`` means off.
+            synonyms: fused ranking only; average each item's ``PROMPT_SYNONYMS`` text embeddings into its
+                YOLO-World text feature (off by default; see ``PROMPT_SYNONYMS``).
         """
+        if synonyms and not fused:
+            raise ValueError("prompt synonyms apply to fused ranking only")
         if isinstance(items, (str, bytes)) or not items:
             raise ValueError("items must be a non-empty sequence of labels")
         if any(not isinstance(item, str) or not item.strip() for item in items):
@@ -314,6 +334,9 @@ class Detector:
             raise ValueError("duplicate detector prompts")
         self.model = _load_world(download=download_weights, medium=medium) if model is None else model
         self.model.set_classes(prompts)
+        self.synonyms = synonyms  # Effective option, reported by the app at start-up.
+        if synonyms:
+            self._average_synonyms(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
         if rescue is True:
             rescue = ClipRescue(self.items, fused=fused)  # Uses the checked local text encoder.
@@ -321,6 +344,25 @@ class Detector:
             rescue = None
         # None: low-score boxes are simply below the threshold; otherwise a ClipRescue-like object.
         self.rescue = rescue
+
+    def _average_synonyms(self, prompts: Sequence[str]) -> None:
+        """Replace YOLO-World's (1, n_items, 512) text features with per-item synonym means.
+
+        Uses the model's own text encoder (``WorldModel.get_text_pe``, unit-length rows) so the features stay
+        in the space ``set_classes`` produced; items without an entry keep their single prompt.
+        """
+        import torch  # Only reached with a real YOLO-World model, which already imported torch.
+
+        groups = [PROMPT_SYNONYMS.get(prompt, (prompt,)) for prompt in prompts]  # Synonyms per item.
+        world = self.model.model  # Ultralytics WorldModel inside the YOLOWorld wrapper.
+        feats = world.get_text_pe([text for group in groups for text in group])[0]  # (n_texts, 512).
+        rows, start = [], 0
+        for group in groups:
+            mean = feats[start:start + len(group)].mean(dim=0)  # (512,) average direction.
+            rows.append(mean / mean.norm())  # Back to unit length, like a single prompt's feature.
+            start += len(group)
+        # (1, n_items, 512), the shape set_classes produced; the predictor reads it at every forward pass.
+        world.txt_feats = torch.stack(rows)[None]
 
     def detect(self, image: np.ndarray, *, score_threshold: float | None = None,
                detailed: bool = False) -> list[Detection]:
@@ -353,21 +395,34 @@ class Detector:
         if self.fused:
             # Fixed proposal floor keeps the ordering independent of the caller's
             # output threshold. Filtering after fusion makes a sweep reproducible.
-            ranked = self._rank(image, detailed)
+            ranked = self._rank(image, detailed, threshold)
             return [box for box in ranked if box.score >= threshold]
         detections = self._predict(image, floor, 640)
         return self._resolve(image, detections, threshold, detailed)
 
-    def _rank(self, image: np.ndarray, detailed: bool) -> list[Detection]:
-        """Reclassify confident crops and suppress overlapping duplicates across scales."""
+    def _rank(self, image: np.ndarray, detailed: bool, threshold: float = RESCUE_FLOOR) -> list[Detection]:
+        """Reclassify confident crops and suppress overlapping duplicates across scales.
+
+        Args:
+            image: uint8 BGR frame (H, W, 3).
+            detailed: also run the 960 px pass and merge its confirmed new labels.
+            threshold: the caller's output threshold in (0, 1]. Without ``detailed`` it only prunes work:
+                the fused score sqrt(yolo * clip) is at most sqrt(yolo), so a box with yolo < threshold**2
+                can never reach ``threshold``; it also cannot suppress a box that does, because suppression
+                only removes lower-ranked boxes. Dropping those boxes before CLIP leaves every returned
+                detection at or above ``threshold`` unchanged (at the app's 0.30: YOLO scores below 0.09).
+        """
         rescue = self.rescue
         assert isinstance(rescue, ClipRescue)
         scales = []
+        # Lossless pruning floor for the single-scale path only. The detailed path keeps the fixed floor:
+        # its 640 px boxes below the threshold still decide which 960 px boxes are new.
+        floor = rescue.floor if detailed else max(rescue.floor, threshold * threshold)
         # Limit CPU work per scale. Repeated boxes share a crop classification.
         cache = {}
         for size in ((640, 960) if detailed else (640,)):
             proposals = []
-            boxes = self._predict(image, rescue.floor, size)
+            boxes = self._predict(image, floor, size)
             # Discard slivers before allocating the twelve available slots.
             eligible = [d for d in boxes if min(d.box[2] - d.box[0], d.box[3] - d.box[1]) >= RESCUE_MIN_SIDE]
             chosen = sorted(eligible, key=lambda d: -d.score)[:min(12, rescue.max_candidates)]

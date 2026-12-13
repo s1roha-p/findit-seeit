@@ -91,6 +91,8 @@ conda run -n findsee --no-capture-output python scripts/fetch_mode1_weights.py -
 
 畫面上的百分比是 YOLO 分數與 CLIP 支持度相乘後開平方根的排序分數，並非辨識正確的機率。低於 0.50 時會提示結果不確定。
 加上 `--mode1-ranking standard` 可恢復原本的排序，或用 `--mode1-rescue off` 只使用 YOLO。
+`--mode1-prompts synonyms`（需自行開啟）會把每個物品的兩個名稱（例如 cup/mug）平均使用。在 E0 網路照片上 AP50 由 0.887 升到 0.904、沒有誤判，但旋轉後的照片表現較差，所以預設不開。
+短影片中，若某張取樣畫面和上一張已偵測的畫面幾乎相同，會直接沿用上一張的結果。
 E0 調整僅使用同一批九張網路照片，沒有鑰匙、錢包或藥袋的正例。合成圖片中的四個物品找到三個，原版找到四個，仍待團隊實拍驗證。
 CPU 暖機後的處理時間中位數為每張照片 0.365 秒、每段十影格影片 2.686 秒。
 請依[環境設定](docs/zh-TW/ENVIRONMENT.md)備妥套件。若暫時沒有權重，可改用離線示範。

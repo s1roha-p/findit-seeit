@@ -1,5 +1,6 @@
 """Regression checks for pooled detection AP and the experimental ranking mode."""
 
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -88,3 +89,34 @@ def test_detailed_keeps_primary_scores_and_rejects_shifted_duplicates():
     assert hits[-1].label == TARGET_ITEMS[5]
     assert classify.call_count == 4
     assert [call.kwargs["conf"] for call in model.predict.call_args_list] == [0.02, 0.02]
+
+
+def test_synonym_prompts_average_unit_text_features() -> None:
+    """synonyms=True replaces txt_feats with renormalised per-item means of the synonyms' embeddings."""
+    import torch
+
+    model = Mock()
+    texts_seen = []
+
+    def get_text_pe(texts):
+        """Return one distinct unit vector per text, shape (1, n, 4)."""
+        texts_seen.extend(texts)
+        eye = torch.eye(4)
+        return torch.stack([eye[i % 4] for i in range(len(texts))])[None]
+
+    model.model.get_text_pe.side_effect = get_text_pe
+    built = Detector(("cup", "custom thing"), model=model, rescue=ClipRescue(
+        ("cup", "custom thing"), classify=lambda crop: np.array([0.5, 0.5])), fused=True, synonyms=True)
+    # The cup prompt expands to its two synonyms; an unknown item keeps its literal text.
+    assert texts_seen == ["cup", "mug", "custom thing"]
+    feats = model.model.txt_feats
+    assert tuple(feats.shape) == (1, 2, 4)
+    expected_cup = torch.tensor([1.0, 1.0, 0.0, 0.0]) / math.sqrt(2)
+    assert torch.allclose(feats[0, 0], expected_cup) and torch.allclose(feats[0, 1], torch.eye(4)[2])
+    assert built.synonyms is True
+
+
+def test_synonym_prompts_need_fused_ranking() -> None:
+    """Synonyms only change the fused proposal prompts, so other configurations refuse them."""
+    with pytest.raises(ValueError, match="fused"):
+        Detector(model=Mock(), synonyms=True)

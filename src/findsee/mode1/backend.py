@@ -27,13 +27,20 @@ _ALIASES = sorted(ITEM_SYNONYMS, key=len, reverse=True)
 VIDEO_SAMPLE_SECONDS: float = 1.0  # Seconds between sampled frames.
 VIDEO_MAX_SECONDS: float = 60.0  # Frames later than this are not read (result marked truncated).
 VIDEO_MAX_SIDE: int = 1280  # Longer side of a sampled frame in pixels after downscaling.
+# A sampled frame reuses the detections of the last frame the detector actually ran on when every pixel of the
+# two quarter-size thumbnails differs by at most this many levels (0..255) in every BGR channel. Static tripod
+# or webcam clips then cost one inference instead of one per second. The test is strict on purpose: a hand-held
+# clip, a pan, a light change or an object a few pixels across entering the frame exceeds it, and the detector
+# runs as before.
+VIDEO_REUSE_MAX_DIFF: int = 12
+VIDEO_REUSE_SCALE: int = 4  # Thumbnail = working frame downscaled by this factor per side (INTER_AREA).
 
 
 class VideoIndexResult(NamedTuple):
     """Outcome of ``LocalBackend.index_video``."""
 
     detections: list[Detection]  # Best detection per label, labels in first-seen order.
-    frames_sampled: int  # Frames passed to the detector.
+    frames_sampled: int  # Frames sampled; each was detected or reused an unchanged predecessor's detections.
     frames_saved: int  # Frames stored as snapshots (each holds at least one winning detection).
     truncated: bool  # True when the video was longer than VIDEO_MAX_SECONDS.
 
@@ -46,6 +53,22 @@ def _fit_side(frame: np.ndarray, max_side: int) -> np.ndarray:
         return frame
     size = (max(1, round(width * scale)), max(1, round(height * scale)))  # cv2 wants (width, height).
     return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _thumbnail(frame: np.ndarray) -> np.ndarray:
+    """Return a BGR uint8 thumbnail (H / VIDEO_REUSE_SCALE, W / VIDEO_REUSE_SCALE, 3) for the unchanged-frame test.
+
+    Area averaging suppresses codec noise while an object a few pixels across still changes its thumbnail pixel.
+    Colour is kept: a grey conversion would hide an object that differs from its background only in hue.
+    """
+    height, width = frame.shape[:2]
+    size = (max(1, width // VIDEO_REUSE_SCALE), max(1, height // VIDEO_REUSE_SCALE))  # cv2 wants (w, h).
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _unchanged(a: np.ndarray, b: np.ndarray) -> bool:
+    """True when two thumbnails have the same shape and no channel of any pixel differs by > VIDEO_REUSE_MAX_DIFF."""
+    return a.shape == b.shape and int(cv2.absdiff(a, b).max()) <= VIDEO_REUSE_MAX_DIFF
 
 
 class LocalBackend:
@@ -98,6 +121,8 @@ class LocalBackend:
         Frames are sampled about once per ``VIDEO_SAMPLE_SECONDS`` up to ``VIDEO_MAX_SECONDS`` and
         downscaled to ``VIDEO_MAX_SIDE``. Each frame holding at least one per-label winner is saved once
         (like a photo submission) with only its winning detections. The video file itself is never kept.
+        A sample that is unchanged from the last detected one (``VIDEO_REUSE_MAX_DIFF``) reuses its detections
+        instead of running the model again; only frames at sampled times are converted to BGR pixels.
 
         Args:
             path: local video file path (for example Gradio's temporary upload).
@@ -127,10 +152,9 @@ class LocalBackend:
             next_sample = 0.0  # Next sample time in seconds.
             decoded_any = False  # Distinguishes an unreadable file from an empty result.
             while True:
-                ok, frame = capture.read()
-                if not ok or frame is None:
+                # grab() advances (and decodes) without the BGR conversion; only sampled frames are retrieved.
+                if not capture.grab():
                     break
-                decoded_any = True
                 index += 1
                 ms = capture.get(cv2.CAP_PROP_POS_MSEC)  # Container time after this read, in ms.
                 # Prefer container timestamps; fall back to the frame index when they are missing or stall.
@@ -141,6 +165,10 @@ class LocalBackend:
                     break
                 if seconds + 1e-6 < next_sample:
                     continue
+                ok, frame = capture.retrieve()  # BGR pixels of the grabbed frame, only for sampled times.
+                if not ok or frame is None:
+                    break
+                decoded_any = True  # The first frame is always sampled, so this matches the old read() test.
                 # Advance past this frame's time by whole intervals; at least one interval even when the
                 # tolerance admitted a frame just before next_sample (Codex review C-A3 #8).
                 steps = max(1, 1 + int((seconds - next_sample) // VIDEO_SAMPLE_SECONDS))
@@ -151,12 +179,20 @@ class LocalBackend:
         finally:
             capture.release()
 
-        # Detect on every sampled frame with the shared model.
+        # Detect on every sampled frame with the shared model, reusing the result for an unchanged frame.
+        reference: np.ndarray | None = None  # Thumbnail of the last frame the detector actually ran on.
         with self._inference_lock:
             if self._detector is None:
                 self._detector = Detector()
             for frame in frames:
+                thumb = _thumbnail(frame)
+                if reference is not None and _unchanged(reference, thumb):
+                    # Same scene: equal scores, so the earlier frame stays the winner (strict ">" below) and
+                    # no extra snapshot is saved. Compared with the last *detected* frame so slow drift adds up.
+                    detected.append(list(detected[-1]))
+                    continue
                 detected.append(self._detector.detect(frame))
+                reference = thumb
 
         # Per label, the highest score wins; strict ">" keeps the earlier frame on ties.
         winners: dict[str, tuple[int, Detection]] = {}  # label -> (frame index, detection)

@@ -704,6 +704,9 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Temporary demo default: fused with CLIP, standard with --mode1-rescue off")
     parser.add_argument("--mode1-rescue", choices=("on", "off"), default="on",
                         help="Use CLIP for Mode 1 ranking or rescue (on, default) or use YOLO alone (off)")
+    # Opt-in prompt ensemble for fused ranking (E0 only: better upright web AP50, worse on rotated photos).
+    parser.add_argument("--mode1-prompts", choices=("single", "synonyms"), default="single",
+                        help="Fused ranking prompts: one per item (single, default) or averaged synonyms")
     # Optional Gradio public share tunnel (off by default).
     parser.add_argument(
         "--share",
@@ -744,6 +747,8 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
             parser.error("--mode1-ranking fused requires --mode1-rescue on")
         # Local web app only, user decision 2026-12-13 pending team development photos.
         ranking = args.mode1_ranking or ("fused" if args.mode1_rescue == "on" else "standard")
+        if args.mode1_prompts == "synonyms" and ranking != "fused":
+            parser.error("--mode1-prompts synonyms requires fused ranking")
         if args.share:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
         from findsee.mode1.detect import Detector
@@ -755,8 +760,10 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         try:
             # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
             detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on",
-                                medium=args.mode1_model == "medium", fused=ranking == "fused")
+                                medium=args.mode1_model == "medium", fused=ranking == "fused",
+                                synonyms=args.mode1_prompts == "synonyms")
             print(f"Mode 1 ranking {ranking}", flush=True)
+            print(f"Mode 1 prompts {args.mode1_prompts}", flush=True)  # Effective prompt set.
             print(f"Mode 1 YOLO-World {args.mode1_model}", flush=True)
             print(f"Mode 1 CLIP rescue {args.mode1_rescue}", flush=True)  # Effective option, as requested.
         except (FileNotFoundError, ImportError) as exc:

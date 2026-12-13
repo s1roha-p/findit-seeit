@@ -304,8 +304,11 @@ def test_downscales_large_frames_keeping_aspect(store: MemoryStore, video_dir: P
     assert result.frames_saved == 1
 
 
-def test_truncates_after_sixty_seconds(store: MemoryStore, video_dir: Path) -> None:
+def test_truncates_after_sixty_seconds(store: MemoryStore, video_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A 65 s video stops at 60 s: ``truncated`` is True and no frame later than 60 s is sampled."""
+    # At 2 fps consecutive samples differ by only 8 code levels, which the unchanged-frame reuse would skip;
+    # a negative limit turns reuse off so every sample reaches the detector, as this test counts calls.
+    monkeypatch.setattr(backend_module, "VIDEO_REUSE_MAX_DIFF", -1)
     fps = 2.0  # Low frame rate keeps the 65 s clip at 130 tiny frames.
     video = _write_video(video_dir / "long.avi", fps=fps, frames=130, width=32, height=24)
     fake = FakeDetector(fps, {0: [(PHONE, 0.5)], 62: [(CUP, 0.9)]})  # The cup appears only after the limit.
@@ -488,3 +491,80 @@ def test_saved_snapshot_is_decodable_jpeg(store: MemoryStore, five_second_video:
     assert again.dtype == np.uint8 and again.ndim == 3 and again.shape[2] == 3
     assert pixels.shape == again.shape
     assert sighting.snapshot.path.parent == store.directory
+
+
+def _write_frames(path: Path, frames: Sequence[np.ndarray], fps: float) -> Path:
+    """Write the given BGR frames (all the same size) to an MJPG ``.avi``; skip when no MJPG writer exists."""
+    height, width = frames[0].shape[:2]
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height))
+    if not writer.isOpened():
+        writer.release()
+        pytest.skip("cv2.VideoWriter cannot open an MJPG .avi writer on this machine")
+    try:
+        for frame in frames:
+            writer.write(frame)
+    finally:
+        writer.release()  # Flushes the AVI index.
+    return path
+
+
+class CountingDetector:
+    """Detector stand-in that returns one fixed cup detection and counts its calls."""
+
+    def __init__(self) -> None:
+        """Start with no calls."""
+        self.calls = 0  # Number of detect() calls (int >= 0).
+
+    def detect(self, image: np.ndarray) -> list[Detection]:
+        """Return a cup box whose score encodes the call number, so reuse is visible in the result."""
+        self.calls += 1
+        return [Detection(CUP, 0.5 + 0.01 * self.calls, (1, 1, 20, 20))]
+
+
+def _textured(seed: int, height: int = 96, width: int = 128) -> np.ndarray:
+    """Return a smooth random BGR scene (uint8, height x width x 3) that survives MJPG compression."""
+    rng = np.random.default_rng(seed)
+    small = rng.integers(40, 216, size=(height // 8, width // 8, 3), dtype=np.uint8)  # Coarse colour blocks.
+    return cv2.resize(small, (width, height), interpolation=cv2.INTER_CUBIC)
+
+
+def test_static_video_runs_the_detector_once(store: MemoryStore, video_dir: Path) -> None:
+    """Every sample of a still scene reuses the first frame's detections; only that frame is saved."""
+    scene = _textured(1)
+    video = _write_frames(video_dir / "still.avi", [scene] * 50, fps=10.0)  # 5 s, 5-6 samples.
+    counting = CountingDetector()
+    result = LocalBackend(store, detector=counting).index_video(video, "Den")
+
+    assert 5 <= result.frames_sampled <= 6
+    assert counting.calls == 1  # The codec noise of a still scene stays under VIDEO_REUSE_MAX_DIFF.
+    assert result.frames_saved == 1
+    assert [round(d.score, 2) for d in result.detections] == [0.51]
+
+
+def test_changed_frame_runs_the_detector_again(store: MemoryStore, video_dir: Path) -> None:
+    """A small object entering a still scene breaks reuse: the detector sees that frame and its successors."""
+    scene = _textured(2)
+    changed = scene.copy()
+    changed[40:52, 60:72] = (20, 20, 230)  # A 12 x 12 px red patch, about 1.2 % of the frame.
+    frames = [scene] * 20 + [changed] * 30  # Still for 2 s, then the patch stays for 3 s (10 fps).
+    video = _write_frames(video_dir / "patch.avi", frames, fps=10.0)
+    counting = CountingDetector()
+    result = LocalBackend(store, detector=counting).index_video(video, "Den")
+
+    assert 5 <= result.frames_sampled <= 6
+    assert counting.calls == 2  # First frame, then the first frame with the patch; the rest reuse it.
+    # The later (higher-scoring) detection wins, so its frame is the one saved.
+    assert [round(d.score, 2) for d in result.detections] == [0.52]
+    assert result.frames_saved == 1
+
+
+def test_thumbnail_difference_limit() -> None:
+    """The unchanged test is a per-channel max-difference limit on equally sized thumbnails."""
+    base = np.full((8, 8, 3), 100, dtype=np.uint8)
+    near = base.copy()
+    near[0, 0, 0] += backend_module.VIDEO_REUSE_MAX_DIFF  # Exactly at the limit: unchanged.
+    far = base.copy()
+    far[0, 0, 2] += backend_module.VIDEO_REUSE_MAX_DIFF + 1  # One level over in one channel: changed.
+    assert backend_module._unchanged(base, near)
+    assert not backend_module._unchanged(base, far)
+    assert not backend_module._unchanged(base, base[:4])  # Different sizes never count as unchanged.
