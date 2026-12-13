@@ -174,7 +174,8 @@ class ClipRescue:
 
     def __init__(self, items: Sequence[str], *, classify: Callable[[np.ndarray], np.ndarray] | None = None,
                  min_prob: float = CLIP_RELABEL_MIN_PROB, floor: float = RESCUE_FLOOR,
-                 below: float = RESCUE_BELOW, max_candidates: int = RESCUE_MAX_CANDIDATES) -> None:
+                 below: float = RESCUE_BELOW, max_candidates: int = RESCUE_MAX_CANDIDATES,
+                 fused: bool = False) -> None:
         """Prepare one CLIP classifier for ``items`` (canonical labels in detector order).
 
         Args:
@@ -184,6 +185,7 @@ class ClipRescue:
             floor: lowest YOLO score in (0, below) considered a candidate.
             below: candidates score strictly below this (the app's operating threshold).
             max_candidates: at most this many candidates (highest YOLO score first) per frame, >= 1.
+            fused: use crop descriptions for joint ranking instead of the legacy rescue prompts.
         """
         if not 0 < min_prob <= 1:
             raise ValueError("min_prob must be in (0, 1]")
@@ -196,10 +198,15 @@ class ClipRescue:
         self.max_candidates = max_candidates
         # Custom classifiers retain their one-argument interface in tests and offline tools.
         self._builtin = classify is None
-        self.classify = _clip_classifier([_PROMPTS.get(i, i) for i in self.items]) if classify is None else classify
+        # CLIP sees a tight crop. The detector sees the whole scene and uses shorter names.
+        descriptions = dict(zip(TARGET_ITEMS, (
+            "glasses", "medicine bag", "television remote", "set of keys",
+            "leather wallet", "smartphone", "mug",
+        ), strict=True)) if fused else _PROMPTS
+        self.classify = _clip_classifier([descriptions.get(i, i) for i in self.items]) if classify is None else classify
 
-    def check_crop(self, image: np.ndarray, det: Detection) -> str | None:
-        """Return a confident target, an empty string for a distractor, or None if uncertain."""
+    def crop_probabilities(self, image: np.ndarray, det: Detection) -> np.ndarray:
+        """Score the entire object against targets and optional distractor prompts."""
         x1, y1, x2, y2 = det.box
         crop = image[y1:y2, x1:x2]
         # Preserve the ends of elongated objects through CLIP's square center crop.
@@ -215,7 +222,11 @@ class ClipRescue:
         square = np.full((side, side, 3), 114, dtype=np.uint8)
         top, left = (side - height) // 2, (side - width) // 2
         square[top:top + height, left:left + width] = crop
-        probs = self.classify(square, detailed=True) if self._builtin else self.classify(square)
+        return self.classify(square, detailed=True) if self._builtin else self.classify(square)
+
+    def check_crop(self, image: np.ndarray, det: Detection) -> str | None:
+        """Return a confident target, an empty string for a distractor, or None if uncertain."""
+        probs = self.crop_probabilities(image, det)
         best = int(np.argmax(probs))
         if probs[best] < self.min_prob:
             return None
@@ -253,13 +264,14 @@ class Detector:
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
                  download_weights: bool = False, rescue: ClipRescue | bool | None = None,
-                 medium: bool = False) -> None:
+                 medium: bool = False, fused: bool = False) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
             items: canonical labels to detect.
             model: injected YOLO-World-like model for tests; ``None`` loads the local weights.
             medium: load YOLOv8m-WorldV2 instead of the small checkpoint.
+            fused: rank proposals by joint detector and CLIP support, including strong boxes.
             verifier: optional object with ``relabel(image, detections)``, e.g. ``ClipVerifier`` (off by default).
             download_weights: fetch missing weight files (SHA-256 verified, ``findsee.mode1.weights``) before
                 loading; only the web app's startup asks for this. ``False`` keeps the offline rule: a
@@ -273,13 +285,24 @@ class Detector:
             raise ValueError("each item must be a non-empty string")
         self.items = tuple(item.strip() for item in items)
         prompts = [_PROMPTS.get(item, item) for item in self.items]
+        # Keep the original prompts and verifier semantics for ordinary searches.
+        self.fused = fused
+        if fused:
+            if verifier is not None or not (rescue is True or isinstance(rescue, ClipRescue)):
+                raise ValueError("fused ranking requires CLIP rescue and no separate verifier")
+            if isinstance(rescue, ClipRescue) and rescue.items != self.items:
+                raise ValueError("fused ranking requires matching label order")
+            # These are proposal prompts only. The output vocabulary remains unchanged.
+            aliases = {"reading glasses": "glasses", "keys": "key", "cell phone": "smartphone",
+                       "prescription medicine bag": "medicine bag", "cup": "mug"}
+            prompts = [aliases.get(prompt, prompt) for prompt in prompts]
         if len(set(prompts)) != len(prompts):
             raise ValueError("duplicate detector prompts")
         self.model = _load_world(download=download_weights, medium=medium) if model is None else model
         self.model.set_classes(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
         if rescue is True:
-            rescue = ClipRescue(self.items)  # Needs models/clip/ViT-B-32.pt, present once _load_world returned.
+            rescue = ClipRescue(self.items, fused=fused)  # Uses the checked local text encoder.
         elif rescue is False:
             rescue = None
         # None: low-score boxes are simply below the threshold; otherwise a ClipRescue-like object.
@@ -313,8 +336,60 @@ class Detector:
             raise ValueError("score_threshold must be a finite number in (0, 1]")
         # With a rescue, also ask the model for the low-score band the rescue examines.
         floor = min(threshold, self.rescue.floor) if self.rescue is not None else threshold
+        if self.fused:
+            # Fixed proposal floor keeps the ordering independent of the caller's
+            # output threshold. Filtering after fusion makes a sweep reproducible.
+            ranked = self._rank(image, detailed)
+            return [box for box in ranked if box.score >= threshold]
         detections = self._predict(image, floor, 640)
         return self._resolve(image, detections, threshold, detailed)
+
+    def _rank(self, image: np.ndarray, detailed: bool) -> list[Detection]:
+        """Reclassify confident crops and suppress overlapping duplicates across scales."""
+        rescue = self.rescue
+        assert isinstance(rescue, ClipRescue)
+        scales = []
+        # Limit CPU work per scale. Repeated boxes share a crop classification.
+        cache = {}
+        for size in ((640, 960) if detailed else (640,)):
+            proposals = []
+            boxes = self._predict(image, rescue.floor, size)
+            for det in sorted(boxes, key=lambda d: -d.score)[:min(12, rescue.max_candidates)]:
+                if det.box not in cache:
+                    cache[det.box] = rescue.crop_probabilities(image, det)
+                probabilities = cache[det.box]
+                best = int(np.argmax(probabilities))
+                label = self.items.index(det.label)
+                if probabilities[best] >= rescue.min_prob:
+                    if best >= len(self.items):
+                        continue  # A confident distractor should never become a sighting.
+                    label = best
+                # A confident crop alone cannot turn a tiny proposal into a top hit.
+                # This geometric mean is a ranking score, not a calibrated probability.
+                score = math.sqrt(det.score * float(probabilities[label]))
+                proposals.append(Detection(self.items[label], score, det.box))
+            scales.append(self._suppress(proposals))
+        if not detailed:
+            return scales[0]
+        # Average support across both views. A missing counterpart contributes zero.
+        # Visit stronger boxes first so tied averages retain the better localization.
+        combined = []
+        for index, group in enumerate(scales):
+            for det in group:
+                partner = max((other.score for other in scales[1 - index]
+                               if other.label == det.label and _iou(det.box, other.box) > 0.5), default=0.0)
+                combined.append((det.score, Detection(det.label, (det.score + partner) / 2, det.box)))
+        return self._suppress([d for _, d in sorted(combined, key=lambda pair: -pair[0])])
+
+    @staticmethod
+    def _suppress(proposals: list[Detection]) -> list[Detection]:
+        """Keep the highest-ranked label at each location, preserving separate instances."""
+        kept = []
+        for candidate in sorted(proposals, key=lambda d: -d.score):
+            # Separate instances of the same item are valid even in one frame.
+            if not any(_iou(candidate.box, other.box) > 0.5 for other in kept):
+                kept.append(candidate)
+        return kept
 
     def _predict(self, image: np.ndarray, floor: float, size: int) -> list[Detection]:
         """Translate a single model pass to clipped boxes in original pixel coordinates."""

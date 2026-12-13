@@ -701,6 +701,9 @@ def _build_parser() -> argparse.ArgumentParser:
     # Medium is an opt-in CPU tradeoff. The demo backend never loads either model.
     parser.add_argument("--mode1-model", choices=("small", "medium"), default="small",
                         help="YOLO-World size for local Mode 1 (default: small)")
+    # Experimental ranking is explicit until team photos cover every target.
+    parser.add_argument("--mode1-ranking", choices=("standard", "fused"), default="standard",
+                        help="Rank Mode 1 proposals using YOLO and CLIP together (fused)")
     parser.add_argument("--mode1-rescue", choices=("on", "off"), default="on",
                         help="Confirm low-score Mode 1 boxes with CLIP (on, default) or use the detector alone (off)")
     # Optional Gradio public share tunnel (off by default).
@@ -739,6 +742,8 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
     # Reject unsafe combinations before loading weights or opening the local database.
     requested = args.mode1 if controller is None else "injected"
     if requested == "local":
+        if args.mode1_ranking == "fused" and args.mode1_rescue == "off":
+            parser.error("--mode1-ranking fused requires --mode1-rescue on")
         if args.share:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
         from findsee.mode1.detect import Detector
@@ -750,7 +755,8 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         try:
             # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
             detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on",
-                                medium=args.mode1_model == "medium")
+                                medium=args.mode1_model == "medium", fused=args.mode1_ranking == "fused")
+            print(f"Mode 1 ranking {args.mode1_ranking}", flush=True)
             print(f"Mode 1 YOLO-World {args.mode1_model}", flush=True)
             print(f"Mode 1 CLIP rescue {args.mode1_rescue}", flush=True)  # Effective option, as requested.
         except (FileNotFoundError, ImportError) as exc:
