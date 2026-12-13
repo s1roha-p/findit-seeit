@@ -62,9 +62,12 @@ def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch
     assert detect.Detector(model=model).rescue is None
 
 
-@pytest.mark.parametrize("argv, synonyms", [([], False), (["--mode1-prompts", "synonyms"], True)])
+@pytest.mark.parametrize("argv, synonyms", [
+    ([], True), (["--mode1-prompts", "synonyms"], True), (["--mode1-prompts", "single"], False),
+    (["--mode1-rescue", "off"], False), (["--mode1-ranking", "standard"], False),
+])
 def test_prompt_option_reaches_detector(detector: Mock, capsys, argv: list[str], synonyms: bool) -> None:
-    """Synonym prompts are opt-in and printed as the effective option."""
+    """Synonyms are the fused default, single prompts remain available, and standard ranking never uses them."""
     assert app_main.main(["--no-launch", *argv]) == 0
     assert detector.call_args.kwargs["synonyms"] is synonyms
     assert f"Mode 1 prompts {'synonyms' if synonyms else 'single'}" in capsys.readouterr().out

@@ -99,3 +99,6 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   output), video still-frame reuse (10 s still clip 2.83 -> 0.75 s, same result) and opt-in `--mode1-prompts
   synonyms` (E0 web AP50 0.887 -> 0.904, 0 FP, but rotation mean 0.648 -> 0.614, so off). Int8 CLIP rejected
   (AP50 0.843). 1529 tests passed. `change_log/2026-12-13_16-10_part-a-mode1-cpu-speed-and-synonyms.md`.
+- (claude) User decision: the web app now uses the synonym prompts with fused ranking (`--mode1-prompts single`
+  restores one name per item); temporary until B-01 photos. 1532 passed.
+  `change_log/2026-12-13_16-40_part-a-synonyms-app-default.md`.

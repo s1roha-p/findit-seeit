@@ -21,7 +21,8 @@ _PROMPTS = dict(zip(TARGET_ITEMS, (
 # an item becomes the renormalised mean of its synonyms' CLIP text embeddings, a standard zero-shot prompt-
 # ensembling technique. Computed once at start-up, so inference cost is unchanged. E0 only (change log
 # 2026-12-13_16-10): upright web AP50 0.8869 -> 0.9038 and 1 -> 0 false hits at 0.30, but the mean over
-# four rotations fell 0.6482 -> 0.6142; off by default until team photos decide.
+# four rotations fell 0.6482 -> 0.6142. Off in Detector itself (evaluations, camera CLI); the web app turns it
+# on with fused ranking (user decision 2026-12-13, temporary until the B-01 team photos).
 PROMPT_SYNONYMS: dict[str, tuple[str, ...]] = {
     "glasses": ("glasses", "eyeglasses"),
     "medicine bag": ("medicine bag", "pill pouch"),
