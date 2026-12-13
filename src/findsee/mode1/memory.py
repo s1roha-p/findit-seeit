@@ -115,6 +115,18 @@ class MemoryStore:
 
     def last_seen(self, item: str) -> Sighting | None:
         """Return the newest available sighting, breaking same-frame ties by confidence."""
+        return next(iter(self.history(item, limit=1)), None)
+
+    def history(self, item: str, *, limit: int = 5) -> list[Sighting]:
+        """Return up to five distinct recent frames by default, newest first.
+
+        Apply the limit after checking files so stale rows and duplicate boxes
+        cannot hide a usable older frame. No image pixels are loaded here.
+        """
+        if limit < 1:
+            raise ValueError("history limit must be positive")
+        sightings: list[Sighting] = []
+        seen: set[str] = set()
         with closing(self._connect()) as db:
             results = db.execute("""
                 SELECT name, taken, location, camera, score, x1, y1, x2, y2
@@ -123,12 +135,18 @@ class MemoryStore:
                 ORDER BY taken DESC, score DESC, name DESC, detections.rowid
             """, (item,))
             for name, taken, location, camera, score, x1, y1, x2, y2 in results:
+                # The first box per snapshot is the highest-scoring box for this label.
+                if name in seen:
+                    continue
+                seen.add(name)
                 # A manually removed capture should not hide older available sightings.
                 path = self._path(name)
                 if path.is_file():
                     snapshot = Snapshot(path, datetime.fromisoformat(taken), location, camera)
-                    return Sighting(snapshot, Detection(item, score, (x1, y1, x2, y2)))
-        return None
+                    sightings.append(Sighting(snapshot, Detection(item, score, (x1, y1, x2, y2))))
+                    if len(sightings) == limit:
+                        break
+        return sightings
 
     def prune(self, older_than: datetime) -> int:
         """Hide expired captures first, then remove JPEGs with retryable deletion markers.

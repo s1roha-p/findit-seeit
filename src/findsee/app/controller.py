@@ -722,6 +722,10 @@ class AppController:
 
         # Case 3: sighting found -> copy source frame, draw sighting box, and describe location.
         sighting, frame_bgr = found
+        return self.sighting_answer(query, sighting, frame_bgr)
+
+    def sighting_answer(self, query: Query, sighting: Sighting, frame_bgr: np.ndarray) -> Mode1Answer:
+        """Build the same boxed view and unmodified Mode 2 source for a new or historical result."""
         source_copy: np.ndarray = np.ascontiguousarray(frame_bgr).copy()
         annotated: np.ndarray = draw_sighting_box(source_copy, sighting.detection)
         answer_text: str = self._backend.describe_location(sighting)
@@ -731,7 +735,7 @@ class AppController:
             answer_text=answer_text,
             annotated_bgr=annotated,
             source_bgr=source_copy,
-            is_stub=stub_flag,
+            is_stub=bool(self._backend.is_stub),
         )
 
     def handoff_to_mode2(

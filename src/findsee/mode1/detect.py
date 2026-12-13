@@ -17,25 +17,28 @@ _PROMPTS = dict(zip(TARGET_ITEMS, (
 ), strict=True))
 
 
-def _load_world(*, download: bool = False):
+def _load_world(*, download: bool = False, medium: bool = False):
     """Load the local detector only when requested, before opening the camera.
 
     Args:
+        medium: choose the larger verified YOLO-World checkpoint for this process.
         download: fetch missing weight files first (verified; see ``findsee.mode1.weights``). A failed or
             mismatched download is reported as ``FileNotFoundError`` naming the file, like a missing one.
     """
-    weights = MODELS_DIR / "yolov8s-worldv2.pt"
+    from findsee.mode1 import weights as weight_files
+
+    # Resolve just the selected model and its shared local text encoder.
+    selected = weight_files.MEDIUM_WORLD if medium else weight_files.WEIGHT_FILES[0]
+    weights = MODELS_DIR / selected.relative
     clip_weights = MODELS_DIR / "clip" / "ViT-B-32.pt"
     if download:
-        from findsee.mode1 import weights as weight_files  # Network code only when asked for.
-
         try:
-            weight_files.download_missing(MODELS_DIR)
+            for weight in (selected, weight_files.WEIGHT_FILES[1]):
+                if not (MODELS_DIR / weight.relative).is_file():
+                    weight_files.download(weight, MODELS_DIR)
         except (OSError, ValueError) as exc:  # URLError and FileExistsError are OSErrors.
-            first = weight_files.missing(MODELS_DIR)  # What is still absent after the attempt.
-            name = first[0].relative if first else "a weight file"
             raise FileNotFoundError(
-                f"Mode 1 requires local weights at {MODELS_DIR / name}; automatic download failed: {exc}"
+                f"Mode 1 requires local weights at {MODELS_DIR / weight.relative}; automatic download failed: {exc}"
             ) from exc
     for path in (weights, clip_weights):
         if not path.is_file():
@@ -84,19 +87,23 @@ def _clip_classifier(prompts: Sequence[str]) -> Callable[[np.ndarray], np.ndarra
     # Pass the checked file itself, not the registry name, so a damaged cache can never trigger a download
     # (Codex review C-A3 #5); clip.load reads a path directly.
     model, preprocess = clip.load(str(weights), device="cpu")
-    tokens = clip.tokenize([f"a photo of a {prompt}" for prompt in prompts])
+    # Extra alternatives let the optional detailed check reject a non-target crop.
+    # The ordinary classifier still normalizes only over the original prompts.
+    distractors = ["keychain charm", "notebook", "laptop computer", "empty desk", "decorative pendant"]
+    tokens = clip.tokenize([f"a photo of a {prompt}" for prompt in [*prompts, *distractors]])
     with torch.no_grad():
         text = model.encode_text(tokens).float()
         text /= text.norm(dim=-1, keepdim=True)  # (n_items, 512) unit vectors.
 
-    def classify(crop_bgr: np.ndarray) -> np.ndarray:
+    def classify(crop_bgr: np.ndarray, *, detailed: bool = False) -> np.ndarray:
         """Return CLIP's softmax probabilities over the item prompts for one BGR crop."""
         rgb = Image.fromarray(cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB))  # CLIP expects PIL RGB.
         with torch.no_grad():
             feature = model.encode_image(preprocess(rgb).unsqueeze(0)).float()
             feature /= feature.norm(dim=-1, keepdim=True)  # (1, 512) unit vector.
             # CLIP's logit scale of 100 turns cosine similarities into a sharp softmax.
-            return (100.0 * feature @ text.T).softmax(dim=-1)[0].numpy()
+            choices = text if detailed else text[:len(prompts)]
+            return (100.0 * feature @ choices.T).softmax(dim=-1)[0].numpy()
 
     return classify
 
@@ -187,7 +194,32 @@ class ClipRescue:
         self.items = tuple(items)  # Label per probability index.
         self.min_prob, self.floor, self.below = float(min_prob), float(floor), float(below)
         self.max_candidates = max_candidates
+        # Custom classifiers retain their one-argument interface in tests and offline tools.
+        self._builtin = classify is None
         self.classify = _clip_classifier([_PROMPTS.get(i, i) for i in self.items]) if classify is None else classify
+
+    def check_crop(self, image: np.ndarray, det: Detection) -> str | None:
+        """Return a confident target, an empty string for a distractor, or None if uncertain."""
+        x1, y1, x2, y2 = det.box
+        crop = image[y1:y2, x1:x2]
+        # Preserve the ends of elongated objects through CLIP's square center crop.
+        height, width = crop.shape[:2]
+        side = max(height, width)
+        # Bound the padding allocation for very wide or tall phone panoramas.
+        if side > 1280:
+            import cv2  # Resize only the verification crop, never the stored frame.
+
+            width, height = max(1, width * 1280 // side), max(1, height * 1280 // side)
+            crop = cv2.resize(crop, (width, height), interpolation=cv2.INTER_AREA)
+            side = 1280
+        square = np.full((side, side, 3), 114, dtype=np.uint8)
+        top, left = (side - height) // 2, (side - width) // 2
+        square[top:top + height, left:left + width] = crop
+        probs = self.classify(square, detailed=True) if self._builtin else self.classify(square)
+        best = int(np.argmax(probs))
+        if probs[best] < self.min_prob:
+            return None
+        return self.items[best] if best < len(self.items) else ""
 
     def rescue(self, image: np.ndarray, candidates: Sequence[Detection]) -> list[Detection]:
         """Return the candidates CLIP confirms (relabelled, score = CLIP probability) and the rest unchanged.
@@ -220,12 +252,14 @@ class Detector:
     """Configure prompts once and run CPU inference on one BGR frame at a time."""
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
-                 download_weights: bool = False, rescue: ClipRescue | bool | None = None) -> None:
+                 download_weights: bool = False, rescue: ClipRescue | bool | None = None,
+                 medium: bool = False) -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
             items: canonical labels to detect.
             model: injected YOLO-World-like model for tests; ``None`` loads the local weights.
+            medium: load YOLOv8m-WorldV2 instead of the small checkpoint.
             verifier: optional object with ``relabel(image, detections)``, e.g. ``ClipVerifier`` (off by default).
             download_weights: fetch missing weight files (SHA-256 verified, ``findsee.mode1.weights``) before
                 loading; only the web app's startup asks for this. ``False`` keeps the offline rule: a
@@ -241,7 +275,7 @@ class Detector:
         prompts = [_PROMPTS.get(item, item) for item in self.items]
         if len(set(prompts)) != len(prompts):
             raise ValueError("duplicate detector prompts")
-        self.model = _load_world(download=download_weights) if model is None else model
+        self.model = _load_world(download=download_weights, medium=medium) if model is None else model
         self.model.set_classes(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
         if rescue is True:
@@ -251,7 +285,8 @@ class Detector:
         # None: low-score boxes are simply below the threshold; otherwise a ClipRescue-like object.
         self.rescue = rescue
 
-    def detect(self, image: np.ndarray, *, score_threshold: float | None = None) -> list[Detection]:
+    def detect(self, image: np.ndarray, *, score_threshold: float | None = None,
+               detailed: bool = False) -> list[Detection]:
         """Clip continuous pixel predictions to half-open integer boxes in the source image.
 
         Args:
@@ -259,6 +294,8 @@ class Detector:
             score_threshold: minimum confidence in (0, 1]; ``None`` uses the app default
                 ``DEFAULT_DETECTION_SCORE_THRESHOLD`` (0.30). The evaluation harness passes a lower
                 floor once per image and filters the result per threshold afterwards.
+            detailed: use a finer input grid for small objects and recheck uncertain accepted
+                boxes with the existing CLIP classifier when rescue is enabled.
 
         Returns:
             Detections with ``score >= score_threshold``, labelled with this detector's items.
@@ -268,7 +305,6 @@ class Detector:
                 (0, 1], or an unknown class index from the model.
         """
         _validate_image(image)
-        height, width = image.shape[:2]
         # None keeps the app's operating point; any explicit value is checked before inference.
         threshold = DEFAULT_DETECTION_SCORE_THRESHOLD if score_threshold is None else score_threshold
         # bool is an int subclass, so reject it explicitly before the numeric range check.
@@ -277,9 +313,17 @@ class Detector:
             raise ValueError("score_threshold must be a finite number in (0, 1]")
         # With a rescue, also ask the model for the low-score band the rescue examines.
         floor = min(threshold, self.rescue.floor) if self.rescue is not None else threshold
+        detections = self._predict(image, floor, 640)
+        return self._resolve(image, detections, threshold, detailed)
+
+    def _predict(self, image: np.ndarray, floor: float, size: int) -> list[Detection]:
+        """Translate a single model pass to clipped boxes in original pixel coordinates."""
+        height, width = image.shape[:2]
         # Open-vocabulary prompts can assign two labels to the very same object.
         # Keep the best-scoring label at high overlap, retaining separate nearby objects.
+        # Specify both sizes because Ultralytics reuses predictor settings between calls.
         result, = self.model.predict(
+            imgsz=size,
             source=image, conf=floor, device="cpu", verbose=False, agnostic_nms=True, iou=0.8,
         )
         detections = []
@@ -297,6 +341,11 @@ class Detector:
             x2, y2 = min(width, math.ceil(right)), min(height, math.ceil(bottom))
             if x1 < x2 and y1 < y2:
                 detections.append(Detection(self.items[int(index)], score, (x1, y1, x2, y2)))
+        return detections
+
+    def _resolve(self, image: np.ndarray, detections: list[Detection], threshold: float,
+                 detailed: bool) -> list[Detection]:
+        """Retain the standard rescue path and optionally cross-check a second scale."""
         candidates: list[Detection] = []  # Rescue band [rescue.floor, rescue.below); empty without a rescue.
         if self.rescue is not None:
             candidates = [d for d in detections if self.rescue.floor <= d.score < self.rescue.below]
@@ -304,6 +353,19 @@ class Detector:
         # Optional second opinion on each box's label; boxes and scores never change.
         if self.verifier is not None:
             detections = self.verifier.relabel(image, detections)
+        elif detailed and isinstance(self.rescue, ClipRescue):
+            # The regular rescue band ends at 0.30. A weak accepted box (e.g. 0.36)
+            # otherwise bypasses CLIP entirely. Reuse loaded weights and preserve YOLO scores.
+            checked = []
+            for index, det in enumerate(detections):
+                if det.score < 0.5 and index < self.rescue.max_candidates:
+                    label = self.rescue.check_crop(image, det)
+                    if label == "":
+                        continue
+                    if label:
+                        det = Detection(label, det.score, det.box)
+                checked.append(det)
+            detections = checked
         if candidates:
             kept = list(detections)  # Detections at or above the band, the reference for duplicates.
             for raw, det in zip(candidates, self.rescue.rescue(image, candidates), strict=True):
@@ -312,5 +374,17 @@ class Detector:
                 if det is not raw and any(k.label == det.label and _iou(k.box, det.box) > 0.5 for k in kept):
                     continue
                 detections.append(det)
-        # Back to the caller's threshold: unconfirmed candidates below it drop out here.
-        return [d for d in detections if d.score >= threshold]
+        # Avoid rescuing a flood of marginal proposals at high resolution. Only add
+        # a missing label when the second pass and independent crop check agree.
+        accepted = [d for d in detections if d.score >= threshold]
+        if detailed:
+            for det in self._predict(image, threshold, 960)[:RESCUE_MAX_CANDIDATES]:
+                if any(k.label == det.label or _iou(k.box, det.box) > 0.5 for k in accepted):
+                    continue
+                if isinstance(self.rescue, ClipRescue):
+                    if self.rescue.check_crop(image, det) != det.label:
+                        continue
+                elif det.score < 0.5:
+                    continue
+                accepted.append(det)
+        return accepted

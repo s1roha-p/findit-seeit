@@ -62,6 +62,15 @@ WEIGHT_FILES: tuple[WeightFile, ...] = (
 )
 
 
+# Optional larger detector. Keep it out of the default startup and setup downloads.
+MEDIUM_WORLD = WeightFile(
+    "yolov8m-worldv2.pt",
+    "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8m-worldv2.pt",
+    "b614d33aa35b8e61d988041ff6939dfb3ed627af88ccaf643e4cdb822eb41d71",
+    57_233_192,
+)
+
+
 def missing(models_dir: Path) -> list[WeightFile]:
     """Return the weight files that do not exist under ``models_dir`` (existence only, no hashing)."""
     return [weight for weight in WEIGHT_FILES if not (models_dir / weight.relative).is_file()]

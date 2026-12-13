@@ -182,7 +182,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     lines=2,
                 )
                 mode1_image = gr.Image(
-                    label="\u6700\u5f8c\u770b\u5230\u7684\u756b\u9762\uff08\u542b\u6a19\u793a\u6846\uff09",
+                    label="\u76ee\u64ca\u756b\u9762\uff08\u542b\u6a19\u793a\u6846\uff09",
                     type="numpy",
                     image_mode="RGB",
                     interactive=False,
@@ -202,6 +202,37 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
 
                 # Only the explicitly selected local backend may add persistent sightings.
                 if isinstance(active_controller.backend, LocalBackend):
+                    # Navigate by the last displayed answer, independent of edits to the query box.
+                    with gr.Row():
+                        older = gr.Button("\u4e0a\u4e00\u7b46\uff08\u8f03\u65e9\uff09/ Older")
+                        newer = gr.Button("\u4e0b\u4e00\u7b46\uff08\u8f03\u65b0\uff09/ Newer")
+                    gr.Markdown("\u8fa8\u8b58\u6709\u8aa4\uff1f\u53ef\u67e5\u770b\u540c\u4e00\u7269\u54c1\u6700\u8fd1\u4e94\u5f35\u7167\u7247\uff0c\u518d\u6309\u300c\u653e\u5927\u770b\u300d\u3002")
+
+                    def history_handler(step: int):
+                        """Bind a direction without exposing file paths or offsets as browser inputs."""
+                        def browse_history(answer: Mode1Answer | None) -> tuple:
+                            """Update the image, text and handoff state from one retained capture."""
+                            if answer is None or answer.sighting is None:
+                                raise gr.Error("\u8acb\u5148\u67e5\u8a62\u7269\u54c1\u3002")
+                            try:
+                                hit, pixels, position, count = active_controller.backend.browse(answer.sighting, step)
+                            except IndexError as exc:
+                                raise gr.Error("\u6c92\u6709\u66f4\u65e9\u7684\u7d00\u9304\u3002" if step > 0 else "\u5df2\u662f\u6700\u65b0\u7d00\u9304\u3002") from exc
+                            except (LookupError, OSError, ValueError) as exc:
+                                raise gr.Error("\u7d00\u9304\u5df2\u8b8a\u66f4\uff0c\u8acb\u91cd\u65b0\u67e5\u8a62\u3002") from exc
+                            selected = active_controller.sighting_answer(answer.query, hit, pixels)
+                            text = f"\u7b2c {position}/{count} \u7b46 \u00b7 {selected.answer_text}"
+                            return text, bgr_to_rgb(selected.annotated_bgr), selected, ""
+
+                        return browse_history
+
+                    # A selection changes the unannotated crop source as well as the visible box.
+                    for button, direction, endpoint in ((older, 1, "older_sighting"), (newer, -1, "newer_sighting")):
+                        button.click(
+                            history_handler(direction), inputs=[last_answer_state], api_name=endpoint,
+                            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+                        )
+
                     # Load panel callbacks after the app package has initialized its controller.
                     from findsee.mode1.ui import build_memory_panel
 
@@ -667,6 +698,9 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Local photo/video detection (default) or offline examples without weights (demo)")
     # CLIP rescue of low-score boxes in local Mode 1 (user decision 2026-12-12: on for member demos, temporary
     # until the team's dev photos are measured; change_log/2026-12-12_17-55_part-a-mode1-clip-rescue.md).
+    # Medium is an opt-in CPU tradeoff. The demo backend never loads either model.
+    parser.add_argument("--mode1-model", choices=("small", "medium"), default="small",
+                        help="YOLO-World size for local Mode 1 (default: small)")
     parser.add_argument("--mode1-rescue", choices=("on", "off"), default="on",
                         help="Confirm low-score Mode 1 boxes with CLIP (on, default) or use the detector alone (off)")
     # Optional Gradio public share tunnel (off by default).
@@ -715,7 +749,9 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         # user decision 2026-12-12); an offline or failed download still stops here with the hint below.
         try:
             # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
-            detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on")
+            detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on",
+                                medium=args.mode1_model == "medium")
+            print(f"Mode 1 YOLO-World {args.mode1_model}", flush=True)
             print(f"Mode 1 CLIP rescue {args.mode1_rescue}", flush=True)  # Effective option, as requested.
         except (FileNotFoundError, ImportError) as exc:
             parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "

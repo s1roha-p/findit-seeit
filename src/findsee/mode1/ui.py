@@ -85,14 +85,16 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
                     "\u7d00\u9304\u6642\u9593\u70ba\u767b\u9304\u6642\u9593\u3002"
                 )
                 submit = gr.Button("\u5075\u6e2c\u4e26\u5132\u5b58", variant="primary")
+                # Separate action keeps the standard photo and video inference settings intact.
+                detailed_submit = gr.Button("\u5c0f\u7269\u4ef6\u7cbe\u7d30\u5075\u6e2c\u4e26\u5132\u5b58\uff08\u8f03\u6162\uff09/ Detailed scan")
                 status = gr.Textbox(label="\u5075\u6e2c\u7d50\u679c", interactive=False)
 
-    def index_photo(rgb: np.ndarray | None, location: str) -> tuple:
+    def index_photo(rgb: np.ndarray | None, location: str, *, detailed: bool = False) -> tuple:
         """Save once on explicit submission and invalidate the previous result and crop."""
         if rgb is None or not location or not location.strip():
             raise gr.Error("\u8acb\u5148\u9078\u64c7\u7167\u7247\u4e26\u586b\u5beb\u62cd\u651d\u5730\u9ede\u3002")
         try:
-            detections = backend.index_photo(rgb_to_bgr(rgb), location)
+            detections = backend.index_photo(rgb_to_bgr(rgb), location, detailed=detailed)
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
             # Keep framework diagnostics in local logs and avoid exposing machine paths in the UI.
             _LOGGER.exception("Mode 1 photo indexing failed")
@@ -106,8 +108,17 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             message = "\u7167\u7247\u5df2\u5132\u5b58\uff0c\u9019\u5f35\u7167\u7247\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1\u3002"
         return message, backend.recent_sightings(), None, "", None, None, ""
 
+    def index_detailed_photo(rgb: np.ndarray | None, location: str) -> tuple:
+        """Request finer inference for one photo without changing other clients' settings."""
+        return index_photo(rgb, location, detailed=True)
+
     submit.click(
         index_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs],
+        concurrency_limit=1, trigger_mode="once",
+    )
+
+    detailed_submit.click(
+        index_detailed_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs],
         concurrency_limit=1, trigger_mode="once",
     )
 

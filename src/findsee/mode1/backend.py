@@ -87,10 +87,10 @@ class LocalBackend:
         self.camera_revision += 1
         return count
 
-    def index_photo(self, frame: np.ndarray, location: str) -> list[Detection]:
+    def index_photo(self, frame: np.ndarray, location: str, *, detailed: bool = False) -> list[Detection]:
         """Index an explicitly submitted photo, leaving browsing independent of model loading."""
         self.prune_expired()
-        return self._index(save_web_frame(frame, location))
+        return self._index(save_web_frame(frame, location), detailed=detailed)
 
     def index_video(self, path: str | Path, location: str) -> VideoIndexResult:
         """Index a short uploaded video by keeping, per item, only the frame where it scored highest.
@@ -192,7 +192,7 @@ class LocalBackend:
             [item for _, item in winners.values()], len(frames), len(saved), truncated,
         )
 
-    def _index(self, snapshot: Snapshot, detector: Detector | None = None) -> list[Detection]:
+    def _index(self, snapshot: Snapshot, detector: Detector | None = None, *, detailed: bool = False) -> list[Detection]:
         """Use the saved pixels for inference and clean up failed captures before propagating errors."""
         try:
             frame = read_snapshot(snapshot)
@@ -201,7 +201,8 @@ class LocalBackend:
                     if self._detector is None:
                         self._detector = Detector()
                     detector = self._detector
-                detections = detector.detect(frame)
+                # Detailed inference applies only to this explicit photo submission.
+                detections = detector.detect(frame, detailed=True) if detailed else detector.detect(frame)
             # Index empty frames as well so normal retention covers every capture.
             self.store.record(snapshot, detections)
         except Exception:
@@ -255,10 +256,27 @@ class LocalBackend:
             # Another process can finish pruning between the query and the JPEG read.
             return None
 
+    def browse(self, current: Sighting, step: int) -> tuple[Sighting, np.ndarray, int, int]:
+        """Move by one capture, anchoring navigation to the displayed snapshot, not a stale offset."""
+        self.prune_expired()
+        history = self.store.history(current.detection.label)
+        names = [entry.snapshot.path for entry in history]
+        if current.snapshot.path not in names:
+            raise LookupError("The selected snapshot is no longer in recent history")
+        index = names.index(current.snapshot.path) + step
+        if not 0 <= index < len(history):
+            raise IndexError("End of history")
+        selected = history[index]
+        return selected, read_snapshot(selected.snapshot), index + 1, len(history)
+
     def describe_location(self, sighting: Sighting) -> str:
         """Report the recorded capture time and room without inferring a current position."""
         snapshot = sighting.snapshot
         local_time = snapshot.taken_at.astimezone().strftime("%m/%d %H:%M")
+        # Avoid presenting an uncertain prediction as a confirmed location.
+        if sighting.detection.score < 0.5:
+            return (f"{local_time}\u300c{snapshot.location}\u300d\u53ef\u80fd\u6709\u300c{sighting.detection.label}\u300d"
+                    f"\uff08\u5206\u6578 {sighting.detection.score:.0%}\uff09\uff0c\u8acb\u78ba\u8a8d\u6a19\u793a\u6846\u3002")
         if snapshot.camera_id == "web":
             # An uploaded photo may be older than its submission time.
             return (
@@ -266,6 +284,6 @@ class LocalBackend:
                 f"\u7167\u7247\u4e2d\u6709\u300c{sighting.detection.label}\u300d\u3002"
             )
         return (
-            f"{local_time} \u6700\u5f8c\u5728\u300c{snapshot.location}\u300d"
+            f"{local_time} \u5728\u300c{snapshot.location}\u300d"
             f"\u770b\u5230\u300c{sighting.detection.label}\u300d\u3002"
         )
