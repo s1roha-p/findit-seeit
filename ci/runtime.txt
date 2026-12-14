@@ -1,0 +1,17 @@
+# CI and container runtime for the OFFLINE demo (installed with `python -m pip install -r ci/runtime.txt`).
+#
+# Versions come from the repository's own pins: `-c` applies requirements.txt as constraints, so these four
+# packages resolve to exactly the team's versions (numpy 2.3.5, opencv-contrib-python 4.10.0.84, pillow 13.0.0,
+# gradio 6.32.0) without installing everything else requirements.txt lists. pip resolves the path relative to
+# this file. Deliberately left out: paddlepaddle/paddleocr (optional OCR metric, large, no wheels on every CI
+# platform) and the Part A stack (torch, ultralytics, CLIP and their weights) - the real-model lane installs
+# those from ci/torch-cpu.txt and ci/inference.txt. Tests that need them skip with a reason; they never stub.
+-c ../requirements.txt
+# Image arrays for Mode 2 and eval/.
+numpy
+# The team's single cv2 provider (contrib build, as in requirements.txt); never add a second cv2 package.
+opencv-contrib-python
+# Image I/O helpers.
+pillow
+# Web UI framework of the app (src/findsee/app/).
+gradio

@@ -1,0 +1,6 @@
+# CI test install: the offline runtime (ci/runtime.txt) plus the test runner, pinned by requirements.txt.
+# pip resolves both nested paths relative to this file.
+-r runtime.txt
+-c ../requirements.txt
+# Test runner (pytest 9.2.0 via the constraint); the suite's settings live in pyproject.toml.
+pytest
