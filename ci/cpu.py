@@ -118,6 +118,12 @@ def _provenance(report: dict) -> None:
     block = report.get("ci")
     if not isinstance(block, dict) or set(CI_FIELDS) - block.keys():
         raise ValueError("Missing ci provenance block")
+    # A revision label must be present (local runs say "unrecorded"); an absent one is unknown provenance.
+    if not isinstance(block.get("revision"), str) or not block["revision"]:
+        raise ValueError("Missing revision in the ci provenance block")
+    # Every preset must report its effective settings, or a workload change could go unnoticed.
+    if any(not isinstance(row.get("preset_config"), dict) for row in report["results"].values()):
+        raise ValueError("Missing preset_config (effective preset settings)")
 
 
 def _configs(report: dict) -> dict:
@@ -220,8 +226,11 @@ def summarize_ab(candidate: list[dict], baseline: list[dict], threshold: float) 
         name: {m: round(statistics.median(r[name][m] for r in rounds), 3) for m in METRICS}
         for name in presets
     }
-    out["regressions"] = [n for n in same if all(r[n]["median_ms"] > threshold for r in rounds)]
-    out["improvements"] = [n for n in same if all(r[n]["median_ms"] < -threshold for r in rounds)]
+    # A change of exactly the threshold is not a regression: floating point turns 11 vs 10 ms into
+    # 10.000000000000009 %, so allow a 1e-9 percentage-point tolerance before calling it "above".
+    limit = threshold + 1e-9
+    out["regressions"] = [n for n in same if all(r[n]["median_ms"] > limit for r in rounds)]
+    out["improvements"] = [n for n in same if all(r[n]["median_ms"] < -limit for r in rounds)]
     return out
 
 
@@ -249,10 +258,14 @@ def markdown(data: dict) -> str:
     """Render a single report or an A/B result as a short Markdown section for the job summary."""
     lines = ["### Synthetic Mode 2 CPU timing (E0, informational)", ""]
     reports = data["candidate"] if data.get("kind") == "ab" else [data]
+    if data.get("kind") == "ab" and not data["comparable"]:
+        # Rounds may disagree (e.g. a renamed preset), so aggregating them could fail: show round 1 only.
+        reports = reports[:1]
     if reports:
         first = reports[0]
         # Absolute timings: per preset, the median over all candidate rounds of each metric.
-        label = f"median of {len(reports)} rounds" if len(reports) > 1 else "one run"
+        label = (f"median of {len(reports)} rounds" if len(reports) > 1
+                 else "first round only" if data.get("kind") == "ab" else "one run")
         lines += [f"Runner `{first['ci']['runner']}`, CPU `{first['ci']['cpu']}`, "
                   f"{first['ci']['execution']}, profile `{first['ci']['profile']}`; candidate {label}.", "",
                   "| Preset | Median ms | P90 ms | FPS from median |", "|---|---:|---:|---:|"]

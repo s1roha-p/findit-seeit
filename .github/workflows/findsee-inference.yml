@@ -51,8 +51,15 @@ jobs:
       - name: Check for Part A before installing anything
         id: detector
         run: |
-          if [[ ! -f src/findsee/mode1/detect.py ]]; then
-            echo 'Part A detector absent; nothing measured' >> "$GITHUB_STEP_SUMMARY"
+          # Every Part A file this job uses must exist; a partial Mode 1 tree (e.g. an older branch that
+          # has detect.py but not the weight helpers or AP harness) is reported, not half-installed.
+          missing=()
+          for f in src/findsee/mode1/detect.py src/findsee/mode1/weights.py scripts/fetch_mode1_weights.py \
+                   eval/eval_mode1_detect.py eval/mode1_ap.py ci/mode1_cpu.py; do
+            [[ -f "$f" ]] || missing+=("$f")
+          done
+          if (( ${#missing[@]} )); then
+            echo "Part A prerequisites absent (${missing[*]}); nothing measured" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # Validate API dispatch values before spending time on the model stack.

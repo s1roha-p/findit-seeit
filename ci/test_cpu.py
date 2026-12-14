@@ -121,17 +121,29 @@ class ABTests(unittest.TestCase):
             report["results"]["c"] = report["results"].pop("a")
         result = summarize_ab([sample(), renamed_c], [sample(), renamed_b], threshold=10)
         self.assertFalse(result["comparable"])
+        # The job summary must still render (first round only) and show the reason, not raise KeyError.
+        text = markdown(result)
+        self.assertIn("not comparable", text)
+        self.assertIn("first round only", text)
 
     def test_missing_provenance_is_refused(self):
-        """Reports without the ci block cannot be compared."""
+        """Reports without the ci block, a revision or preset settings cannot be compared."""
         bare = sample()
         del bare["ci"]
         self.assertFalse(summarize_ab([bare], [sample()], threshold=10)["comparable"])
         with self.assertRaises(ValueError):
             comparison(bare, sample())
+        no_revision, no_config = sample(), sample()
+        del no_revision["ci"]["revision"]
+        del no_config["results"]["a"]["preset_config"]
+        for broken in (no_revision, no_config):
+            self.assertFalse(summarize_ab([broken], [broken], threshold=10)["comparable"])
 
     def test_threshold_boundary_and_validation(self):
-        """+10.0004 % exceeds a 10 % threshold (no rounding first); negative or NaN thresholds are rejected."""
+        """Exactly +-10 % is not flagged; +10.0004 % is (no rounding first); bad thresholds are rejected."""
+        exact = summarize_ab([sample(11)] * 2, [sample(10)] * 2, threshold=10)
+        self.assertEqual(exact["regressions"], [])
+        self.assertEqual(summarize_ab([sample(9)] * 2, [sample(10)] * 2, threshold=10)["improvements"], [])
         result = summarize_ab([sample(11.00004)] * 2, [sample(10)] * 2, threshold=10)
         self.assertEqual(result["regressions"], ["a", "b"])
         for bad in (-1, float("nan"), float("inf")):

@@ -11,8 +11,8 @@ change the app, its defaults or the dependency pins. The normal local demo is st
 | PR to `main` opened or updated | `findsee-checks.yml` | Lint, CI unit tests, full pytest suite, UI build and a real HTTP check on Ubuntu x64, Windows x64 and macOS Apple Silicon. Gate check: **FindSee verification** |
 | PR to `main` opened or updated | `findsee-images.yml` | Native Linux amd64 offline-demo image: build, UI build, health check, `/config`, synthetic CPU timing. Check: **Demo container on amd64** |
 | PR merged into `main`, or **Run workflow** on *FindSee delivery* | `findsee-delivery.yml` | Plan, then checks on 5 native targets (adds Ubuntu arm64 and macOS Intel), synthetic Mode 2 CPU A/B on the same 5, and native amd64 + arm64 images |
-| PR that changes `ci/` or a `findsee-*` workflow | `findsee-delivery.yml` | The same full delivery as a pre-merge rehearsal on the PR's merge commit |
-| PR closed without merging, direct push | none | Delivery is skipped (only the ~10 s plan job runs on PR events) |
+| PR that changes `ci/` or a `findsee-*` workflow | `findsee-delivery.yml` | The same full delivery as a pre-merge rehearsal on the PR's merge commit (CPU baseline = the merge commit's first parent, i.e. the base branch tip) |
+| PR closed without merging, direct push | none | Delivery is skipped; a PR closed without merging starts no runner at all (other PR updates run only the ~10 s plan job) |
 | PR changing the packaging scripts, or manual run | `findsee-desktop.yml` | Unsigned one-folder desktop build (PyInstaller): Windows, macOS arm64 and Linux on PRs, or one chosen host |
 | Manual run only | `findsee-inference.yml` | Real Mode 1 models on CPU: installs the Part A stack, fetches and SHA-256-checks the weights, real-weight tests, E0 latency and AP50 |
 
@@ -23,10 +23,14 @@ standard runners with the same read-only rights.
 ## Cost
 
 Zero on this public repository: only standard hosted runner labels (`ubuntu-24.04`, `ubuntu-24.04-arm`,
-`windows-2025`, `macos-26`, `macos-26-intel`); no larger or GPU runners, no paid cache or storage. Artifacts are small
-and expire: test XML 7 days, CPU and container reports 14 days, desktop archives 1 day. The pip and model caches use
-the free Actions cache. If the repository became private, the arm64 Linux and macOS minutes would start counting
-against the plan's quota; review before changing visibility.
+`windows-2025`, `macos-26`, `macos-26-intel`); no larger or GPU runners, no paid cache or storage. Artifacts expire:
+test XML 7 days, CPU and container reports 14 days (a few kB each), desktop archives 1 day. The desktop archives are
+the only large ones: the three PR builds measured 421 MB together (2026-12-14). The pip and model caches use the free
+Actions cache. If the repository became private, minutes and artifact storage would count against the plan's quota
+(macOS minutes at a multiplier); review before changing visibility.
+
+Desktop archives built from a PR are produced from that PR's code: treat them as untrusted test builds, and only
+share archives from a manual run on reviewed `main`.
 
 ## Evidence rules
 
