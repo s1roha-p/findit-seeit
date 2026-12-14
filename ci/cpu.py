@@ -59,9 +59,20 @@ def cpu_name() -> str:
     """Return the processor model string of this host, or "unknown" (named hardware only, no host names)."""
     info = Path("/proc/cpuinfo")  # Linux (x86_64 "model name"; some arm64 kernels give "Hardware").
     if info.is_file():
-        for line in info.read_text(encoding="utf-8", errors="replace").splitlines():
+        lines = info.read_text(encoding="utf-8", errors="replace").splitlines()
+        for line in lines:
             if line.startswith(("model name", "Hardware")) and ":" in line:
                 return line.split(":", 1)[1].strip()
+        # Many arm64 kernels (GitHub's ubuntu-24.04-arm, the arm64 container) give no model name, only the
+        # ARM "CPU implementer" and "CPU part" codes; together they identify the core design (e.g. 0x41/0xd0c
+        # = Arm Neoverse N1), which is enough to keep comparisons on the same hardware.
+        codes = {}
+        for line in lines:
+            key, _, value = line.partition(":")
+            if key.strip() in ("CPU implementer", "CPU part") and key.strip() not in codes:
+                codes[key.strip()] = value.strip()
+        if len(codes) == 2:
+            return f"arm64 implementer {codes['CPU implementer']} part {codes['CPU part']}"
     if sys.platform == "darwin":
         try:  # macOS: Apple M-series and Intel both report a brand string.
             return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,

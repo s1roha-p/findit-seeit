@@ -71,6 +71,11 @@ jobs:
         if: steps.detector.outputs.present == 'true'
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            ci/runtime.txt
+            ci/tests.txt
 
       - name: Install the test stack and CPU detector
         if: steps.detector.outputs.present == 'true'
@@ -79,7 +84,7 @@ jobs:
           # Only provision Linux GL if the installed OpenCV wheel needs it.
           if [[ "$RUNNER_OS" == Linux ]] && ! python -c "import cv2"; then
             sudo apt-get update
-            sudo apt-get install -y libgl1
+            sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64
           fi
           python -c "import cv2"
           # Separate pip calls isolate the CPU index and avoid a second cv2 provider.

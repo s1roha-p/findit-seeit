@@ -10,7 +10,8 @@ name: FindSee container checks
 "on":
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened]
   workflow_call:
     inputs:
       revision:

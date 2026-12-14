@@ -1,7 +1,7 @@
 # FindSee checks: lint, the full pytest suite and an offline web-server check on native hosted runners.
 #
 # Triggers
-# - pull_request to main (opened, synchronize, reopened, ready_for_review): tests GitHub's proposed merge
+# - pull_request to main (opened, synchronize, reopened): tests GitHub's proposed merge
 #   commit on Ubuntu x64, Windows x64 and macOS Apple Silicon.
 # - workflow_call from findsee-delivery.yml with an explicit `revision` SHA: the same jobs on five native
 #   targets (adds Ubuntu arm64 and macOS Intel).
@@ -12,7 +12,8 @@ name: FindSee checks
 "on":
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened]
   workflow_call:
     inputs:
       revision:

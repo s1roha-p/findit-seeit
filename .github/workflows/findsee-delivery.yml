@@ -15,7 +15,8 @@ name: FindSee delivery
 "on":
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, closed]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
     inputs:
       profile:
@@ -124,7 +125,10 @@ jobs:
       FINDSEE_REVISION: ${{ needs.plan.outputs.revision }}
       FINDSEE_BASELINE_REVISION: ${{ needs.plan.outputs.baseline }}
       FINDSEE_RUNNER: ${{ matrix.os }}
-      PROFILE: ${{ inputs.profile || 'quick' }}
+      PROFILE: ${{ inputs.profile || 'quick' }}  # Single-run profile when no baseline exists.
+      # A/B regression threshold, percent: hosted macOS VMs showed up to ~32 % single-round noise with
+      # identical code at 10 frames, so they get a wider band.
+      THRESHOLD: ${{ startsWith(matrix.os, 'macos') && '15' || '10' }}
       PYTHONUTF8: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
@@ -147,6 +151,7 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             ci/runtime.txt
+            ci/tests.txt
       - run: python -m pip install -r ci/runtime.txt
       - name: OpenCV system libraries (Linux, only if missing)
         if: runner.os == 'Linux'
@@ -156,13 +161,15 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0t64
             python -c "import cv2"
           }
-      # Three alternating rounds (candidate/baseline, then baseline/candidate ...). Regressions are reported
+      # Four alternating rounds (candidate/baseline, then baseline/candidate ...). Regressions are reported
       # as warnings only: hosted runners are shared VMs, so this is E0 evidence, never a merge gate.
       - name: Synthetic Mode 2 CPU timing and A/B (E0)
         shell: bash
         run: |
           if [ -d baseline-tree ]; then
-            python ci/cpu.py --profile "$PROFILE" --baseline-tree baseline-tree --rounds 3 --output mode2.json
+            # Always the standard profile (100 frames per preset) and 4 alternating rounds for the A/B:
+            # the 10-frame quick profile was too short and gave false positives on macOS.
+            python ci/cpu.py --profile standard --baseline-tree baseline-tree --rounds 4 --threshold "$THRESHOLD" --output mode2.json
           else
             python ci/cpu.py --profile "$PROFILE" --output mode2.json
           fi

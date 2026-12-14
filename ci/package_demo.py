@@ -15,6 +15,7 @@ All source text and console output are strictly 7-bit ASCII.
 
 from __future__ import annotations
 
+import os  # Copy of the environment for the smoke tests (isolated data folder).
 import argparse  # CLI argument parsing for output path, port, skip-http, and dry-run modes.
 import platform  # Operating system and CPU architecture tags for the archive filename.
 import shutil  # Cross-platform zip and gztar archive creation.
@@ -365,11 +366,17 @@ def _run_smoke_tests(
         FileNotFoundError: if ``ci/serve_check.py`` is missing and ``skip_http`` is False.
         subprocess.CalledProcessError: if either smoke test exits non-zero.
     """
+    # The frozen launcher defaults its data folder to the user's home (FindSee/data); point the smoke tests
+    # at a folder inside the probe directory so a CI or local build never writes into a real user profile.
+    smoke_env: dict[str, str] = os.environ.copy()
+    smoke_env["FINDSEE_DATA_DIR"] = str(probe_dir / "data")
+
     # 1. Headless UI construction check from the clean probe directory.
     t0_no_launch: float = time.perf_counter()
     subprocess.run(
         [str(executable), "--no-launch"],
         cwd=probe_dir,
+        env=smoke_env,
         check=True,
         timeout=NO_LAUNCH_TIMEOUT_SECONDS,
     )
@@ -398,6 +405,7 @@ def _run_smoke_tests(
     subprocess.run(
         http_cmd,
         cwd=probe_dir,
+        env=smoke_env,  # Inherited by the frozen server that serve_check.py starts.
         check=True,
         timeout=HTTP_CHECK_TIMEOUT_SECONDS,
     )

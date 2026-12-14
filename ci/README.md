@@ -24,20 +24,24 @@ standard runners with the same read-only rights.
 
 Zero on this public repository: only standard hosted runner labels (`ubuntu-24.04`, `ubuntu-24.04-arm`,
 `windows-2025`, `macos-26`, `macos-26-intel`); no larger or GPU runners, no paid cache or storage. Artifacts expire:
-test XML 7 days, CPU and container reports 14 days (a few kB each), desktop archives 1 day. The desktop archives are
-the only large ones: the three PR builds measured 421 MB together (2026-12-14). The pip and model caches use the free
-Actions cache. If the repository became private, minutes and artifact storage would count against the plan's quota
-(macOS minutes at a multiplier); review before changing visibility.
+test XML 7 days, CPU and container reports 14 days (a few kB each), desktop archives 1 day. Desktop archives are the
+only large ones (about 110-170 MB per host; three hosts measured 421 MB together on 2026-12-14), so they are uploaded
+only from manual runs; PR builds are smoke-tested and discarded. All workflows share one pip cache key
+(`requirements.txt`, `ci/runtime.txt`, `ci/tests.txt`) so the free 10 GB Actions cache holds one copy per OS. If the
+repository became private, minutes and artifact storage would count against the plan's quota (macOS minutes at a
+multiplier); review before changing visibility.
 
-Desktop archives built from a PR are produced from that PR's code: treat them as untrusted test builds, and only
-share archives from a manual run on reviewed `main`.
+Desktop archives are produced from the code they were built from: share only archives from a manual run on
+reviewed `main`.
 
 ## Evidence rules
 
 CPU timings from CI are tier **E0**: hosted runners are shared VMs. The delivery A/B times the candidate and its
-baseline (the merge's first parent, or a chosen ref) on the same runner in three alternating rounds with the same
-interpreter and packages, so it isolates code changes. A preset is reported as a regression only when its median
-latency is worse by more than 10 % in every round; that produces a warning, never a failed build. Mode 1 numbers from
+baseline (the merge's first parent, or a chosen ref) on the same runner with the same interpreter and packages, so
+it isolates code changes: the standard profile (100 frames per preset) in four alternating rounds, each side going
+first twice. A preset is reported as a regression only when its median latency is worse than the threshold in every
+round: 10 % on Linux and Windows, 15 % on the noisier macOS VMs (identical code showed up to ~32 % single-round noise
+there with 10-frame runs). A regression produces a warning, never a failed build. Mode 1 numbers from
 `findsee-inference.yml` are E0 on the 3 synthetic and 9 web fixtures; keep AP50, TP, FP and FN beside latency. Nothing
 from CI goes on a slide without an E2 record (`docs/project/EVALUATION_PROTOCOL.md`).
 
