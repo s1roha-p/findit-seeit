@@ -111,8 +111,16 @@ Delete the `ci/findsee` branch (or revert its commits); nothing else depends on 
 `part-a/mode1` if wanted (it only adds a skip).
 
 ## Platform coverage
-Windows x64 local: pass (tests, UI, HTTP, CPU A/B, Mode 1 timing). Linux x64/arm64, macOS arm64/x64, Docker,
-desktop builds: untested until the first GitHub run. GPU: unsupported in the current torch build.
+Windows x64 local: pass (tests, UI, HTTP, CPU A/B, Mode 1 timing). GitHub-hosted (PR #5, 444ba36 and 8c9a9e7):
+pass on ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-26 and macos-26-intel (tests, CPU A/B); Docker amd64 and
+arm64; desktop builds on Windows, macOS arm64 and Linux. Not yet run: the manual real-model lane on hosted runners,
+fork-PR and real merge events. GPU: unsupported in the current torch build.
+
+Merge-readiness reviews: Codex MAIN `work/codex-main/CI-20261214T1659Z-codex-review/REVIEW2.md` (MERGE; 5
+non-blocking follow-ups, all applied before merge: complete Part A file check in the inference lane, job summary
+renders incomparable series, exact-threshold tolerance, revision and preset settings required, README cost/trust
+notes); Gemini MAIN `work/gemini-main/CI-20261214T1659Z-gemini-desk/REVIEW_PR5.md`. The user waived the
+one-member human review for this PR (2026-12-14: "merge it if both reviews pass, team members are not reviewing").
 
 ## Comment discipline
 Every new file has a module docstring; functions have docstrings; workflow steps and variables carry comments.
