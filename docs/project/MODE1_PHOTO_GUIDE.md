@@ -76,7 +76,7 @@ or activate `findsee` first). Paths below use the session `a01_livingroom`; repl
 2. **Strip EXIF/GPS and bake the orientation** (the box tool refuses photos that still carry metadata):
 
    ```
-   python scripts/build_manifest.py sanitize --input-dir data/raw/incoming/a01_livingroom --output-dir data/raw/a01_livingroom
+   python scripts/build_manifest.py sanitize --input-dir data/raw/incoming/a01_livingroom --output-dir data/raw/a01_livingroom --default-session a01_livingroom
    ```
 
    Then delete the `incoming` copy.
@@ -115,7 +115,8 @@ or activate `findsee` first). Paths below use the session `a01_livingroom`; repl
    ```
 
    The first gives the E1 recall and precision per item at the current threshold (0.30) plus a threshold sweep;
-   the second compares the optional CLIP label re-check, which is off by default.
+   the second compares the optional CLIP label re-check, which is off by default in this evaluation script
+   (`--verify rescue` and `--verify clip+rescue` are also available; the web app defaults to Small Fused ranking).
 
 ## 5. Common questions
 

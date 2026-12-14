@@ -46,7 +46,7 @@
 ## 3. 拍攝場次與分組
 
 - **一個場次 = 一個房間、一天、一個人。** 取一個中性的 ASCII 代號，例如 `a01_livingroom`、`b02_kitchen`（英數字、`_` 與 `-`；不可含姓名）。
-- 分組**以場次為單位，不以單張照片為單位**，避免相似照片同時出現在兩組：約 **60 % 的場次為 `dev`，40 % 為 `test`**（`EVALUATION_PROTOCOL.md`）。
+- 分組**以場次為單位，不以單張照片為單位**，避免相似照片同時出現在兩組：約 **60% 的場次為 `dev`，40% 為 `test`**（`EVALUATION_PROTOCOL.md`）。
 - **建立場次時就決定**哪些是 `test`，在任何人看到結果之前。test 的照片也要框，但不可對 `test` 執行評估；它只會在 dev 上凍結門檻與選項後，為 E2 開啟一次。
 
 ## 4. 步驟
@@ -57,7 +57,7 @@
 2. **移除 EXIF/GPS 並固定方向**（框選工具會拒絕仍含中繼資料的照片）：
 
    ```
-   python scripts/build_manifest.py sanitize --input-dir data/raw/incoming/a01_livingroom --output-dir data/raw/a01_livingroom
+   python scripts/build_manifest.py sanitize --input-dir data/raw/incoming/a01_livingroom --output-dir data/raw/a01_livingroom --default-session a01_livingroom
    ```
 
    完成後刪除 `incoming` 的副本。
@@ -89,7 +89,7 @@
    python eval/eval_mode1_detect.py --annotations data/private/mode1_ann/all.json --split dev --verify clip --write-record
    ```
 
-   第一行得到目前門檻（0.30）下各物品的 E1 召回率與精確率，以及門檻掃描；第二行比較預設關閉的 CLIP 標籤複查。
+   第一行得到目前門檻（0.30）下各物品的 E1 召回率與精確率，以及門檻掃描；第二行比較此評估腳本中預設關閉的 CLIP 標籤複查（亦可測試 `--verify rescue` 或 `--verify clip+rescue`；網頁 App 預設則採 Small Fused 排序）。
 
 ## 5. 常見問題
 

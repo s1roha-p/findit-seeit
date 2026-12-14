@@ -22,11 +22,13 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
     # shows and returns the canonical item name, the same value the registry already stored.
     categories = list(TARGET_ITEMS)
     with gr.Accordion("\u6211\u7684\u7269\u54c1", open=False):
-        gr.Markdown("\u5148\u767b\u8a18\u7269\u54c1\uff0c\u518d\u4e0a\u50b3\u5834\u666f\u7167\u7247\u4e26\u5132\u5b58\u3002\u53c3\u8003\u7167\u4e0d\u7b97\u627e\u6771\u897f\u7684\u7d00\u9304\u3002")
+        # Same noun as the upload slot labels below; reference photos never become sightings.
+        gr.Markdown("\u5148\u767b\u8a18\u7269\u54c1\uff0c\u518d\u4e0a\u50b3\u5834\u666f\u7167\u7247\u4e26\u5132\u5b58\u3002\u53c3\u8003\u7167\u7247\u4e0d\u7b97\u627e\u6771\u897f\u7684\u7d00\u9304\u3002")
         with gr.Row():
             name = gr.Textbox(label="\u7269\u54c1\u66b1\u7a31", placeholder="\u6211\u7684\u85cd\u8272\u9322\u5305", max_lines=1)
             category = gr.Dropdown(label="\u985e\u5225", choices=categories, value=None)
-        gr.Markdown("\u4e0a\u50b3\u4e00\u81f3\u4e09\u5f35\u4e0d\u540c\u89d2\u5ea6\u7684\u8fd1\u7167\uff0c\u8b93\u7269\u54c1\u76e1\u91cf\u4f54\u6eff\u756b\u9762\u3002\u8acb\u52ff\u5305\u542b\u4eba\u7269\u6216\u500b\u8cc7\u3002")
+        # Arabic numerals as in the error text below; full "personal data" term as in the Mode 1 privacy notices.
+        gr.Markdown("\u4e0a\u50b3 1 \u81f3 3 \u5f35\u4e0d\u540c\u89d2\u5ea6\u7684\u8fd1\u7167\uff0c\u8b93\u7269\u54c1\u76e1\u91cf\u4f54\u6eff\u756b\u9762\u3002\u8acb\u52ff\u5305\u542b\u4eba\u7269\u6216\u500b\u4eba\u8cc7\u6599\u3002")
         with gr.Row():
             # Separate image inputs accept pixel arrays, never user-provided server paths.
             photos = [gr.Image(label=f"\u53c3\u8003\u7167\u7247 {i}", sources=["upload"], type="numpy",
@@ -62,7 +64,8 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
             raise gr.Error("\u767b\u8a18\u5931\u6557\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002") from exc
         except (ValueError, TypeError, cv2.error) as exc:
             raise gr.Error("\u8acb\u8f38\u5165\u7269\u54c1\u540d\u7a31\u3001\u9078\u64c7\u985e\u5225\uff0c\u4e26\u4e0a\u50b3\u81f3\u5c11 1 \u5f35\u8fd1\u7167\u3002") from exc
-        return picker(saved), "\u5df2\u767b\u8a18", [], False, "", None, None, None
+        # Status ends with a full stop like other status lines; the trailing values clear the form inputs.
+        return picker(saved), "\u5df2\u767b\u8a18\u3002", [], False, "", None, None, None
 
     def delete_personal(value, confirmed):
         """Require explicit confirmation for the currently selected item."""
@@ -73,7 +76,7 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
         except sqlite3.Error as exc:
             _LOGGER.exception("Personal item deletion database failure")
             raise gr.Error("\u522a\u9664\u5931\u6557\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002") from exc
-        return picker(), "\u5df2\u522a\u9664\u767b\u8a18", [], False
+        return picker(), "\u5df2\u522a\u9664\u767b\u8a18\u3002", [], False  # Status ends with a full stop like other status lines
 
     def find_personal(value):
         """Rank retained scenes, with source time and room for human confirmation."""

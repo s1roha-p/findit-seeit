@@ -1,6 +1,6 @@
 # Environment
 
-**Status: partially verified (updated 2026-12-01; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`).**
+**Status: verified for Parts A, C and D (updated 2026-12-14; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`; Part A CPU detector verified 2026-12-12).**
 `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
 `paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
 conda `findsee` on the Windows 10 laptop below. Part B (ASR/VLM/TTS)
@@ -37,7 +37,7 @@ Either form satisfies the guard:
   `.venv\Scripts\python ...` on Windows, or `uv run ...`).
 
 Python: **3.11** proposed; **3.11.18** verified in conda `findsee` on Windows 10 for Part C and Part D `eval/` / PP-OCR
-packages (wheels exist on Windows, macOS, and Linux; confirm remaining Part A / B / UI wheels when installing).
+packages (wheels exist on Windows, macOS, and Linux; confirm the remaining Part B ASR/VLM/TTS wheels when installing).
 
 ## Proposed packages (by part)
 
@@ -47,15 +47,15 @@ packages (wheels exist on Windows, macOS, and Linux; confirm remaining Part A / 
 | A | `ultralytics` (YOLO / YOLO-World / YOLOE), `torch` + `torchvision` (CPU or the CUDA build matching the machine) |
 | B | `faster-whisper` or `openai-whisper`, `sounddevice` or the UI's recorder, one TTS package, the VLM provider's SDK if a cloud VLM is chosen |
 | C | `opencv-contrib-python` (CLAHE, filters, adaptive threshold; replaces `opencv-python`) |
-| D | `gradio` or `streamlit`; `paddlepaddle` + `paddleocr` (PP-OCR with Traditional Chinese `chinese_cht` support for `eval/ocr.py`; CPU/Windows verified with `enable_mkldnn=False`) |
+| D | `gradio` (confirmed `gradio==6.32.0`, D6); `paddlepaddle` + `paddleocr` (PP-OCR with Traditional Chinese `chinese_cht` support for `eval/ocr.py`; CPU/Windows verified with `enable_mkldnn=False`) |
 
 Example set-up commands for the user to run (not run by an agent):
 
 ```bash
-conda create -n findsee python=3.11
+conda create -n findsee python=3.11.18
 conda activate findsee
-pip install numpy opencv-python pillow pytest ultralytics faster-whisper gradio
-pip freeze > requirements.txt   # then trim to the packages above and commit
+pip install -r requirements.txt
+# Then run the "Mode 1 CPU detector" commands above for local Mode 1 detection.
 ```
 
 ## Caches and weights (inside the project, git-ignored)
@@ -93,5 +93,5 @@ on first use is fine once the user has approved that model.
 
 | Member / part | OS | CPU | GPU (VRAM) | Env form | Python | Verified on |
 |---|---|---|---|---|---|---|
-| *TBD* / C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`) | 3.11.18 | 2026-12-01 (`gradio==6.32.0` verified for Part D; 2026-11-30 `885/885` Round 7 tests pass) |
+| *TBD* / A, C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`; Part A: `torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP) | 3.11.18 | 2026-12-14 (`1531 passed, 1 skipped` on `part-a/mode1`); Part A CPU detector 2026-12-12; `gradio==6.32.0` 2026-12-01 |
 | *Other members TBD* | | | | | | |

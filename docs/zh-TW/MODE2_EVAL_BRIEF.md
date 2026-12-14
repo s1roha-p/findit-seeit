@@ -1,9 +1,9 @@
-# Mode 2 評測簡報（`B-12` 前凍結之決策族與資料蒐集計畫）
+# Mode 2 評估簡報（`B-12` 前凍結之決策族與資料蒐集計畫）
 
 > **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/MODE2_EVAL_BRIEF.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
-- **範圍：** Part C（Mode 2 影像增強 `B-08`、`B-09`、`B-10`）與 Part D（`eval/` 評測框架 `B-11`、資料蒐集 `B-12`、真人可讀性測試 `B-14`）。
+- **範圍：** Part C（Mode 2 影像增強 `B-08`、`B-09`、`B-10`）與 Part D（`eval/` 評估框架 `B-11`、資料蒐集 `B-12`、真人可讀性測試 `B-14`）。
 - **狀態：** 於真實 `B-12` / `B-14` 資料蒐集前凍結（使用者已於 2026-11-29 核准 `A-004` 與 `A-006`；已於 2026-11-30 核准 `A-009`（`T-7`）與 `A-007`（`T-5`）；`A-008` GUI 延遲檢查於攝影機離線期間暫緩）。
 - **依據：** 依 [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md) 與 [`DATA_POLICY.md`](DATA_POLICY.md)，並根據 Codex Astra 之研究報告 [`T-1`](../../advisor/codex/reports/2026-11-29_T1_mode2-statistical-design.md)、[`T-2`](../../advisor/codex/reports/2026-11-29_T2_low-vision-precomp-hypotheses.md)、[`T-3`](../../advisor/codex/reports/2026-11-29_T3_simulation-and-ocr-proxy.md)、[`T-5`](../../advisor/codex/reports/2026-11-30_T5_binary-dark-speckle-and-strokes.md) 與 [`T-7`](../../advisor/codex/reports/2026-11-30_T7_b12-dev-pilot-stop-go.md)（以上均為英文技術報告），實作統計決策族與資料蒐集配置。
 

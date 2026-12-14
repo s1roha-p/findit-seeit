@@ -91,7 +91,7 @@ def test_ui_register_find_and_delete(backend):
     photo = np.zeros((96, 96, 3), np.uint8)
     saved = callbacks["register_personal"](name, TARGET_ITEMS[2], photo, None, None)
     # The zh-TW-only status still ends with "registered" (Gemini zh-TW review dropped "/ English").
-    assert saved[1].endswith("\u5df2\u767b\u8a18") and saved[-3:] == (None, None, None)
+    assert saved[1].endswith("\u5df2\u767b\u8a18\u3002") and saved[-3:] == (None, None, None)
     _, gallery = callbacks["find_personal"](name)
     assert len(gallery) == 1 and "Desk" in gallery[0][1]
     with pytest.raises(gr.Error):

@@ -18,10 +18,13 @@ Optionally add `--interval-seconds 60` to wait 60 seconds after each capture bef
 while the server runs. This is an example interval. Indexing requires `models/yolov8s-worldv2.pt` and
 `models/clip/ViT-B-32.pt`. Expired snapshots are pruned on startup, capture and lookup.
 
-Run `python -m findsee.app` for the local photo and video index. The CLI defaults to `--mode1 local`
-(user decision 2026-12-13, temporary for team demo testing). Use `python -m findsee.app --mode1 demo`
-for built-in examples without weights. Local mode loads both weights at startup, refuses `--share` and reports
-missing weights as an error. Startup reports the requested and effective backend.
+Run `python -m findsee.app` for the local photo and video index, the demo scene (**載入示範場景**), the
+detailed scan (**精細偵測並儲存**) and **我的物品** personal-item search. The CLI defaults to `--mode1 local` with
+Small Fused ranking and synonym prompts (`--mode1-model small --mode1-rescue on`; ranking `fused` and prompts
+`synonyms` follow from CLIP being on; user decision 2026-12-13, temporary for team demo testing). Use
+`python -m findsee.app --mode1 demo` for built-in examples without weights. Local mode downloads missing weights on
+its first start (about 380 MB, SHA-256 verified), refuses `--share`, and stops with an error if the weights cannot
+be downloaded or fail verification. Startup reports the requested and effective backend and the Mode 1 options.
 
 Both modes offer a Mode 2 video upload. Choose a time in the first 60 seconds and press **擷取影像**.
 The first available frame at or after that time replaces the source, clearing previous enhancement and OCR.
@@ -56,9 +59,17 @@ src/findsee/
   config.py            # repository-relative paths, item labels and aliases, defaults, and data directory lookup
   types.py             # shared frozen records and Mode 2 Preset
   mode1/               # Part A
-    capture.py         # take_snapshot()
-    detect.py          # Detector.detect()
-    memory.py          # MemoryStore
+    __init__.py        # public Mode 1 exports
+    __main__.py        # python -m findsee.mode1 (local viewer; optional --camera / --interval-seconds)
+    backend.py         # LocalBackend: photo/video indexing, history browsing, text queries
+    capture.py         # take_snapshot(), save_web_frame(), read_snapshot()
+    detect.py          # Detector.detect() (YOLO-World; CLIP rescue, fused ranking, synonym prompts)
+    memory.py          # MemoryStore (SQLite WAL, JPEG retention and orphan pruning)
+    personal.py        # PersonalItems: local close-up registration and ORB/color matching
+    personal_ui.py     # "我的物品" Gradio panel
+    scene.py           # index_demo_scene() for "載入示範場景"
+    ui.py              # Mode 1 local photo/video/history Gradio panel
+    weights.py         # SHA-256 verified Mode 1 weight list and download helper
   voice/               # Part B
     asr.py             # transcribe()
     intent.py          # parse_query()
@@ -78,6 +89,8 @@ src/findsee/
     __main__.py        # python -m findsee.app
     controller.py      # offline demo backend, boxed answers, ROI handoff, enhancement, and OCR formatting
     main.py            # Gradio 6.32.0 UI builder and command-line launcher
+    video.py           # still-frame extraction from a short uploaded video (Mode 2)
+    viewer.js          # browser zoom/pan controls for the enhanced image
 eval/                  # Part D (harness) + each part's evaluation script
   __init__.py          # evaluation package
   bench_mode2_camera.py # webcam throughput and optional records
@@ -87,6 +100,7 @@ eval/                  # Part D (harness) + each part's evaluation script
   eval_mode2_ocr.py     # three-arm CER evaluation, denoiser comparison, and session summaries
   legibility.py        # counterbalanced reader charts, schedules, score summaries, and paired audit
   manifest.py          # session splits, consent and hash validation, and manifest writing
+  mode1_ap.py          # Mode 1 pooled/macro AP50 on E0 fixtures
   mode2_diagnostics.py # crop coverage, blue saturation, and binary speckle summaries
   mode2_visuals.py     # synthetic cards and comparison grids
   ocr.py               # PaddleOCR adapter, character error rate, and edit counts
@@ -128,9 +142,9 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | Part | Function | Input → output | Rules |
 |---|---|---|---|
 | A | `take_snapshot(camera_id, location) -> Snapshot` | camera → saved JPEG | never overwrites; filename `<UTC stamp>_<camera>.jpg` |
-| A | `Detector(items).detect(image, *, score_threshold=None) -> list[Detection]` | BGR `uint8` HxWx3 → detections with `score >= score_threshold` | the item list is text (open-vocabulary); `None` uses `config.DEFAULT_DETECTION_SCORE_THRESHOLD` (0.30); other values must be finite in (0, 1] (`ValueError`); the evaluation passes a lower floor once and filters per threshold |
+| A | `Detector(items).detect(image, *, score_threshold=None, detailed=False) -> list[Detection]` | BGR `uint8` HxWx3 → detections with `score >= score_threshold` | the item list is text (open-vocabulary); `None` uses `config.DEFAULT_DETECTION_SCORE_THRESHOLD` (0.30); other values must be finite in (0, 1] (`ValueError`); the evaluation passes a lower floor once and filters per threshold; `detailed=True` (**精細偵測並儲存**) uses a finer input grid for small items |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
-| A | `LocalBackend.index_photo(frame, location)`; `.index_video(path, location) -> VideoIndexResult` | uploaded photo or short video | video: 1 frame/s, first 60 s, frames scaled to 1280 px, best frame per item stored; optional `Detector(..., verifier=ClipVerifier(items))` relabels at CLIP p >= 0.9 (off by default) |
+| A | `LocalBackend.index_photo(frame, location, *, detailed=False)`; `.index_video(path, location) -> VideoIndexResult` | uploaded photo or short video | video: 1 frame/s, first 60 s, frames scaled to 1280 px, best frame per item stored; optional `Detector(..., verifier=ClipVerifier(items))` relabels at CLIP p >= 0.9 (off by default) |
 | B | `transcribe(audio_path, language="zh") -> Transcript` | 16 kHz mono WAV → text | model name and size recorded with every result |
 | B | `parse_query(text) -> Query` | text → item | Planned voice parser. The Part D demo parser uses the shared aliases in `config.py`. |
 | B | `describe_location(sighting) -> str` | one image + one box → short zh-TW sentence | one VLM call per question; only the crop/annotated image is sent (review H4) |
@@ -140,13 +154,15 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | typed question or audio fallback → parsed query and answer | A found item includes its sighting, boxed image, and a separate source BGR image. Unmatched or unseen items produce a text fallback. |
 | D | `AppController.handoff_to_mode2(answer, preset_name="cataract", ...) -> HandoffResult` | Mode 1 answer → sighting, clamped box, crop, enhanced image, preset, and disclaimer | Crops the original BGR source. Default padding is 0.15 and default ROI zoom override is 1.0. A missing sighting or source image raises `ValueError`. |
 | D | `AppController.enhance_mode2(image_bgr, preset_name="cataract", ..., run_ocr=False) -> Mode2Result` | BGR photo → enhanced BGR image, preset, optional OCR text, and disclaimer | OCR runs lazily on the **raw center crop matching `preset.zoom`** (upscaled only if below `MIN_SIDE`) through an injected callable or `eval.ocr.read_text` (never enhanced/binarized pixels). Each OCR read-out goes through `format_ocr_output`. |
-| D | `app.main.build_app(controller=None) -> gr.Blocks` | controller or default demo controller → Gradio app | Builds both tabs without launching. BGR processing and RGB display meet at callback boundaries. Interactive source uploads/edits/clears clear stale enhanced previews and OCR boxes without resetting Mode 1 handoff; `mode1_audio` is hidden when stubbed; `GRADIO_CACHE` targets `data/runtime/`. |
+| D | `app.main.build_app(controller=None) -> gr.Blocks` | controller or default demo controller → Gradio app | Builds both tabs without launching. BGR processing and RGB display meet at callback boundaries. Interactive source uploads/edits/clears clear stale enhanced previews and OCR boxes without resetting Mode 1 handoff; `mode1_audio` is hidden when stubbed or when the backend has no audio support; `GRADIO_CACHE` targets `data/runtime/`. |
 | D | `app.main.main(argv=None, *, controller=None) -> int` | command-line options → exit status | Defaults to `127.0.0.1:7860`. Accepts ports 1–65535. Refuses `--share` unless backed by a stub demo, scopes `GRADIO_TEMP_DIR` under `data/runtime/` with exit cleanup, and `--no-launch` builds without starting HTTP. |
 
-The Gradio app shows a boxed offline Mode 1 sighting. The "放大看" action switches to Mode 2 with the original
-sighting crop and its enhanced version. Mode 2 can also load the bundled sample or accept an uploaded image.
-It exposes cataract and AMD presets with zoom, CLAHE clip, sharpen amount, display, denoise, and blue gain controls.
-The medication disclaimer is visible in Mode 2 and accompanies OCR text.
+The Gradio app shows a boxed Mode 1 sighting (local Mode 1 backend by default; `--mode1 demo` uses the offline
+examples). The "放大看" action switches to Mode 2 with the original sighting crop and its enhanced version. Mode 2
+can also load the sample drug bag, accept an uploaded image, or grab a frame from a short video. It exposes cataract
+and AMD vision profiles with zoom (放大倍率), contrast (對比度), text sharpening (字體銳利化), display, denoise
+(去除雜訊) and yellow compensation (減黃補償) controls. The medication disclaimer is visible in Mode 2 and
+accompanies OCR text.
 
 ## Evaluation contracts
 

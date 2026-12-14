@@ -21,7 +21,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     with gr.Row():
         scene_button = gr.Button("\u8f09\u5165\u793a\u7bc4\u5834\u666f", variant="primary", scale=0)
         scene_status = gr.Textbox(
-            label="\u793a\u7bc4\u5834\u666f", value="\u5c07\u793a\u7bc4\u7167\u7247\u52a0\u5165\u672c\u6a5f\u7d00\u9304\uff0c\u518d\u8a66\u8457\u63d0\u554f\u3002", interactive=False,
+            label="\u793a\u7bc4\u5834\u666f", value="\u5c07\u793a\u7bc4\u7167\u7247\u52a0\u5165\u9019\u53f0\u96fb\u8166\u7684\u7d00\u9304\uff0c\u518d\u8a66\u8457\u63d0\u554f\u3002", interactive=False,
         )
     gr.Markdown("\u7167\u7247\u4f86\u6e90\uff1aWikimedia Commons\uff08CC\uff0f\u516c\u6709\u9818\u57df\uff09\u3002\u4f5c\u8005\u8207\u6388\u6b0a\uff1a`tests/fixtures/mode1/web/SOURCES.md`")
 

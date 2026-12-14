@@ -66,7 +66,7 @@ def test_submit_photo_saves_and_indexes_decoded_bgr(store: MemoryStore, rgb: np.
     assert sighting.snapshot.path.parent == store.directory
     assert rows == reopened.recent_sightings()
     assert rows[0][:2] == [CUP.label, "kitchen"]
-    assert rows[0][3:] == ["\u7167\u7247\u767b\u9304", "91%"]
+    assert rows[0][3:] == ["\u7167\u7247\u4e0a\u50b3", "91%"]
 
     # JPEG rounding may shift a channel by a few levels. Inference sees the stored decode exactly.
     detector.detect.assert_called_once()
@@ -88,7 +88,7 @@ def test_recent_sightings_only_shows_latest_row_per_item(store: MemoryStore) -> 
         store.record(snapshot, [detection])
 
     assert LocalBackend(store).recent_sightings() == [
-        [CUP.label, "kitchen", now.astimezone().strftime("%m/%d %H:%M:%S"), "\u7167\u7247\u767b\u9304", "91%"],
+        [CUP.label, "kitchen", now.astimezone().strftime("%m/%d %H:%M:%S"), "\u7167\u7247\u4e0a\u50b3", "91%"],
         [KEYS.label, "desk", camera_keys.taken_at.astimezone().strftime("%m/%d %H:%M:%S"), "\u651d\u5f71\u6a5f", "75%"],
     ]
 

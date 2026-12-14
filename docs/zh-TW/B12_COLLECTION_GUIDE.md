@@ -33,9 +33,10 @@
 - [ ] **病歷號**、健保卡號、看診流水號等個人識別碼已完全實體遮蔽。
 - [ ] **電話號碼與住址**已完全實體遮蔽。
 - [ ] **條碼與 QR Code**（凡可能編碼病患或個人資訊者）已完全實體遮蔽。
+- [ ] **畫面中無未同意的路人或人臉**（若有入鏡須立即裁切或重拍）。
 - [ ] 確認標註 CSV 中的 `redacted_checked` 欄位僅在完成上述檢核後才填寫 **`yes`**（凡非 `yes` 者，[`scripts/build_manifest.py`](../../scripts/build_manifest.py) 一律阻擋建置）。
 
-> **用藥安全提醒**：模式二僅提供低視能視覺放大與對比增強，不會判讀處方內容；應用程式中所有 OCR 朗讀輸出皆強制附帶「僅供參考，以藥師說明為準」，不得視為用藥劑量指示。
+> **用藥安全提醒**：模式二僅提供低視能視覺放大與對比增強，不會判讀處方內容；應用程式中所有 OCR 文字辨識輸出皆強制附帶「僅供參考，以藥師說明為準」，不得視為用藥劑量指示。
 
 ---
 
@@ -47,9 +48,9 @@
 - **雜湊前清除 EXIF／GPS（`A-005`）：** 計算雜湊與 `init-labels` 前，須先透過 `scripts/build_manifest.py sanitize` 將照片依旋轉標籤重編碼並剝除 EXIF／GPS／XMP；驗證器會拒絕仍含 EXIF 之原始照片。
 - **零路人與人臉入鏡**：
   - 畫面中**禁止出現任何未同意者之人臉或旁觀者**；若不慎入鏡，須立即刪除並重拍。
-- **原始照片與側錄檔存放位置**：
+- **原始照片與伴隨對照檔存放位置**：
   - 所有 sanitized 原始照片僅存放於本機 `data/raw/<session>/`（受 `.gitignore` 排除，絕不提交至 git），組員間請透過本組私人雲端硬碟共享。
-  - `data/private/` 用於存放真實非模擬 `drug_bag` 的 `--ground-truth-sidecar` JSON 側錄檔（`split.csv` 僅留存 `sha256:<64hex>`）以及由 `data/raw/` 衍生之影像（`ensure_safe_derived_output`，`A-007`）。
+  - `data/private/` 用於存放真實非模擬 `drug_bag` 的 `--ground-truth-sidecar` JSON 伴隨對照檔（sidecar）（`split.csv` 僅留存 `sha256:<64hex>`）以及由 `data/raw/` 衍生之影像（`ensure_safe_derived_output`，`A-007`）。
   - 若有組員或志願者撤回同意，依 [`DATA_POLICY.md`](DATA_POLICY.md) 立即自 `data/raw/`、`data/private/` 與私人雲端刪除檔案、以新清單移除對應列，並於 `PROGRESS.md` 留下紀錄。
 
 ---
@@ -120,8 +121,8 @@ data/raw/
 
 ```powershell
 conda run -n findsee --no-capture-output python scripts/build_manifest.py sanitize `
-  --raw-dir work/tmp/unsanitized_raw `
-  --out-dir data/raw
+  --input-dir work/tmp/unsanitized_raw `
+  --output-dir data/raw
 ```
 
 ### 步驟 1：產生標註範本 CSV（`init-labels`）
@@ -147,7 +148,7 @@ conda run -n findsee --no-capture-output python scripts/build_manifest.py init-l
 | `sha256` | 自動產生 | 64 字元小寫十六進位雜湊值（若清空則建置時自動重算；若留存須與檔案一致） |
 | `consent` | **必填** | 限填代碼：`self`、`resident-spoken` 或 `mockup`（真實姓名另置庫外同意紀錄冊，`A-004`） |
 | `size_band` | **必填** | 限填 `small`、`medium` 或 `large` |
-| `ground_truth` | **必填** | 目標區域正確文字（UTF-8 繁體中文，不可留白；真實 `drug_bag` 請搭配側錄檔） |
+| `ground_truth` | **必填** | 目標區域正確文字（UTF-8 繁體中文，不可留白；真實 `drug_bag` 請搭配伴隨對照檔） |
 | `doc_type` | 選填 | 限填 `drug_bag`、`appointment_slip`、`menu`、`price_tag`、`other` |
 | `redacted_checked` | **必填** | 完成實體遮蔽檢核後方可填 `yes`（其他值皆會被阻擋） |
 | `target_in_crop` | 選填 | 限填 `true`、`false` 或 `unknown` |
@@ -195,10 +196,20 @@ conda run -n findsee --no-capture-output python scripts/build_manifest.py check-
      --manifest data/manifests/split.csv `
      --split dev `
      --condition amd `
-     --denoisers 'median,bilateral' `
+     --preset amd `
+     --tier E1 `
+     --write-record
+
+   conda run -n findsee --no-capture-output python eval/eval_mode2_ocr.py `
+     --manifest data/manifests/split.csv `
+     --split dev `
+     --condition cataract `
+     --preset cataract `
      --tier E1 `
      --write-record
    ```
+
+   `--write-record` 會在 `work/results/` 寫入下一步要讀取的 JSON 紀錄。若改用 `--denoisers 'median,bilateral'` 在同一次執行中比較降噪方式，該紀錄會包含多個變體，餵給 `eval/dev_pilot.py` 時請加上 `--variant <變體名稱>` 指定其中一個。
 
 2. **執行 `A-009` 開發先導停損／擴充稽核（[`eval/dev_pilot.py`](../../eval/dev_pilot.py)，零寫入、零個資）**：
 

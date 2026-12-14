@@ -1,9 +1,9 @@
-# Mode 2 展示與評測操作手冊（Part C + `eval/`）
+# Mode 2 展示與評估操作手冊（Part C + `eval/`）
 
 > **繁體中文閱讀版（僅供組員與訪客參考）**｜[English original](../project/MODE2_DEMO_GUIDE.md)｜[繁體中文入口](../../README.zh-TW.md)｜[文件總覽](README.md)
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
-本手冊為在專案程式碼儲存庫（repo）工作目錄中執行 Mode 2（`findsee.mode2`）、`"放大看"` 偵測框交接流程，以及 Mode 2 評測與診斷腳本的快速操作指南。
+本手冊為在專案程式碼儲存庫（repo）工作目錄中執行 Mode 2（`findsee.mode2`）、「放大看」偵測框交接流程，以及 Mode 2 評估與診斷腳本的快速操作指南。
 
 ---
 
@@ -62,7 +62,7 @@ conda run -n findsee --no-capture-output python -m findsee.mode2 photo `
 
 ---
 
-## 4. Mode 1 -> Mode 2 `"放大看"` 偵測框交接（`findsee.mode2.roi`）
+## 4. Mode 1 -> Mode 2「放大看」偵測框交接（`findsee.mode2.roi`）
 
 供 Part D 的 `app.main`（`B-13`）將 Mode 1 的 `Sighting` 偵測框 `(x1, y1, x2, y2)` 交接給 Mode 2 進行影像增強，避免複製越界錯誤或對原本就緊貼目標的框重複裁切：
 
@@ -87,7 +87,7 @@ enhanced_roi, clamped_box = enhance_roi(
 
 ---
 
-## 5. 評測與零個人識別資訊（Zero-PII）診斷 CLI 速查表
+## 5. 評估與零個人識別資訊（Zero-PII）診斷 CLI 速查表
 
 PowerShell 注意事項：**以逗號分隔的參數值務必加上引號**（例如 `'raw,amd'`、`'none,median,bilateral'`），避免 PowerShell 將其拆分為陣列而非單一字串。
 
@@ -150,17 +150,17 @@ conda run -n findsee --no-capture-output python eval/bench_mode2_camera.py --cam
 
 ---
 
-## 6. 互動式 Part D 應用程式外殼（`python -m findsee.app`，`B-13`）
+## 6. 互動式 Part D 整合網頁介面（`python -m findsee.app`，`B-13`）
 
-啟動整合式 Gradio 6 網頁外殼，結合 Mode 1（提問／框選偵測結果與展示用替代後端）與一鍵 `"放大看"` ROI 交接至 Mode 2（圖片上傳、視覺模式選擇器與參數滑桿，以及附帶 `「僅供參考，以藥師說明為準」` 的用藥安全 PP-OCR 朗讀／辨識輸出）。
+啟動整合式 Gradio 6 網頁介面，結合 Mode 1（預設 `--mode1 local` 本機照片／短影片偵測、「我的物品」登記與框選查詢；不需下載權重時請加 `--mode1 demo`）與一鍵「放大看」ROI 交接至 Mode 2（圖片上傳或從短影片擷取畫面、視覺模式選擇器與參數滑桿，以及附帶「僅供參考，以藥師說明為準」的用藥安全 PP-OCR 文字辨識輸出）。
 
 ```powershell
 $env:PYTHONPATH = "src;."
-# Build and launch locally on http://127.0.0.1:7860:
+# 本機啟動（http://127.0.0.1:7860；預設 --mode1 local，首次啟動會自動下載約 380 MB 模型權重）：
 conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
 
-# Headless smoke check (builds gr.Blocks without starting the HTTP server):
-conda run -n findsee --no-capture-output python -m findsee.app --no-launch
+# 離線無權重冒煙檢查（僅建構介面，不啟動伺服器也不下載權重）：
+conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo --no-launch
 ```
 
 ---

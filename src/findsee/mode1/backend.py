@@ -260,7 +260,8 @@ class LocalBackend:
                 sighting.detection.label,
                 snapshot.location,
                 snapshot.taken_at.astimezone().strftime("%m/%d %H:%M:%S"),
-                "\u7167\u7247\u767b\u9304" if snapshot.camera_id == "web" else "\u651d\u5f71\u6a5f",
+                # Source column: browser photo/video uploads ("web") vs a local camera capture.
+                "\u7167\u7247\u4e0a\u50b3" if snapshot.camera_id == "web" else "\u651d\u5f71\u6a5f",
                 f"{sighting.detection.score:.0%}",
             ])
         return rows

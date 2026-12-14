@@ -35,7 +35,8 @@ def index_demo_scene(backend: LocalBackend) -> str:
 
     # Suggest questions only for items the detector actually saw. Never insert oracle boxes.
     found = "\u3001".join(labels) or "\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1"
-    message = f"\u5df2\u767b\u9304 {len(captures)} \u5f35\u793a\u7bc4\u7167\u7247\u3002\u5075\u6e2c\u7d50\u679c\uff1a{found}\u3002"
+    # "Loaded" (zh-TW) matches the button label; the count is the number of demo photos indexed.
+    message = f"\u5df2\u8f09\u5165 {len(captures)} \u5f35\u793a\u7bc4\u7167\u7247\u3002\u5075\u6e2c\u7d50\u679c\uff1a{found}\u3002"
     if labels:
         # Full-width quotes already separate the examples; no ASCII spaces in zh-TW text.
         examples = "".join(f"\u300c{label}\u5728\u54ea\u88e1\uff1f\u300d" for label in list(labels)[:3])
