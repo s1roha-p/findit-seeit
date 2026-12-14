@@ -93,7 +93,9 @@ def test_detailed_keeps_primary_scores_and_rejects_shifted_duplicates():
 
 def test_synonym_prompts_average_unit_text_features() -> None:
     """synonyms=True replaces txt_feats with renormalised per-item means of the synonyms' embeddings."""
-    import torch
+    # Skip, rather than fail, on the slim CI install (ci/runtime.txt) that has no PyTorch; the averaging
+    # maths runs on real torch tensors, so it is exercised wherever the Mode 1 stack is installed.
+    torch = pytest.importorskip("torch")
 
     model = Mock()
     texts_seen = []
