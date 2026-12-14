@@ -107,3 +107,14 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 - (claude) Applied Gemini MAIN's zh-TW wording review (handoff section 5) with an Opus worker: no raw English
   errors in the browser, plain labels for elders (去除雜訊, 減黃補償, 把握度), zh-TW-only My Items panel, 11 new
   everyday item words. 1531 passed. `change_log/2026-12-13_16-55_part-a-webui-zh-tw-wording.md`.
+
+## 2026-12-14T17:45Z - FindSee CI/CD on free hosted runners (Claude MAIN lead + Codex MAIN + Gemini MAIN, all parts)
+- (claude) Reviewed and implemented the CI starter bundle on branch `ci/findsee` (worktree `work/tmp/ci-wt`, from
+  origin/main 158c0fa; uncommitted, awaiting the user): PR checks on 3 OS (lint, CI unit tests, pytest, UI build,
+  real HTTP check), native amd64 image check, delivery for merges/dispatch/CI-change rehearsals (5 OS, Mode 2 CPU
+  same-runner A/B, native amd64+arm64 images), desktop PyInstaller prototype (Gemini), manual real-model CPU lane
+  (Codex). GHCR publication kept disabled outside `.github/workflows/`. Simulated slim CI install: main 1166 passed;
+  part-a needed one `importorskip` fix (1530 passed, 2 skipped). Codex review: 8 findings, all fixed. Docker,
+  hosted runs and PyInstaller unverified locally. `change_log/2026-12-14_16-59_ci-findsee-pipeline.md`.
+- (claude) Demo finding: Windows reserves TCP 7779-7878 on the lead laptop, so the app cannot bind 7860 today; the
+  real-model app runs fine with `--port 8860` (118 components, 21.4 s).
