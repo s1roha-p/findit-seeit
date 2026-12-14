@@ -1,0 +1,5 @@
+# Install in a separate pip invocation so only this step uses the CPU wheel index.
+# Public version pins also accept the matching +cpu builds on Linux and Windows.
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+torchvision==0.29.2

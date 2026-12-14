@@ -1,0 +1,17 @@
+# Install after tests.txt and torch-cpu.txt, using the default package index.
+# Finish separately with python -m pip install --no-deps ultralytics==8.4.235
+# to keep opencv-contrib-python as the sole cv2 provider (avoid opencv-python).
+# Supply the remaining direct runtime dependencies skipped by --no-deps.
+requests==2.34.2
+psutil==7.2.2
+matplotlib==3.11.2
+polars==2.2.0
+ultralytics-thop==2.2.5
+ultralytics-platform==0.2.5
+nvidia-ml-py==13.620.70
+
+# Pin both the detector's CLIP fork and its text preprocessing dependencies.
+clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40
+ftfy==6.3.1
+regex==2026.12.10
+tqdm==4.70.1

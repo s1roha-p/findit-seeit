@@ -1,0 +1,67 @@
+# FindSee container checks: build the offline demo image NATIVELY (no QEMU emulation) and smoke-test it.
+#
+# Triggers
+# - pull_request to main: Linux amd64 only (required-check name "Demo container on amd64").
+# - workflow_call from findsee-delivery.yml with `revision` and `profile`: amd64 and arm64 on matching
+#   native runners (ubuntu-24.04 / ubuntu-24.04-arm).
+# Nothing is pushed: images get runner-local tags and are discarded with the runner. Registry publication is
+# a separate, disabled-by-default workflow (see ci/README.md). Standard hosted runners only (free, public repo).
+name: FindSee container checks
+"on":
+  pull_request:
+    branches: [main]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened]
+  workflow_call:
+    inputs:
+      revision:
+        description: Full commit SHA to build
+        type: string
+        required: true
+      profile:
+        description: Synthetic CPU timing profile (quick or standard)
+        type: string
+        required: true
+
+# Read-only token; no packages: write anywhere in this workflow.
+permissions:
+  contents: read
+
+# Superseded PR runs are cancelled; called runs get a group unique to the calling run (never displaced).
+concurrency:
+  group: findsee-images-${{ inputs.revision && format('call-{0}', github.run_id) || github.event.pull_request.number || github.sha }}
+  # Boolean on both sides (actionlint types `!inputs.revision && ...` as a string): true only for a PR run,
+  # never for a call (a called run has a non-empty revision even when the caller's event is pull_request).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.revision == '' }}
+
+jobs:
+  build:
+    name: Demo container on ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.revision && '["amd64","arm64"]' || '["amd64"]') }}
+    # Native runner per architecture; ci/docker/smoke.sh refuses a mismatch.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    env:
+      FINDSEE_REVISION: ${{ inputs.revision || github.sha }}  # Commit recorded in the timing report.
+      FINDSEE_RUNNER: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+      PROFILE: ${{ inputs.profile || 'quick' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.FINDSEE_REVISION }}
+          persist-credentials: false
+      - name: Build native image, check offline UI and HTTP, measure synthetic CPU path
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash ci/docker/smoke.sh "$ARCH" "$PROFILE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: container-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: |
+            container-mode2.json
+            image-info.txt
+          if-no-files-found: error
+          retention-days: 14

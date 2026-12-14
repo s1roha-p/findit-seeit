@@ -1,0 +1,20 @@
+# Allow-list for ci/docker/Dockerfile (BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile).
+# Second line of defence after ci/docker/context.py: exclude everything, then re-include only what the
+# Dockerfile copies. Secrets patterns and caches are excluded again at the end in case a rule above matched.
+**
+!requirements.txt
+!ci/
+!ci/runtime.txt
+!ci/launch_demo.py
+!ci/cpu.py
+!src/
+!src/**/
+!src/**/*.py
+!src/**/*.js
+!eval/
+!eval/**/
+!eval/**/*.py
+**/.env
+**/.env.*
+**/*.env
+**/__pycache__/

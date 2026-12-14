@@ -1,0 +1,92 @@
+# FindSee unsigned desktop prototype: one-folder PyInstaller build of the OFFLINE demo, smoke-tested from a
+# clean folder (UI build, then a real loopback HTTP check) and archived (zip on Windows, tar.gz elsewhere).
+# Triggers: manual dispatch for one chosen native host, and PRs to main that change the packaging scripts
+# (builds Windows x64, macOS arm64 and Linux x64 so a packaging change is proven before merge).
+# Not signed or notarized; no installer, no release upload, no secrets. Standard hosted runners only (free on
+# this public repository). Archives are kept for 1 day. Documentation: ci/README.md.
+name: FindSee unsigned desktop prototype
+"on":
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Native build host (one architecture per run)
+        type: choice
+        options: [windows-2025, macos-26, macos-26-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        default: windows-2025
+  pull_request:
+    branches: [main]
+    paths:
+      - ci/package_demo.py
+      - ci/launch_demo.py
+      - ci/serve_check.py
+      - ci/runtime.txt
+      - requirements.txt
+      - src/findsee/app/viewer.js
+      - .github/workflows/findsee-desktop.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  # Cancel superseded PR runs; keep concurrent manual dispatches on different hosts isolated.
+  group: findsee-desktop-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GRADIO_ANALYTICS_ENABLED: "False"
+  HF_HUB_OFFLINE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  package:
+    name: Unsigned desktop demo on ${{ matrix.os }}
+    # Validate manual dispatch os against an explicit allow-list of standard hosted runners.
+    if: >-
+      ${{ github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+      contains(fromJSON('["windows-2025","macos-26","macos-26-intel","ubuntu-24.04","ubuntu-24.04-arm"]'), inputs.os)) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # PRs prove packaging on three standard runners; manual dispatch builds the selected host.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('[{0}]', toJSON(inputs.os)) || '["windows-2025","macos-26","ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            ci/runtime.txt
+            ci/tests.txt
+      - name: Install runtime dependencies and pinned PyInstaller
+        run: python -m pip install -r ci/runtime.txt pyinstaller==6.16.0
+      - name: Verify dependency consistency
+        run: python -m pip check
+      - name: Install libgl1 on Linux only if cv2 import fails
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          if ! python -c "import cv2"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64
+            python -c "import cv2"
+          fi
+      - name: Build and smoke-test unsigned desktop bundle
+        run: python ci/package_demo.py
+      # PR builds are smoke-tested only; archives are kept for manual runs (trusted ref, chosen host).
+      - name: Upload unsigned prototype archive
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-demo-${{ matrix.os }}-${{ github.run_attempt }}
+          path: work/tmp/findsee-native/archives/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
