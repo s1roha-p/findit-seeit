@@ -97,7 +97,10 @@ Mode 2 CPU A/B against the parent commit, quick profile, 3 rounds (E0, identical
 | macos-26 (M1, virtual) | 19.3 / 12.4 | +4.8 % / -12.1 % | none |
 | macos-26-intel (i7-8700B) | 15.6 / 10.4 | +14.1 % / -7.5 % | none |
 
-The macOS noise up to 14 % confirms that the every-round rule is needed.
+The macOS noise up to 14 % in this run looked covered by the every-round rule, but the next rehearsal (8c9a9e7, run
+49352312593) flagged a false +31.8 % "regression" on macos-26 with identical code (rounds +31.8/+32.0/+11.6 %;
+Gemini measured sd 24 % over 60 identical-code macOS rounds). Fixed after Gemini's review: the A/B now always uses the
+standard profile (100 frames) with 4 alternating rounds, and a 15 % threshold on macOS (10 % elsewhere).
 
 Follow-ups:
 - The Linux arm64 CPU name is reported only as `aarch64`, because /proc/cpuinfo has no model name there.
@@ -119,7 +122,12 @@ fork-PR and real merge events. GPU: unsupported in the current torch build.
 Merge-readiness reviews: Codex MAIN `work/codex-main/CI-20261214T1659Z-codex-review/REVIEW2.md` (MERGE; 5
 non-blocking follow-ups, all applied before merge: complete Part A file check in the inference lane, job summary
 renders incomparable series, exact-threshold tolerance, revision and preset settings required, README cost/trust
-notes); Gemini MAIN `work/gemini-main/CI-20261214T1659Z-gemini-desk/REVIEW_PR5.md`. The user waived the
+notes); Gemini MAIN `work/gemini-main/CI-20261214T1659Z-gemini-desk/REVIEW_PR5.md` (MERGE AFTER FIXES: B1 human
+review - waived by the user; B2 A/B false positive and arm64 CPU name "unknown" - standard profile, 4 rounds, 15 %
+on macOS, ARM implementer/part fallback; B3 desktop artifacts and three pip cache keys - archives uploaded only on
+manual runs, one shared cache key; B4 ready_for_review re-runs - trigger removed; follow-ups applied: desktop
+`paths` and GLib, smoke tests write to the probe folder, inference pip cache and GLib. Deferred: dropping ffmpeg or
+using headless OpenCV in the image, desktop archive trimming and compression level, seeding main's caches). The user waived the
 one-member human review for this PR (2026-12-14: "merge it if both reviews pass, team members are not reviewing").
 
 ## Comment discipline
