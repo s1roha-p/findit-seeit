@@ -35,6 +35,16 @@ working, helpers allowed (Codex MAIN, Gemini MAIN).
 Mode 1 CPU E0 (Codex; small, fused, synonyms; 59f1d07 + test fix): synthetic p50 194.2 ms; web p50 230.7 ms,
 p90 376.5 ms; web detailed p50 760.6 ms; init 10-13 s; peak RSS ~2.0 GiB.
 
+## Hosted runs (draft PR #5, https://github.com/s1roha-p/findit-seeit/pull/5)
+
+- Run 1 (0c09254) had two failures: the actionlint expression type and Ubuntu desktop start-up (pkg_resources hook).
+- Run 2 (444ba36), with both fixed, passed **all 24 checks**:
+  - pytest 1166/0 failures on 5 native OS;
+  - amd64 and arm64 images healthy;
+  - desktop bundles on 3 OS;
+  - CPU A/B on 5 OS, none flagged.
+- Details are in the change log's "First hosted runs" section.
+
 ## Next
 
 1. User approves commits (plan in the final report) and the push of `ci/findsee` + a PR to main; the PR itself runs

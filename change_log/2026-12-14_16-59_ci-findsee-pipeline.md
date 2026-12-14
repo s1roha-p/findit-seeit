@@ -1,6 +1,6 @@
 # 2026-12-14_16-59_ci-findsee-pipeline — FindSee CI/CD on free hosted runners (checks, CPU A/B, native images, desktop, inference)
 
-- **Status:** DONE locally; committed on `ci/findsee` and `part-a/mode1` (user-approved 2026-12-14T17:33Z); hosted GitHub runs pending on the draft PR
+- **Status:** DONE locally; committed on `ci/findsee` and `part-a/mode1` (user-approved 2026-12-14T17:33Z); hosted runs on draft PR #5: all 24 checks passed at 444ba36
 - **Agent / part:** claude (lead), codex (patch 05 inference tools; independent review), gemini (patch 04 desktop) / all parts (CI only)
 - **Backlog id:** none (user-assigned CI/CD lead task, starter bundle `work/tmp/FindSee-CI-Handoff`)
 - **Commit(s):** see `git log` on `ci/findsee` (3 ci commits) and `part-a/mode1` (test fix + records)
@@ -74,6 +74,34 @@ ultralytics, CLIP, paddle* (simulates `ci/tests.txt`).
 After the fixes: 15 CI unit tests pass; plan-job shell logic simulated for 6 scenarios (stubbed gh/jq), all correct;
 A/B rerun (identical code) median -0.8 % / -2.9 %, none flagged. Still unverified: per-frame raw samples (the
 benchmark does not emit them), real fork-merge payloads, desktop archive sizes.
+
+### First hosted runs (draft PR #5)
+- Run 1 (0c09254): two failures, fixed in 444ba36. actionlint typed `!inputs.revision && ...` in
+  `cancel-in-progress` as a string, so it now compares two booleans. The Ubuntu desktop bundle failed at start-up in
+  PyInstaller's pkg_resources runtime hook (`No module named 'backports'`), so the spec now excludes
+  pkg_resources. Windows and macOS desktop builds had already passed.
+- Run 2 (444ba36): **all 24 checks passed** (delivery run 49350485719).
+  - pytest 1166 tests, 0 failures on ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-26 and
+    macos-26-intel.
+  - Native images: amd64 is 1.10 GB, built in 47 s; arm64 is 0.99 GB, built in 38 s. Both run as user
+    10001:10001, are healthy with no network, and serve `/config`.
+  - Desktop bundles pass the UI-build and HTTP checks on Windows, macOS arm64 and Linux.
+
+Mode 2 CPU A/B against the parent commit, quick profile, 3 rounds (E0, identical Mode 2 code on both sides):
+
+| Runner | Median ms, amd / cataract | A/B median change, amd / cataract | Flagged |
+|---|---|---|---|
+| ubuntu-24.04 (EPYC 9V74) | 8.4 / 5.9 | -0.3 % / +0.3 % | none |
+| ubuntu-24.04-arm | 12.2 / 8.5 | +1.0 % / -0.9 % | none |
+| windows-2025 (EPYC 9V45) | 8.3 / 6.1 | -4.8 % / -3.3 % | none |
+| macos-26 (M1, virtual) | 19.3 / 12.4 | +4.8 % / -12.1 % | none |
+| macos-26-intel (i7-8700B) | 15.6 / 10.4 | +14.1 % / -7.5 % | none |
+
+The macOS noise up to 14 % confirms that the every-round rule is needed.
+
+Follow-ups:
+- The Linux arm64 CPU name is reported only as `aarch64`, because /proc/cpuinfo has no model name there.
+- The images are about 1 GB, mostly ffmpeg, gradio and OpenCV.
 
 ## Interfaces touched
 none (CI reads the app through `findsee.app.main._build_parser/main` and existing eval CLIs).
