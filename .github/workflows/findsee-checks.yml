@@ -28,7 +28,9 @@ permissions:
 # the calling run (github.run_id), so they never cancel or displace each other.
 concurrency:
   group: findsee-checks-${{ inputs.revision && format('call-{0}', github.run_id) || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ !inputs.revision && github.event_name == 'pull_request' }}
+  # Boolean on both sides (actionlint types `!inputs.revision && ...` as a string): true only for a PR run,
+  # never for a call (a called run has a non-empty revision even when the caller's event is pull_request).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.revision == '' }}
 
 env:
   PYTHONUTF8: "1"                     # UTF-8 file and console I/O on every OS (Windows defaults to cp1252).

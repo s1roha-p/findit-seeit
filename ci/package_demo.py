@@ -184,7 +184,9 @@ def render_spec(root: Path, app_name: str = APP_NAME) -> str:
         "    hookspath=[],",
         "    hooksconfig={},",
         "    runtime_hooks=[],",
-        "    excludes=[],",
+        # pkg_resources is unused by the app; its PyInstaller runtime hook imports setuptools' vendored
+        # jaraco.context, which fails on current setuptools ("No module named 'backports'", first hosted run).
+        "    excludes=['pkg_resources'],",
         "    noarchive=False,",
         "    module_collection_mode={",
         "        'gradio': 'py',",

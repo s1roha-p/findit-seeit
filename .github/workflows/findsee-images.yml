@@ -29,7 +29,9 @@ permissions:
 # Superseded PR runs are cancelled; called runs get a group unique to the calling run (never displaced).
 concurrency:
   group: findsee-images-${{ inputs.revision && format('call-{0}', github.run_id) || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ !inputs.revision && github.event_name == 'pull_request' }}
+  # Boolean on both sides (actionlint types `!inputs.revision && ...` as a string): true only for a PR run,
+  # never for a call (a called run has a non-empty revision even when the caller's event is pull_request).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.revision == '' }}
 
 jobs:
   build:
