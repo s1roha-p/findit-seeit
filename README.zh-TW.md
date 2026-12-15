@@ -1,105 +1,44 @@
-# FindSee — 幫長輩找得到也看得清（繁體中文入口）
+# FindSee — 幫長輩找得到也看得清
 
-[English](README.md)｜[繁體中文完整文件總覽](docs/zh-TW/README.md)｜[儲存庫資料夾導覽](docs/zh-TW/REPO_GUIDE.md)
+**幫長輩找到東西、看清小字的居家小幫手。**
+[English](README.md)｜[開發者指南](docs/zh-TW/DEVELOPMENT.md)｜[繁體中文文件總覽](docs/zh-TW/README.md)
 
-> **閱讀對象聲明（僅供組員、授課教師、助教與訪客參考）：**
-> 本入口頁面與 `docs/zh-TW/` 底下的繁體中文文件僅供**人工閱讀與團隊對齊**使用。
-> AI 開發代理（Claude Code、Codex、Gemini CLI / Antigravity）與安全檢查鉤子仍以英文原版文件（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`AGENT_ADVISOR.md` 及 `docs/project/`）為唯一權威規範，不會依賴中文鏡像版運作。
+FindSee 是《多媒體技術概論》的期末專題。它在一般筆電上就能執行，照片和錄音都只留在這台電腦。共有兩種模式：
 
----
+- **模式一・找東西：** 系統會檢查常放東西的地方所拍的照片或短影片，找出七種日常物品：老花眼鏡、藥袋、遙控器、鑰匙、錢包、手機和杯子。問「遙控器在哪裡？」，FindSee 會說出最後一次在哪裡、什麼時候看到它，並顯示框出物品的照片。「我的物品」可以用一至三張近照記住某一件特定物品。另有可選用的語音版本，可以直接開口問，並用語音回答。
+- **模式二・看得清：** 智慧放大鏡，針對白內障或黃斑部病變的眼睛調整畫面：裁切放大、去除雜訊、加強局部對比、銳利化，再以高對比或色彩補償的方式顯示，方便看清藥袋、看診單和菜單上的小字。按「放大看」可以把模式一框出的物品直接送到放大鏡。
 
-## 專案簡介
+## 試用方式
 
-《多媒體技術概論》（*Introduction to Multimedia Technology*）期末專題：**FindSee — 雙模式居家高齡輔助系統**。
-
-- **Mode 1 · 找東西（外接視覺記憶）：** 在家中常見放置物品的位置定時拍攝快照，搭配開放詞彙物件偵測與「最後一次看到（`last_seen`）」記憶庫。長輩以語音發問（「我的老花眼鏡在哪裡？」），系統以簡短繁體中文語音回答（「在客廳茶几上，遙控器左邊」），並顯示框出目標物品的照片。
-- **Mode 2 · 看得清（智慧放大鏡）：** 針對白內障與黃斑部病變（AMD）對影像進行視覺預補償——依序執行裁切放大、降噪、CLAHE 局部對比強化、雙立方插值放大、非銳化遮罩（Unsharp Mask）銳化，以及二擇一的最終顯示模式（高對比黃黑自適應二值化 `binary_dark`，或抗泛黃藍通道增益色彩預補償 `color_precomp`）——協助長輩看清藥袋、看診單與菜單上的小字。
-
-**專題組員：** 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒（Part A–D 分工定義見 [WORK_SPLIT.md](docs/zh-TW/WORK_SPLIT.md)，各組員認領欄位 `D7` 待確認）。
-
----
-
-## 目前開發進度（2026-12-15，`main`）
-
-- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，已完成程式測試，實際語音引擎尚未在組員電腦驗證）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`），以及評估與資料蒐集工具（`eval/`、`scripts/`）。
-- **待完成：** Part B 實際語音引擎驗證與錄音資料、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](PROGRESS.md) 與 [work/BACKLOG.md](work/BACKLOG.md)）。
-
----
-
-## 繁體中文文件一覽表
-
-全部 16 份 `docs/project/` 英文核心文件皆已提供完整的繁體中文對照版，外加總覽與資料夾指南：
-
-| 繁體中文文件 | 英文原版 | 內容說明 |
-|---|---|---|
-| [繁體中文文件總覽](docs/zh-TW/README.md) | — | 依讀者身分（訪客、組員、簡報與評估、AI 協作）分類的導覽索引 |
-| [儲存庫資料夾導覽](docs/zh-TW/REPO_GUIDE.md) | 各資料夾 `README.md` | `src/`、`eval/`、`tests/`、`scripts/`、`data/`、`work/`、`advisor/` 與即時追蹤檔閱讀教學 |
-| [期中提案審查](docs/zh-TW/PROPOSAL_REVIEW.md) | [PROPOSAL_REVIEW.md](docs/project/PROPOSAL_REVIEW.md) | 簡報問題分級（H1–H5 / M1–M5 / L1–L3）、決策項目（D1–D6）與期末 Demo 範圍 |
-| [四部分分工與時程](docs/zh-TW/WORK_SPLIT.md) | [WORK_SPLIT.md](docs/project/WORK_SPLIT.md) | Part A–D 各自負責範圍、交付項目、完成條件與第 1–4 週時程表 |
-| [系統架構與函式介面](docs/zh-TW/ARCHITECTURE.md) | [ARCHITECTURE.md](docs/project/ARCHITECTURE.md) | 端到端資料流、套件目錄結構、共用型別、共用設定、函式契約與評估契約 |
-| [評估協定（證據標準）](docs/zh-TW/EVALUATION_PROTOCOL.md) | [EVALUATION_PROTOCOL.md](docs/project/EVALUATION_PROTOCOL.md) | E0–E2 證據層級、session 切分規則、Mode 1/2 指標定義與結果 JSON 格式 |
-| [Mode 2 統計評估計畫書](docs/zh-TW/MODE2_EVAL_BRIEF.md) | [MODE2_EVAL_BRIEF.md](docs/project/MODE2_EVAL_BRIEF.md) | 凍結版 AMD 主要驗證家族（FWER `<= 0.05`）、`B-12` 試行 1–7 號決策表與 `A-007` 探針 |
-| [Mode 2 Demo 與評估操作手冊](docs/zh-TW/MODE2_DEMO_GUIDE.md) | [MODE2_DEMO_GUIDE.md](docs/project/MODE2_DEMO_GUIDE.md) | PowerShell 環境設定、即時相機、靜態照片 OCR、`「放大看」`、CLI 與 Gradio App 啟動指令 |
-| [模式一拍照與框選指南](docs/zh-TW/MODE1_PHOTO_GUIDE.md) | [MODE1_PHOTO_GUIDE.md](docs/project/MODE1_PHOTO_GUIDE.md) | `B-01` 團隊自拍七類物品的構圖、隱私檢查、場次分組與框選／評估指令 |
-| [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md) | 無（英文設定摘要見 [ENVIRONMENT.md](docs/project/ENVIRONMENT.md)） | 選用的語音查詢（`python -m findsee.mode1 --voice`）：安裝、開發集評估與兩分鐘展示流程 |
-| [B-12 實地資料蒐集與清單建置操作指南](docs/zh-TW/B12_COLLECTION_GUIDE.md) | [B12_COLLECTION_GUIDE.md](docs/project/B12_COLLECTION_GUIDE.md) | B-12 實地拍攝流程、個資遮罩、同意書、字級分組、工作階段切分與就緒稽核指南 |
-| [簡報修訂檢核表與 USR 範本](docs/zh-TW/DECK_FIXES_AND_USR_DRAFT.md) | [DECK_FIXES_AND_USR_DRAFT.md](docs/project/DECK_FIXES_AND_USR_DRAFT.md) | `B-16` 簡報用語修正對照與 `B-15` USR 利害關係人暨實測成效填寫範本 |
-| [資料隱私與用藥安全政策](docs/zh-TW/DATA_POLICY.md) | [DATA_POLICY.md](docs/project/DATA_POLICY.md) | 同意與去識別化規則、資料存放位置、雲端 VLM 上傳限制、用藥警語與資料撤回 |
-| [開發環境與套件說明](docs/zh-TW/ENVIRONMENT.md) | [ENVIRONMENT.md](docs/project/ENVIRONMENT.md) | `conda findsee`／`.venv`、已驗證套件版本、模型快取目錄與環境變數名稱清單 |
-| [Claude Code 安全防護與限制](docs/zh-TW/HOOKS.md) | [HOOKS.md](docs/project/HOOKS.md) | 開發防護鉤子（R4–R10、git 詢問 R6）攔截範圍、誤判解法與自我測試方式 |
-| [多代理編排與協作方法](docs/zh-TW/ORCHESTRATION_METHOD.md) | [ORCHESTRATION_METHOD.md](docs/project/ORCHESTRATION_METHOD.md) | MAIN 總控與工作代理分工、階段生命週期、平行雙編排與整合驗證流程 |
-| [研究顧問章程：Claude Mythos](docs/zh-TW/RESEARCH_ADVISOR.md) | [RESEARCH_ADVISOR.md](docs/project/RESEARCH_ADVISOR.md) | 機制設計、對抗審查與關鍵安全漏洞審查顧問的角色規範與委託題目 |
-| [理論研究顧問章程：Codex Astra](docs/zh-TW/RESEARCH_ADVISOR_CODEX.md) | [RESEARCH_ADVISOR_CODEX.md](docs/project/RESEARCH_ADVISOR_CODEX.md) | 統計設計、數學推導與文獻綜合研究顧問的角色規範、產出標準與查驗義務 |
-| [效能最佳化研究顧問章程：Gemini 前沿模型](docs/zh-TW/RESEARCH_ADVISOR_GEMINI.md) | [RESEARCH_ADVISOR_GEMINI.md](docs/project/RESEARCH_ADVISOR_GEMINI.md) | 演算法複雜度、程式碼最佳化、記憶體效率、快取命中、I/O 效率與儲存複雜度研究顧問（Gemini Carbon / Neon）的角色規範、報告型態與 MAIN 實測義務 |
-
----
-
-## 快速上手指令（Windows PowerShell）
-
-### 1. 啟動統一互動介面（Gradio App Shell）
+需要 Python 3.11（團隊使用名為 `findsee` 的 conda 環境）。在 Windows PowerShell 中進入專案資料夾後執行：
 
 ```powershell
+conda create -n findsee python=3.11
+conda activate findsee
+python -m pip install -r requirements.txt
 $env:PYTHONPATH = "src;."
-conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
+python -m findsee.app --mode1 demo --port 7860
 ```
 
-接著開啟 http://127.0.0.1:7860。
+開啟 <http://127.0.0.1:7860>。`demo` 選項使用內建的模式一範例，不需要下載模型。macOS 或 Linux 請改用 `export PYTHONPATH=src:.`。如果連接埠已被占用或保留（部分 Windows 筆電會保留 7779–7878），請換一個，例如 `--port 8860`。
 
-- **模式一（找東西）**：上傳照片或短影片，填寫地點並儲存，再詢問物品在哪裡。想快速試用，可按「載入示範場景」後問「遙控器在哪裡」。「我的物品」可登記一至三張近照，找出某一件特定物品。畫面上的百分比只用來排序，不代表答對的機率。
-- **模式二（智慧放大鏡）**：上傳圖片，或從短影片擷取一張畫面，再進行增強。
-- 第一次啟動會下載模式一的模型權重（約 380 MB）。若無法偵測，請執行 `python scripts/fetch_mode1_weights.py --check`。沒有權重時可加上 `--mode1 demo`（模式一只用內建範例，不能上傳）。其他選項見 `python -m findsee.app --help`，詳細說明見[環境設定](docs/zh-TW/ENVIRONMENT.md)。
-- 請只使用經同意、沒有人物與個資的圖片。上傳的檔案只會留在這台電腦。
+- **模式一：** 按快速查詢按鈕，或輸入「遙控器在哪裡」，再按「放大看」放大框出的物品。
+- **模式二：** 按「載入示範藥袋」或上傳圖片，選擇視覺模式後按「增強影像」。
 
-### 2. 執行單元與契約測試
+要使用真正的照片與影片偵測，需要另外安裝模式一偵測器（PyTorch、YOLO-World 和 CLIP，第一次啟動會下載約 380 MB 的模型權重），請見[環境設定](docs/zh-TW/ENVIRONMENT.md)。語音版本的說明見 [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md)。
 
-```powershell
-conda run -n findsee --no-capture-output pytest -q
-```
+## 隱私與安全
 
-### 3. Mode 2 靜態圖片增強與即時相機試跑
+- 照片、影片和錄音都只留在執行 FindSee 的電腦上，不會上傳；語音辨識與語音回答也都在這台電腦上執行。
+- 請只使用經過同意、沒有人臉或個人資料的圖片。
+- 模式二只讓文字更容易看清楚，不會解讀處方內容；用藥問題請務必詢問藥師或醫師。
 
-```powershell
-$env:PYTHONPATH = "src;."
-# 靜態合成藥袋小字卡增強並執行 PP-OCR（結果自動附上用藥警語）
-conda run -n findsee --no-capture-output python -m findsee.mode2 photo `
-  --input tests/fixtures/mode2_zh_synth/small_01.png `
-  --output work/tmp/demo_out.png `
-  --preset amd --denoise bilateral --ocr
+## 目前進度（2026-12-15）
 
-# 即時相機放大鏡（需接上可用的攝影機；影像僅留存記憶體，不寫入硬碟）
-conda run -n findsee --no-capture-output python -m findsee.mode2 live --preset cataract
-```
+兩種模式與網頁介面都已可使用，並在 Windows、macOS 和 Linux 上自動測試。仍在進行：用團隊自己拍的照片和真人閱讀測試評估偵測與可讀性、在組員電腦上驗證語音版本，以及期末簡報。每日進度紀錄見 [PROGRESS.md](PROGRESS.md)（英文）。
 
----
+## 專題組員
 
-## 即時進度與追蹤紀錄（英文原件）
+賴聲愷・潘仲奇・廖彥翔・邱廷軒。分工見[四部分分工與時程](docs/zh-TW/WORK_SPLIT.md)。
 
-下列檔案在每次開發回合都會即時更新，建議直接點選閱讀：
-
-- **專案進度敘事：** [PROGRESS.md](PROGRESS.md)（最新開發里程碑、測試數量與實測紀錄 ID）
-- **待辦事項與團隊決策：** [work/BACKLOG.md](work/BACKLOG.md)（`D1`–`D8`、`B-01`–`B-18`、`V-1`/`R-1`/`T-1`–`T-7`/`P-1`–`P-5` 狀態表）
-- **檔案與裝置認領看板：** [work/WORKBOARD.md](work/WORKBOARD.md)（進行中與已釋放的工作認領）
-- **套件版本鎖定：** [requirements.txt](requirements.txt)
-- **變更紀錄：** `change_log/` 目錄（每次邏輯變更皆對應一份紀錄檔）
-
-> **安全提醒：** 切勿將 `.env`、`data/raw/` 原始照片／錄音、下載的模型權重，或含有人臉與個人資料的影像提交至 Git（詳見 [DATA_POLICY.md](docs/zh-TW/DATA_POLICY.md)）。
+組員與開發者請從[開發者指南](docs/zh-TW/DEVELOPMENT.md)開始。

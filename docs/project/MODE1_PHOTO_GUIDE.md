@@ -10,7 +10,7 @@ Rules it follows: [`DATA_POLICY.md`](DATA_POLICY.md) (privacy, storage) and
 (boxes) and [`eval/eval_mode1_detect.py`](../../eval/eval_mode1_detect.py) (recall and precision per item).
 
 Photos are not needed to try the app: `python -m findsee.app` accepts an uploaded photo or short video in Mode 1
-(see `README.md`). This guide is only for the measured evaluation.
+(see `DEVELOPMENT.md`). This guide is only for the measured evaluation.
 
 ---
 

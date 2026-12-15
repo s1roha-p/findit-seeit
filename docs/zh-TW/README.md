@@ -1,6 +1,6 @@
 # FindSee 繁體中文文件總覽
 
-[回到繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)｜[English Docs (`docs/project/`)](../project/PROPOSAL_REVIEW.md)｜[English Root (`README.md`)](../../README.md)
+[回到繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)｜[開發者指南 (DEVELOPMENT.md)](DEVELOPMENT.md)｜[English Docs (`docs/project/`)](../project/PROPOSAL_REVIEW.md)｜[English Root (`README.md`)](../../README.md)
 
 > **人工閱讀專用說明：**
 > 本目錄（`docs/zh-TW/`）的所有繁體中文文件皆是為了讓專題組員、授課教師、助教與訪客能夠無障礙快速閱讀而建立的完整鏡像。
@@ -12,12 +12,13 @@
 
 ### 1. 新訪客／老師／助教：快速了解專案與現況
 
-- **[繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)** — 專題目標、Mode 1 與 Mode 2 介紹、目前完成進度（`part-a/mode1`）與啟動方式。
+- **[繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)** — 給訪客的專題介紹：兩種模式在做什麼、如何試用、隱私與安全、目前進度。
 - **[期中提案審查 (PROPOSAL_REVIEW.md)](PROPOSAL_REVIEW.md)** — 期中 Canva 簡報「多媒體報告」的逐項體檢、風險分級（`H1`–`H5`、`M1`–`M5`、`L1`–`L3`）與建議定案方向。
 - **[專案進度敘事 (PROGRESS.md，英文即時紀錄)](../../PROGRESS.md)** — 從創庫至今每一個開發回合的成果、證據與紀錄編號。
 
 ### 2. 組員認領分工、開發架構與資料規範
 
+- **[開發者指南 (DEVELOPMENT.md)](DEVELOPMENT.md)** — 開發進度、開發流程、常用指令、全部文件一覽表與即時追蹤檔（英文版見根目錄 `DEVELOPMENT.md`）。
 - **[四部分分工與時程 (WORK_SPLIT.md)](WORK_SPLIT.md)** — Part A（尋物視覺與記憶）、Part B（語音互動與推理）、Part C（低視能影像增強）、Part D（整合、評估與成果）的責任範圍、交付項目與四週時程。
 - **[系統架構與函式介面 (ARCHITECTURE.md)](ARCHITECTURE.md)** — 端到端資料流圖、完整檔案樹、共用型別（`types.py`）、共用設定（`config.py`）、各模組函式契約與 `eval/` 評估介面。
 - **[開發環境與套件說明 (ENVIRONMENT.md)](ENVIRONMENT.md)** — `conda findsee`／`.venv` 建立方式、已驗證套件清單（含 `gradio==6.32.0` 與 `paddleocr==3.7.0`）、模型快取路徑與環境變數名稱。

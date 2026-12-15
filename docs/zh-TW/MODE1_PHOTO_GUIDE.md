@@ -4,7 +4,7 @@
 
 依循的規則：[`DATA_POLICY.md`](DATA_POLICY.md)（隱私、存放）與 [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md)（分組、證據等級）。工具：[`scripts/annotate_mode1.py`](../../scripts/annotate_mode1.py)（框選）與 [`eval/eval_mode1_detect.py`](../../eval/eval_mode1_detect.py)（各物品召回率與精確率）。
 
-只是想試用 App 不需要拍照：`python -m findsee.app` 的模式一可以直接上傳照片或短影片（見 `README.zh-TW.md`）。本指南只用於正式量測。
+只是想試用 App 不需要拍照：`python -m findsee.app` 的模式一可以直接上傳照片或短影片（見[開發者指南](DEVELOPMENT.md)）。本指南只用於正式量測。
 
 ---
 

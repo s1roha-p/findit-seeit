@@ -109,6 +109,17 @@ Part A UI wording.
     without waiting).
 - Local suite after the docs commit: 1562 passed, 1 skipped.
 
+## README split: visitors vs developers (user request, 2026-12-15)
+
+- `README.md` and `README.zh-TW.md` are now visitor pages: what FindSee does, how to try it (`--mode1 demo`, no
+  model download), privacy and medication safety, status in plain words, team.
+- New `DEVELOPMENT.md` (English) and `docs/zh-TW/DEVELOPMENT.md` hold the developer material moved from the old
+  READMEs: status with part details, repository map, getting started and workflow, commands (app, tests, voice,
+  Mode 2 CLI), coding agents, data rules, document table, live tracking files.
+- Pointers updated: `docs/zh-TW/README.md`, `docs/zh-TW/REPO_GUIDE.md` (also its stale "voice pending" lines),
+  both `MODE1_PHOTO_GUIDE.md`. Relative links in the changed files checked: none broken.
+- This also settles the earlier README restructure item (#23 of the 2026-12-14 docs review), now requested.
+
 ## Not verified / rollback
 
 - Live faster-whisper, SAPI/eSpeak output, Ollama and the browser microphone; no consented recordings exist yet.
