@@ -118,6 +118,12 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         uploads = gr.Dropdown(
             label="\u5df2\u4e0a\u50b3\u7684\u7167\u7247", choices=[], value=[], multiselect=True,
         )
+        # Preview of the selected photos (user request 2026-12-15), so the user sees what will be deleted.
+        # Label: \u300c\u9810\u89bd\u9078\u53d6\u7684\u7167\u7247\uff08\u6700\u591a 12 \u5f35\uff09\u300d; captions repeat the list labels. Read-only, click to enlarge.
+        preview = gr.Gallery(
+            label="\u9810\u89bd\u9078\u53d6\u7684\u7167\u7247\uff08\u6700\u591a 12 \u5f35\uff09",
+            columns=3, height=260, object_fit="contain", interactive=False,
+        )
         with gr.Row():
             # Unticked after every deletion and list refresh, so each deletion needs a fresh confirmation.
             confirm_delete = gr.Checkbox(label="\u78ba\u8a8d\u522a\u9664", value=False)
@@ -139,6 +145,19 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     refresh.click(refresh_memory_panel, inputs=[], outputs=[recent, uploads, confirm_delete])
     # A changed selection needs a new confirmation, as in My Items.
     uploads.input(lambda: False, inputs=[], outputs=[confirm_delete])
+
+    def preview_selected(names: list[str] | None) -> list:
+        """Return gallery items for the selected uploads; an empty selection (or any refresh) clears it."""
+        try:
+            return backend.upload_previews(list(names or []))
+        except (OSError, ValueError, sqlite3.Error, cv2.error) as exc:
+            # A preview problem never blocks deleting; the class name goes to the log, no path to the page.
+            _LOGGER.warning("Mode 1 upload preview failed (%s)", type(exc).__name__)
+            return []
+
+    # .change also fires when a refresh or a deletion resets the selection, so the preview never shows a
+    # photo that is no longer selected (or no longer exists).
+    uploads.change(preview_selected, inputs=[uploads], outputs=[preview], show_progress="hidden")
 
     def load_demo_scene() -> tuple:
         """Index the scene on demand and clear stale query and handoff state."""

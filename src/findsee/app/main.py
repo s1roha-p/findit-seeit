@@ -87,7 +87,8 @@ _DENOISE_LABELS = {
 # - Phones (<= 700 px wide): every Gradio row stacks its children into one full-width column in reading
 #   order (controls first, results after), buttons fill the width and are >= 44 px tall (touch target),
 #   media never exceeds the screen and the page cannot scroll sideways. The Mode 1 quick-search row is
-#   the exception: its buttons wrap two per line, with the main ask button on its own full line.
+#   the exception: the ask button and the quick-search list stay side by side (half the width each); so
+#   does the Mode 2 preset row, whose gear (settings) button stays at the radio's right end.
 # - Portrait windows (user request 2026-12-15): any window taller than it is wide (CSS ``orientation:
 #   portrait``, i.e. height >= width) gets the same single-column layout, whatever its width - for example a
 #   rotated 1080x1920 monitor or a tall browser split view. The comma in the media query means "or".
@@ -101,15 +102,39 @@ RESPONSIVE_CSS: str = """
   .gradio-container button { min-height: 44px; }
   .gradio-container .row > button { width: 100% !important; }
   .gradio-container img, .gradio-container video, .gradio-container canvas { max-width: 100%; height: auto; }
-  #mode1-quick-row { flex-direction: row !important; flex-wrap: wrap !important; }
-  #mode1-quick-row > button { flex: 1 1 calc(50% - 8px) !important; width: auto !important; }
-  #mode1-quick-row > button:first-child { flex-basis: 100% !important; }
+  #mode1-quick-row { flex-direction: row !important; flex-wrap: nowrap !important; }
+  #mode1-quick-row > * { width: auto !important; flex: 1 1 50% !important; }
+  #mode2-preset-row { flex-direction: row !important; flex-wrap: nowrap !important; }
+  #mode2-preset-row > * { width: auto !important; }
+  #mode2-preset-row > :first-child { flex: 1 1 auto !important; }
+  #mode2-preset-row > :last-child { flex: 0 0 auto !important; }
 }
 """
 
 # Default CLI host and port values for launching the Gradio HTTP server.
 _DEFAULT_HOST: str = "127.0.0.1"
 _DEFAULT_PORT: int = 7860
+# Hosts that keep the server on this computer; voice (microphone recordings) runs only on these.
+_LOOPBACK_HOSTS: tuple[str, ...] = ("127.0.0.1", "localhost", "::1")
+
+
+def _voice_unavailable_reason() -> str | None:
+    """Return why local speech recognition cannot run here (short ASCII text), or None when it can.
+
+    Checks only what is cheap and certain at startup, without importing or loading the model: the
+    faster-whisper package is installed, and ``findsee.voice.asr.DEFAULT_MODEL`` holds the CTranslate2 weights
+    (``model.bin``), which ``asr`` loads with ``local_files_only=True``. Speech output (Windows SAPI / eSpeak NG)
+    is not probed here: a missing voice engine keeps the text answer and reports it in the voice status.
+    """
+    import importlib.util  # find_spec checks installation without importing faster-whisper (slow)
+
+    if importlib.util.find_spec("faster_whisper") is None:
+        return "faster-whisper not installed; run: python start.py --voice"
+    from findsee.voice.asr import DEFAULT_MODEL  # stdlib-only module; the model path, models/faster-whisper-small
+
+    if not (DEFAULT_MODEL / "model.bin").is_file():
+        return f"Whisper model missing in models/{DEFAULT_MODEL.name}; run: python start.py --voice"
+    return None
 
 
 def _preset_control_values(preset_name: str) -> tuple[float, float, float, str, str, float]:
@@ -131,11 +156,6 @@ def _preset_control_values(preset_name: str) -> tuple[float, float, float, str, 
         str(preset.denoise),
         float(preset.blue_gain),
     )
-
-
-def _quick_button_text(item_label: str) -> str:
-    """Return the visible text of a quick-search button, \u300c\u5feb\u901f\u67e5\u8a62\uff1a<item>\u300d (unchanged wording)."""
-    return f"\u5feb\u901f\u67e5\u8a62\uff1a{item_label}"
 
 
 # zh-TW status line for each QuickItemsError.reason raised when saving the quick-search list.
@@ -241,36 +261,39 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         visible=not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True),
                     )
 
-                # Per-session copy of the quick-search list (list[str], button order); the slot handlers read it.
+                # Per-session copy of the quick-search list (list[str], list order); save/reset replace it.
                 quick_items_state = gr.State(value=list(initial_quick))
-                # Primary query button followed by a fixed pool of MAX_QUICK_ITEMS quick buttons. Slot i shows
-                # entry i of the list and is hidden past the list's end; editing the list only updates the
-                # pool's labels and visibility, so every listener is registered once at build time.
-                # elem_id: RESPONSIVE_CSS lets these buttons wrap two per line on a phone instead of stacking.
+                # Primary query button with the quick-search list right beside it (user request 2026-12-15: one
+                # list next to \u67e5\u8a62\u4f4d\u7f6e instead of one button per item). Picking an entry asks for it at once,
+                # then the list's selection clears so the same entry can be picked again. Its choices are the
+                # editable list below. elem_id: RESPONSIVE_CSS keeps the two side by side on a phone.
                 with gr.Row(elem_id="mode1-quick-row"):
                     mode1_ask_btn = gr.Button(
                         "\u67e5\u8a62\u4f4d\u7f6e",
                         variant="primary",
+                        scale=1,  # narrower than the list: the list holds the longer item names
+                        min_width=120,  # px; keeps the zh-TW label on one line
                     )
-                    # Pool of quick buttons (length MAX_QUICK_ITEMS), in slot order.
-                    quick_buttons: list[gr.Button] = [
-                        gr.Button(
-                            _quick_button_text(initial_quick[slot]) if slot < len(initial_quick) else "",
-                            visible=slot < len(initial_quick),
-                        )
-                        for slot in range(MAX_QUICK_ITEMS)
-                    ]
+                    # \u300c\u5feb\u901f\u67e5\u8a62\u300d list: choices = the session's quick-search items, nothing selected.
+                    quick_pick = gr.Dropdown(
+                        label="\u5feb\u901f\u67e5\u8a62",
+                        choices=list(initial_quick),
+                        value=None,
+                        interactive=True,
+                        scale=2,
+                        min_width=160,  # px
+                    )
 
                 # Closed-by-default editor for the quick-search list, right under the button row.
                 with gr.Accordion("\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62", open=False):
                     # Plain zh-TW hint: how ordering works and where the edit is kept.
                     gr.Markdown(
-                        f"\u9078\u64c7\u8981\u986f\u793a\u7684\u7269\u54c1\uff0c\u6309\u9215\u6703\u4f9d\u9078\u53d6\u7684\u9806\u5e8f\u6392\u5217\uff08\u6700\u591a {MAX_QUICK_ITEMS} \u9805\uff09\u3002"
+                        f"\u9078\u64c7\u8981\u986f\u793a\u7684\u7269\u54c1\uff0c\u6e05\u55ae\u6703\u4f9d\u9078\u53d6\u7684\u9806\u5e8f\u6392\u5217\uff08\u6700\u591a {MAX_QUICK_ITEMS} \u9805\uff09\u3002"
                         "\u8981\u8abf\u6574\u9806\u5e8f\uff0c\u53ef\u5148\u79fb\u9664\u518d\u4f9d\u5e8f\u52a0\u56de\u3002"
                         + ("\u8a2d\u5b9a\u6703\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002" if quick_items.persistent
                            else "\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f\uff1a\u4fee\u6539\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548\u3002")
                     )
-                    # Multiselect of the allowed labels; its value order is the button order.
+                    # Multiselect of the allowed labels; its value order is the quick-search list order.
                     quick_editor = gr.Dropdown(
                         label="\u5feb\u901f\u67e5\u8a62\u7684\u7269\u54c1",
                         choices=list(quick_items.allowed),
@@ -384,12 +407,21 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 with gr.Row(elem_id="mode2-settings"):
                     # Narrow left column: the base preset radio, then the enhance and OCR buttons below it.
                     with gr.Column(scale=1, min_width=320 if voice_controls else 240, elem_id="mode2-preset-column"):
-                        mode2_preset_radio = gr.Radio(
-                            # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
-                            label="\u8996\u89ba\u6a21\u5f0f (Preset)",
-                            choices=preset_choices,
-                            value=_DEFAULT_PRESET_NAME,
-                        )
+                        # Preset radio with a small settings button at its right end (user request 2026-12-15:
+                        # the detailed settings live behind a gear beside the presets, hidden until opened).
+                        with gr.Row(elem_id="mode2-preset-row"):
+                            mode2_preset_radio = gr.Radio(
+                                # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
+                                label="\u8996\u89ba\u6a21\u5f0f (Preset)",
+                                choices=preset_choices,
+                                value=_DEFAULT_PRESET_NAME,
+                                scale=1,
+                            )
+                            # Gear plus a short word, so elders who do not know the icon still read \u300c\u8a2d\u5b9a\u300d.
+                            mode2_settings_btn = gr.Button(
+                                "\u2699 \u8a2d\u5b9a", size="sm", scale=0, min_width=72,
+                                elem_id="mode2-settings-toggle",
+                            )
                         # Enhance and OCR action buttons in one row spanning the column (moved here from below
                         # the image viewers; same objects, labels, variants and handlers).
                         with gr.Row():
@@ -414,7 +446,10 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     # Wider right column: the six Mode 2 tuning controls matching Preset fields, grouped in the
                     # same two rows as before (moved only; objects, labels, ranges, defaults, handlers unchanged).
                     # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
-                    with gr.Column(scale=3, min_width=320):
+                    # Hidden until the gear is pressed (user request 2026-12-15); voice commands still update
+                    # these controls while hidden, and the preset radio still resets them.
+                    with gr.Column(scale=3, min_width=320, visible=False,
+                                   elem_id="mode2-tuning") as mode2_tuning_column:
                         with gr.Row():
                             mode2_zoom = gr.Slider(
                                 label="\u653e\u5927\u500d\u7387",
@@ -579,38 +614,30 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 return (*response, spoken, None, "\u7121\u6cd5\u64ad\u653e\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
             return (*response, spoken, audio, "")
 
-        def _make_quick_handler(slot: int):
-            """Create the click callback of pool button ``slot`` (0-based index into the session's list)."""
+        def _on_quick_pick(item_name: str | None) -> tuple:
+            """Ask for the item picked in the quick-search list, exactly as the old quick buttons did.
 
-            def _on_quick_click(items: list[str] | None) -> tuple:
-                """Query the list entry shown on this slot, exactly as the fixed buttons did before.
-
-                Returns (question text, answer text, RGB image or None, answer state, handoff status, then
-                None for each voice output so the previous transcript and playback are cleared).
-                """
-                # A hidden slot cannot be clicked; a stale page whose list shrank gets a plain prompt.
-                if not items or slot >= len(items):
-                    raise gr.Error("\u8acb\u91cd\u65b0\u6574\u7406\u7db2\u9801\u5f8c\u518d\u8a66\u3002")
-                # Label shown on this button for the current session.
-                item_name: str = items[slot]
-                answer: Mode1Answer = active_controller.ask_mode1(item_name)
-                rgb_annotated: np.ndarray | None = (
-                    bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
-                )
-                # Quick text buttons clear the previous transcript and playback result.
-                return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs))
-
-            return _on_quick_click
+            Returns (question text, answer text, RGB image or None, answer state, handoff status, one None per
+            voice output so the previous transcript and playback are cleared, then a list update clearing the
+            selection so the same item can be picked again).
+            """
+            if not item_name:
+                # Nothing picked (selection cleared): leave every output as it is.
+                return tuple(gr.skip() for _ in range(6 + len(voice_outputs)))
+            if item_name not in quick_items.allowed:
+                # Only labels the search understands can be asked; anything else is a tampered request.
+                raise gr.Error("\u8acb\u5f9e\u6e05\u55ae\u4e2d\u9078\u64c7\u7269\u54c1\u3002")
+            answer: Mode1Answer = active_controller.ask_mode1(item_name)
+            rgb_annotated: np.ndarray | None = (
+                bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
+            )
+            return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs),
+                    gr.update(value=None))
 
         def _quick_view(items: tuple[str, ...] | list[str]) -> tuple:
-            """Return (state list, one update per pool button, editor value) for a quick-search list."""
-            # Slot i shows entry i; slots past the end are hidden (their text is cleared too).
-            button_updates = [
-                gr.update(value=_quick_button_text(items[slot]), visible=True) if slot < len(items)
-                else gr.update(value="", visible=False)
-                for slot in range(MAX_QUICK_ITEMS)
-            ]
-            return (list(items), *button_updates, gr.update(value=list(items)))
+            """Return (state list, quick-search list update, editor value) for a quick-search list."""
+            # The list offers exactly the saved items, in order, with nothing selected.
+            return (list(items), gr.update(choices=list(items), value=None), gr.update(value=list(items)))
 
         def _on_quick_save(selected: list[str] | None, current: list[str] | None) -> tuple:
             """Validate and store the edited list (file for the local backend, session state in the demo).
@@ -622,12 +649,12 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 accepted = quick_items.save(list(selected or []))
             except QuickItemsError as exc:
                 # Keep everything as it was; only the status line changes.
-                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                return (current, gr.update(), gr.update(),
                         _QUICK_ERROR_TEXT.get(exc.reason, _QUICK_ERROR_TEXT["type"]))
             except OSError as exc:
                 # Disk problems are logged by class only (no path) and the session keeps its old list.
                 _LOGGER.warning("Saving the quick-search list failed (%s)", type(exc).__name__)
-                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                return (current, gr.update(), gr.update(),
                         "\u7121\u6cd5\u5132\u5b58\u8a2d\u5b9a\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002")
             # Confirmation naming where the list is kept.
             done: str = (
@@ -644,12 +671,12 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 defaults = quick_items.reset()
             except OSError as exc:
                 _LOGGER.warning("Resetting the quick-search list failed (%s)", type(exc).__name__)
-                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                return (current, gr.update(), gr.update(),
                         "\u7121\u6cd5\u5132\u5b58\u8a2d\u5b9a\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002")
             return (*_quick_view(defaults), "\u5df2\u6062\u5fa9\u9810\u8a2d\u7684\u5feb\u901f\u67e5\u8a62\u3002")
 
         def _on_quick_page_load() -> tuple:
-            """Re-read the saved list on each page load so a reload shows the latest saved buttons."""
+            """Re-read the saved list on each page load so a reload shows the latest saved list."""
             return _quick_view(quick_items.load())
 
         def _on_handoff(
@@ -834,24 +861,23 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             inputs=[mode1_question, mode1_audio],
             outputs=query_outputs,
         )
-        # One listener per pool slot, registered once. api_visibility="private" keeps the 12 slots out of
-        # the public API, so no duplicate or slot-numbered endpoint names are registered.
-        for slot, quick_btn in enumerate(quick_buttons):
-            quick_btn.click(
-                fn=_make_quick_handler(slot),
-                inputs=[quick_items_state],
-                outputs=[
-                    mode1_question,
-                    mode1_answer_box,
-                    mode1_image,
-                    last_answer_state,
-                    mode1_handoff_status,
-                    *voice_outputs,
-                ],
-                api_visibility="private",
-            )
-        # Outputs shared by the editor actions: state, the whole button pool, the editor value.
-        quick_view_outputs = [quick_items_state, *quick_buttons, quick_editor]
+        # .input fires only on a user pick (not when the handler clears the selection). Private: no API name.
+        quick_pick.input(
+            fn=_on_quick_pick,
+            inputs=[quick_pick],
+            outputs=[
+                mode1_question,
+                mode1_answer_box,
+                mode1_image,
+                last_answer_state,
+                mode1_handoff_status,
+                *voice_outputs,
+                quick_pick,
+            ],
+            api_visibility="private",
+        )
+        # Outputs shared by the editor actions: state, the quick-search list, the editor value.
+        quick_view_outputs = [quick_items_state, quick_pick, quick_editor]
         quick_save_btn.click(
             fn=_on_quick_save, inputs=[quick_editor, quick_items_state],
             outputs=[*quick_view_outputs, quick_status], api_visibility="private",
@@ -908,6 +934,18 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 inputs=[mode2_source_image],
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
             )
+        # Gear button: show or hide the detailed settings. Per-browser state (bool, starts hidden), toggled on
+        # each press; the column update carries only visibility, so the control values are untouched.
+        settings_shown = gr.State(value=False)
+
+        def _on_settings_toggle(shown: bool) -> tuple:
+            """Flip the settings panel: returns (new shown flag, visibility update for the tuning column)."""
+            return (not shown, gr.update(visible=not shown))
+
+        mode2_settings_btn.click(
+            fn=_on_settings_toggle, inputs=[settings_shown], outputs=[settings_shown, mode2_tuning_column],
+            api_visibility="private", show_progress="hidden",
+        )
         # Only manual selections need a reset. Voice preset commands return all six values together.
         mode2_preset_radio.input(
             fn=_on_preset_change,
@@ -1060,8 +1098,12 @@ def _build_parser() -> argparse.ArgumentParser:
     # decision 2026-12-13, E0 only: better upright web AP50, worse on rotated copies; B-01 photos to confirm).
     parser.add_argument("--mode1-prompts", choices=("single", "synonyms"),
                         help="Fused ranking prompts: averaged synonyms (default with fused) or one per item (single)")
-    # Keep speech opt-in so the default startup needs no ASR package or Whisper files.
-    parser.add_argument("--voice", action="store_true", help="Local Mandarin speech input and spoken answers")
+    # Voice is on by default (user request 2026-12-15) wherever it can run: three states, None = auto (on when
+    # Mode 1 is local, the host is loopback and faster-whisper plus its model are present; otherwise off with the
+    # reason printed), True = --voice (forced; a missing piece is an error), False = --no-voice (off).
+    parser.add_argument("--voice", action=argparse.BooleanOptionalAction, default=None,
+                        help="Local Mandarin speech input and spoken answers (default: on when available; "
+                             "--voice requires it, --no-voice turns it off)")
     # Optional Gradio public share tunnel (off by default).
     parser.add_argument(
         "--share",
@@ -1097,9 +1139,14 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
 
     # Reject unsafe combinations before loading weights or opening the local database.
     requested = args.mode1 if controller is None else "injected"
-    # Never silently ignore a voice request or expose recordings through a public interface.
-    if args.voice and (requested != "local" or args.host not in ("127.0.0.1", "localhost", "::1")):
+    # Requested voice state: "on" (--voice), "off" (--no-voice) or "auto" (omitted, the default).
+    voice_mode = "auto" if args.voice is None else ("on" if args.voice else "off")
+    # Never silently ignore an explicit voice request or expose recordings through a public interface.
+    if voice_mode == "on" and (requested != "local" or args.host not in _LOOPBACK_HOSTS):
         parser.error("--voice requires --mode1 local and a loopback host")
+    if voice_mode == "auto" and requested == "demo":
+        # Report the effective option: the offline demo never records or transcribes speech.
+        print("Voice requested=auto effective=off (offline demo)", flush=True)
     if requested == "local":
         if args.mode1_ranking == "fused" and args.mode1_rescue == "off":
             parser.error("--mode1-ranking fused requires --mode1-rescue on")
@@ -1131,7 +1178,20 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
                          "Use --mode1 demo to run without weights.")
         # Reuse the same detector settings and store for typed and spoken searches.
         backend_type = LocalBackend
-        if args.voice:
+        use_voice = False  # Effective voice state for the local backend.
+        if voice_mode != "off":
+            # Why voice cannot run here (ASCII, for the console), or None when it can.
+            reason = None if args.host in _LOOPBACK_HOSTS else "host is not loopback"
+            reason = reason or _voice_unavailable_reason()
+            if reason and voice_mode == "on":
+                parser.error(f"Voice requested=on effective=unavailable: {reason}")
+            use_voice = reason is None
+            # Requested and effective options, as for the Mode 1 settings above (CLAUDE.md rule 5.8).
+            print(f"Voice requested={voice_mode} effective={'on' if use_voice else 'off'}"
+                  + (f" ({reason})" if reason else ""), flush=True)
+        else:
+            print("Voice requested=off effective=off", flush=True)
+        if use_voice:
             from findsee.voice.backend import VoiceBackend  # Optional engines load on first use.
 
             backend_type = VoiceBackend

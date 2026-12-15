@@ -174,64 +174,70 @@ def _fn(demo: gr.Blocks, name: str):
     return matches
 
 
-def _buttons(demo: gr.Blocks) -> list[gr.Button]:
-    """Return the quick-search pool buttons (the outputs of the save event after the state)."""
+def _pick_list(demo: gr.Blocks) -> gr.Dropdown:
+    """Return the single-select quick-search list beside the ask button (an output of the save event)."""
     save = _fn(demo, "_on_quick_save")[0]
-    return [comp for comp in save.outputs if isinstance(comp, gr.Button)]
+    return next(comp for comp in save.outputs if isinstance(comp, gr.Dropdown) and not comp.multiselect)
 
 
-def test_demo_app_has_editor_and_pool(isolated_data: Path) -> None:
-    """Demo build: accordion editor, multiselect, save/reset, and a pool showing the 3 defaults."""
+def _choices(dropdown: gr.Dropdown) -> list[str]:
+    """Values of a dropdown's choices (Gradio stores them as (label, value) pairs)."""
+    return [value for _label, value in dropdown.choices]
+
+
+def test_demo_app_has_editor_and_quick_list(isolated_data: Path) -> None:
+    """Demo build: accordion editor, multiselect, save/reset, and the quick-search list beside the ask button."""
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     labels = [getattr(block, "label", None) for block in blocks]
     assert any(isinstance(b, gr.Accordion) and b.label == "\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62" for b in blocks)
-    editor = next(b for b in blocks if isinstance(b, gr.Dropdown) and b.multiselect)
+    editor = next(b for b in blocks if isinstance(b, gr.Dropdown) and b.multiselect and b.max_choices)
     assert editor.value == list(DEMO_DEFAULTS) and editor.max_choices == MAX_QUICK_ITEMS
     assert {value for _label, value in editor.choices} == set(TARGET_ITEMS)
     assert "\u5feb\u901f\u67e5\u8a62\u72c0\u614b" in labels
-    pool = _buttons(demo)
-    assert len(pool) == MAX_QUICK_ITEMS
-    shown = [b.value for b in pool if b.visible]
-    assert shown == [f"\u5feb\u901f\u67e5\u8a62\uff1a{item}" for item in DEMO_DEFAULTS]
-    # Pool and editor events stay out of the public API (no duplicate endpoint names).
-    for name in ("_on_quick_click", "_on_quick_save", "_on_quick_reset"):
+    pick = _pick_list(demo)
+    assert pick.label == "\u5feb\u901f\u67e5\u8a62" and _choices(pick) == list(DEMO_DEFAULTS)
+    assert pick.value in (None, [])  # nothing selected until the user picks
+    # The ask button and the list share one row (the list is "beside" the button).
+    ask = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u67e5\u8a62\u4f4d\u7f6e")
+    assert ask.parent in _ancestors(pick)  # Gradio wraps the dropdown in a Form inside the same Row
+    # Pick and editor events stay out of the public API (no endpoint names).
+    for name in ("_on_quick_pick", "_on_quick_save", "_on_quick_reset"):
         assert all(event.api_visibility == "private" for event in _fn(demo, name))
     # The demo never registers a per-load file read.
     assert not [e for e in demo.fns.values() if getattr(e.fn, "__name__", "") == "_on_quick_page_load"]
 
 
-def test_demo_save_changes_buttons_and_queries_the_new_item(isolated_data: Path) -> None:
-    """Saving a new order relabels the pool; the first slot then asks for the new first item."""
+def test_demo_save_changes_list_and_pick_queries_the_item(isolated_data: Path) -> None:
+    """Saving a new order relists the choices; picking an entry asks for it and clears the selection."""
     demo = app_main.build_app(controller=create_demo_controller())
     save = _fn(demo, "_on_quick_save")[0].fn
-    result = save([REMOTE, KEYS], list(DEMO_DEFAULTS))
-    # Outputs: state, MAX_QUICK_ITEMS button updates, editor update, status.
-    state, buttons, editor, status = result[0], result[1:-2], result[-2], result[-1]
+    # Outputs: state, quick-search list update, editor update, status.
+    state, pick, editor, status = save([REMOTE, KEYS], list(DEMO_DEFAULTS))
     assert state == [REMOTE, KEYS] and editor["value"] == [REMOTE, KEYS]
-    assert [b["visible"] for b in buttons] == [True, True] + [False] * (MAX_QUICK_ITEMS - 2)
-    assert buttons[0]["value"] == f"\u5feb\u901f\u67e5\u8a62\uff1a{REMOTE}"
+    assert pick["choices"] == [REMOTE, KEYS] and pick["value"] is None
     assert "\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548" in status  # Session-only notice.
     assert not isolated_data.exists()  # Demo edits never write a file.
-    # Slot 0's handler (registered first) reads the session list: it now asks for the remote control.
-    slot0 = _fn(demo, "_on_quick_click")[0]
-    question, _answer_text, _image, answer, handoff = slot0.fn(state)[:5]
+    on_pick = _fn(demo, "_on_quick_pick")[0].fn
+    question, _answer_text, _image, answer, handoff = on_pick(REMOTE)[:5]
     assert question == REMOTE and answer.query.item == REMOTE and handoff == ""
+    assert on_pick(REMOTE)[-1]["value"] is None  # selection cleared so the same item can be picked again
     # A rejected list keeps everything and explains why.
     rejected = save([], state)
     assert rejected[0] == state and rejected[-1] == "\u8acb\u81f3\u5c11\u9078\u64c7\u4e00\u9805\u7269\u54c1\u3002"
     # Reset brings back the defaults.
     reset = _fn(demo, "_on_quick_reset")[0].fn(state)
-    assert reset[0] == list(DEMO_DEFAULTS)
+    assert reset[0] == list(DEMO_DEFAULTS) and reset[1]["choices"] == list(DEMO_DEFAULTS)
 
 
-def test_hidden_slot_click_is_a_plain_error(isolated_data: Path) -> None:
-    """A slot past the end of the list (stale page) raises a gr.Error instead of a traceback."""
+def test_pick_rejects_unknown_and_ignores_empty(isolated_data: Path) -> None:
+    """A tampered value is a plain gr.Error; an empty selection changes nothing."""
     demo = app_main.build_app(controller=create_demo_controller())
-    handlers = _fn(demo, "_on_quick_click")
-    assert len(handlers) == MAX_QUICK_ITEMS
+    on_pick = _fn(demo, "_on_quick_pick")[0].fn
     with pytest.raises(gr.Error):
-        handlers[-1].fn([BAG])
+        on_pick("\u96e8\u5098")  # "umbrella": not a searchable item
+    skipped = on_pick(None)
+    assert skipped and all(isinstance(value, type(gr.skip())) for value in skipped)
 
 
 def test_local_backend_persists_and_reloads(isolated_data: Path) -> None:
@@ -241,14 +247,13 @@ def test_local_backend_persists_and_reloads(isolated_data: Path) -> None:
 
     controller = AppController(backend=LocalBackend(MemoryStore()))
     demo = app_main.build_app(controller=controller)
-    assert len([b for b in _buttons(demo) if b.visible]) == len(TARGET_ITEMS)  # Local default: 7 targets.
+    assert len(_choices(_pick_list(demo))) == len(TARGET_ITEMS)  # Local default: 7 targets.
     status = _fn(demo, "_on_quick_save")[0].fn([KEYS, BAG], list(TARGET_ITEMS))[-1]
     assert status.startswith("\u5df2\u5132\u5b58")
     path = get_runtime_data_dir() / QUICK_ITEMS_FILENAME
     assert json.loads(path.read_text(encoding="utf-8")) == [KEYS, BAG]
     rebuilt = app_main.build_app(controller=controller)
-    assert [b.value for b in _buttons(rebuilt) if b.visible] == [
-        f"\u5feb\u901f\u67e5\u8a62\uff1a{KEYS}", f"\u5feb\u901f\u67e5\u8a62\uff1a{BAG}"]
+    assert _choices(_pick_list(rebuilt)) == [KEYS, BAG]
     assert _fn(rebuilt, "_on_quick_page_load")[0].fn()[0] == [KEYS, BAG]
 
 
@@ -275,8 +280,13 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
         "\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
     )
     tuning = [next(b for b in blocks if getattr(b, "label", None) == label) for label in tuning_labels]
-    settings_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row))
-    assert settings_row.elem_id == "mode2-settings"
+    # Nearest row: the preset radio with the gear (settings) button at its right end.
+    preset_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row))
+    assert preset_row.elem_id == "mode2-preset-row"
+    gear = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-settings-toggle")
+    assert isinstance(gear, gr.Button) and preset_row in _ancestors(gear) and gear.value.startswith("\u2699")
+    # The outer settings row holds the preset column and the tuning column.
+    settings_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row) and a.elem_id == "mode2-settings")
     for control in tuning:
         assert settings_row in _ancestors(control)
     # Both columns can stack on a narrow window.
@@ -297,6 +307,14 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     # Both action events scroll to their result.
     for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
         assert all(event.scroll_to_output for event in _fn(demo, name))
+    # The tuning column starts hidden; the gear flips it open and closed without touching control values.
+    tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
+    assert tuning_column.visible is False
+    toggle = _fn(demo, "_on_settings_toggle")[0]
+    assert toggle.outputs[1] is tuning_column and toggle.api_visibility == "private"
+    shown, update = toggle.fn(False)
+    assert shown is True and update["visible"] is True and "value" not in update
+    assert toggle.fn(True)[1]["visible"] is False
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
@@ -362,7 +380,7 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     css = app_main.RESPONSIVE_CSS
     # Narrow windows OR any portrait window (height >= width) get the single-column phone layout.
     assert "@media (max-width: 700px), (orientation: portrait)" in css
-    assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: wrap" in css
+    assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: nowrap" in css
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}

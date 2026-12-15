@@ -23,11 +23,12 @@ import start  # the launcher module at the project root (pyproject puts "." on s
 @pytest.mark.parametrize(
     ("app_args", "expected"),
     [
-        ([], {"full"}),  # plain start = full version (the README default)
-        (["--port", "8860"], {"full"}),
+        ([], {"full", "voice"}),  # plain start = full version with voice (the README default)
+        (["--port", "8860"], {"full", "voice"}),
         (["--mode1", "demo"], {"demo"}),  # split form
         (["--mode1=demo", "--port", "8860"], {"demo"}),  # joined form
-        (["--mode1", "local"], {"full"}),
+        (["--mode1", "local"], {"full", "voice"}),
+        (["--no-voice"], {"full"}),  # voice left out on request
         (["--voice"], {"full", "voice"}),
         (["--mode1", "demo", "--voice"], {"demo", "voice"}),
     ],

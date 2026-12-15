@@ -34,6 +34,10 @@ VIDEO_MAX_SIDE: int = 1280  # Longer side of a sampled frame in pixels after dow
 # runs as before.
 VIDEO_REUSE_MAX_DIFF: int = 12
 VIDEO_REUSE_SCALE: int = 4  # Thumbnail = working frame downscaled by this factor per side (INTER_AREA).
+# Upload-deletion previews: at most this many selected photos are shown, each at most this many px on its
+# longer side, so a large selection stays quick to decode and light to send to the browser.
+PREVIEW_MAX_COUNT: int = 12
+PREVIEW_MAX_SIDE: int = 480
 
 
 class VideoIndexResult(NamedTuple):
@@ -287,6 +291,34 @@ class LocalBackend:
             # Full-width colon between the room and its items, as in the other zh-TW status lines.
             choices.append((f"{stamp} {upload.location}\uff1a{items}", upload.name))
         return choices
+
+    def upload_previews(self, names: list[str] | None) -> list[tuple[np.ndarray, str]]:
+        """Small RGB previews of the selected uploads, so the user sees what will be deleted (user request).
+
+        Only names that ``uploaded_captures`` still lists are shown (retained, manual, not being deleted);
+        unknown, expired, fixed-camera or unreadable captures are skipped. At most ``PREVIEW_MAX_COUNT``
+        previews, each downscaled so its longer side is at most ``PREVIEW_MAX_SIDE`` px (uint8 RGB, H x W x 3).
+
+        Args:
+            names: snapshot file names from the selector (its values), in selection order.
+
+        Returns:
+            ``(rgb_image, caption)`` pairs for a ``gr.Gallery``; the caption is the selector's own label.
+        """
+        captions = {value: label for label, value in self.uploaded_captures()}  # name -> list label (prunes first)
+        previews: list[tuple[np.ndarray, str]] = []  # (H x W x 3 uint8 RGB thumbnail, caption) in selection order
+        for name in list(dict.fromkeys(names or []))[:PREVIEW_MAX_COUNT]:
+            if name not in captions:
+                continue  # Gone, never an upload, or a tampered value: nothing to show.
+            try:
+                encoded = np.frombuffer(self.store.snapshot_path(name).read_bytes(), dtype=np.uint8)
+            except (OSError, ValueError):
+                continue  # File removed meanwhile, or an invalid name: skip this preview only.
+            bgr = cv2.imdecode(encoded, cv2.IMREAD_COLOR) if encoded.size else None  # None for a broken file
+            if bgr is None:
+                continue
+            previews.append((cv2.cvtColor(_fit_side(bgr, PREVIEW_MAX_SIDE), cv2.COLOR_BGR2RGB), captions[name]))
+        return previews
 
     def delete_uploads(self, names: list[str] | None = None) -> int:
         """Delete the named manual captures, or every retained one when ``names`` is ``None``.

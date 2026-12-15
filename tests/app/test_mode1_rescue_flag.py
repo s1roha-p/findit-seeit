@@ -32,11 +32,57 @@ def test_voice_preserves_detector(detector: Mock, monkeypatch: pytest.MonkeyPatc
 
     builder = Mock()  # Inspect the controller passed to the UI without opening a browser.
     monkeypatch.setattr(app_main, "build_app", builder)
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)  # ASR package and model "present"
     assert app_main.main(["--voice", "--no-launch"]) == 0
     backend = builder.call_args.kwargs["controller"].backend
     assert isinstance(backend, VoiceBackend)
     assert backend._detector is detector.return_value  # Reuse the detector already checked at startup.
     assert backend.vision_model is None
+
+
+def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """No flag: voice turns on when it can run here, and the effective state is printed."""
+    from findsee.voice.backend import VoiceBackend
+
+    builder = Mock()  # Captures the controller instead of building the UI.
+    monkeypatch.setattr(app_main, "build_app", builder)
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)
+    assert app_main.main(["--no-launch"]) == 0
+    assert isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
+    assert "Voice requested=auto effective=on" in capsys.readouterr().out
+
+
+def test_default_voice_falls_back_with_reason(detector: Mock, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """No flag and no ASR model: the text-only backend starts and the reason is printed, not an error."""
+    from findsee.voice.backend import VoiceBackend
+
+    builder = Mock()
+    monkeypatch.setattr(app_main, "build_app", builder)
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: "Whisper model missing")
+    assert app_main.main(["--no-launch"]) == 0
+    assert not isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
+    assert "Voice requested=auto effective=off (Whisper model missing)" in capsys.readouterr().out
+
+
+def test_forced_voice_without_model_is_an_error(detector: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """--voice never silently degrades: a missing ASR piece stops startup with exit code 2."""
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: "faster-whisper not installed")
+    with pytest.raises(SystemExit) as error:
+        app_main.main(["--voice", "--no-launch"])
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize("options", [["--no-voice"], ["--host", "0.0.0.0"]])
+def test_no_voice_and_public_host_stay_text_only(detector: Mock, monkeypatch: pytest.MonkeyPatch,
+                                                  options: list[str]) -> None:
+    """--no-voice, or a non-loopback host without --voice, starts the text-only backend (no error)."""
+    from findsee.voice.backend import VoiceBackend
+
+    builder = Mock()
+    monkeypatch.setattr(app_main, "build_app", builder)
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)  # would be available otherwise
+    assert app_main.main(["--no-launch", *options]) == 0
+    assert not isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
 
 
 @pytest.mark.parametrize("options", [["--mode1", "demo"], ["--share"], ["--host", "0.0.0.0"]])

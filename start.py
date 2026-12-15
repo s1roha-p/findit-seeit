@@ -3,10 +3,10 @@
 
 Usage, from the project folder:
 
-    python start.py --port 8860                    # full version: set up on first run, then launch the app
-    python start.py --mode1 demo --port 8860       # light demo: small package list, no model download
-    python start.py --voice --port 8860            # also installs the voice packages (requirements-voice.txt)
-    python start.py setup [--demo] [--voice]       # set up only, do not launch
+    python start.py --port 8860                    # full version with voice: set up on first run, then launch
+    python start.py --no-voice --port 8860         # full version without the voice packages and Whisper model
+    python start.py --mode1 demo --port 8860       # light demo: small package list, no model download, no voice
+    python start.py setup [--demo] [--no-voice]    # set up only, do not launch
     python start.py check                          # show what would be used; change nothing
 
 Everything after the launcher's own options is passed unchanged to ``python -m findsee.app``.
@@ -109,7 +109,9 @@ def requested_profiles(app_args: list[str], demo: bool = False, voice: bool = Fa
     """Return the profiles needed for these app arguments.
 
     ``--mode1 demo`` (or ``--mode1=demo``) or ``demo=True`` needs only "demo"; anything else needs "full".
-    ``--voice`` among the app arguments, or ``voice=True``, adds "voice".
+    Voice is part of the full version by default (the app turns it on when available, user request
+    2026-12-15), so "full" also gets "voice" unless ``--no-voice`` is among the app arguments. ``--voice``
+    (or ``voice=True``) always adds it; the light demo has no voice unless asked (and then main() refuses).
     """
     wants_demo = demo  # True when the caller asked for the light profile explicitly (setup --demo)
     for index, arg in enumerate(app_args):  # scan the pass-through arguments for the Mode 1 choice
@@ -118,7 +120,9 @@ def requested_profiles(app_args: list[str], demo: bool = False, voice: bool = Fa
         elif arg == "--mode1" and index + 1 < len(app_args) and app_args[index + 1] == "demo":  # split form
             wants_demo = True
     profiles = {"demo" if wants_demo else "full"}  # exactly one base profile
-    if voice or "--voice" in app_args:  # voice packages on request
+    if voice or "--voice" in app_args:  # voice packages on explicit request
+        profiles.add("voice")
+    elif not wants_demo and "--no-voice" not in app_args:  # full version: voice included by default
         profiles.add("voice")
     return profiles
 
@@ -553,7 +557,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="environment to use (default auto: current project env, else conda, else .venv)")
     parser.add_argument("--demo", action="store_true", help="setup: light demo packages only")
     parser.add_argument("--voice", action="store_true",
-                        help="also install the voice packages (passed to the app as --voice when launching)")
+                        # The full version installs voice anyway (requested_profiles); --voice only matters for
+                        # the app, where it turns a missing model into an error instead of a text-only start.
+                        help="require voice (passed to the app as --voice: an error if voice is unavailable); "
+                             "the full version installs voice by default, --no-voice skips it")
     parser.add_argument("--yes", "-y", action="store_true", help="install without asking")
     parser.add_argument("--reinstall", action="store_true", help="run setup again even if the record is current")
     parser.add_argument("--dry-run", action="store_true", help="print the setup plan and change nothing")
