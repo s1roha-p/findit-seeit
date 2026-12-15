@@ -32,6 +32,13 @@ from findsee.app.controller import (  # UI-agnostic controller, result types, an
     create_demo_controller,
     rgb_to_bgr,
 )
+from findsee.app.quick_items import (  # Editable quick-search list rules and storage (pure, testable).
+    MAX_QUICK_ITEMS,
+    QUICK_ITEMS_FILENAME,
+    QuickItems,
+    QuickItemsError,
+    allowed_quick_items,
+)
 from findsee.config import get_runtime_data_dir  # Active runtime data root for ephemeral caches.
 from findsee.app.video import extract_frame  # Decode one selected still without indexing it.
 from findsee.mode1.backend import LocalBackend, VIDEO_MAX_SECONDS  # Shared upload duration limit.
@@ -73,6 +80,30 @@ _DENOISE_LABELS = {
     "nlm": "\u7d30\u7dfb\u53bb\u96dc\u8a0a\u00b7\u8f03\u6162 (NLM)",
 }
 
+# One responsive layout for PC (wide) and phone (narrow) screens (user request 2026-12-15), passed to
+# ``demo.launch(css=...)`` - the Gradio 6 place for page CSS (never ``gr.Blocks(css=...)``).
+# - Wide screens: nothing here applies. Rows keep their children side by side; the ``min_width`` values set
+#   on the key columns/components make a row wrap by itself before anything gets squeezed (roughly < 900 px).
+# - Phones (<= 700 px wide): every Gradio row stacks its children into one full-width column in reading
+#   order (controls first, results after), buttons fill the width and are >= 44 px tall (touch target),
+#   media never exceeds the screen and the page cannot scroll sideways. The Mode 1 quick-search row is
+#   the exception: its buttons wrap two per line, with the main ask button on its own full line.
+# Selectors use Gradio's generic ``.row`` / ``.column`` classes (which also cover the Mode 1 panels built
+# in findsee.mode1.ui) plus this module's elem_ids; not visually verified in a browser yet.
+RESPONSIVE_CSS: str = """
+@media (max-width: 700px) {
+  .gradio-container { padding-left: 8px !important; padding-right: 8px !important; overflow-x: hidden; }
+  .gradio-container .row { flex-direction: column !important; flex-wrap: nowrap !important; }
+  .gradio-container .row > * { width: 100% !important; min-width: 0 !important; flex: 1 1 auto !important; }
+  .gradio-container button { min-height: 44px; }
+  .gradio-container .row > button { width: 100% !important; }
+  .gradio-container img, .gradio-container video, .gradio-container canvas { max-width: 100%; height: auto; }
+  #mode1-quick-row { flex-direction: row !important; flex-wrap: wrap !important; }
+  #mode1-quick-row > button { flex: 1 1 calc(50% - 8px) !important; width: auto !important; }
+  #mode1-quick-row > button:first-child { flex-basis: 100% !important; }
+}
+"""
+
 # Default CLI host and port values for launching the Gradio HTTP server.
 _DEFAULT_HOST: str = "127.0.0.1"
 _DEFAULT_PORT: int = 7860
@@ -97,6 +128,21 @@ def _preset_control_values(preset_name: str) -> tuple[float, float, float, str, 
         str(preset.denoise),
         float(preset.blue_gain),
     )
+
+
+def _quick_button_text(item_label: str) -> str:
+    """Return the visible text of a quick-search button, \u300c\u5feb\u901f\u67e5\u8a62\uff1a<item>\u300d (unchanged wording)."""
+    return f"\u5feb\u901f\u67e5\u8a62\uff1a{item_label}"
+
+
+# zh-TW status line for each QuickItemsError.reason raised when saving the quick-search list.
+_QUICK_ERROR_TEXT = {
+    "type": "\u8acb\u5f9e\u6e05\u55ae\u4e2d\u9078\u64c7\u7269\u54c1\u3002",
+    "empty": "\u8acb\u81f3\u5c11\u9078\u64c7\u4e00\u9805\u7269\u54c1\u3002",
+    "too_many": f"\u6700\u591a\u53ea\u80fd\u9078 {MAX_QUICK_ITEMS} \u9805\u7269\u54c1\u3002",
+    "duplicate": "\u540c\u4e00\u9805\u7269\u54c1\u53ea\u80fd\u9078\u4e00\u6b21\u3002",
+    "unknown": "\u6709\u7269\u54c1\u7121\u6cd5\u67e5\u8a62\uff0c\u8acb\u5f9e\u6e05\u55ae\u4e2d\u9078\u64c7\u3002",
+}
 
 
 def build_app(controller: AppController | None = None) -> gr.Blocks:
@@ -126,9 +172,21 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
     init_zoom, init_clahe, init_sharpen, init_display, init_denoise, init_blue = _preset_control_values(
         _DEFAULT_PRESET_NAME
     )
-    # Ordered preset names and quick-query demo items for button generation.
+    # Ordered preset names for the Mode 2 radio.
     preset_choices = [(_PRESET_LABELS[key], key) for key in PRESETS]
-    demo_items: tuple[str, ...] = active_controller.known_demo_items()
+    # Editable quick-search list. Defaults are today's buttons (7 targets locally, 3 in the offline demo);
+    # allowed labels are those the backend's own parse_query (the ask_mode1 path) resolves to themselves.
+    # Registered personal items are NOT offered: they are searched by their own panel, not by ask_mode1.
+    quick_defaults: tuple[str, ...] = active_controller.known_demo_items()
+    quick_items = QuickItems(
+        quick_defaults,
+        allowed_quick_items(quick_defaults, lambda text: active_controller.backend.parse_query(text).item),
+        # Only the local backend persists the list (git-ignored runtime folder); the demo stays session-only.
+        path=(get_runtime_data_dir() / QUICK_ITEMS_FILENAME)
+        if isinstance(active_controller.backend, LocalBackend) else None,
+    )
+    # List shown when the page is built (read-only file access; a page load re-reads it, see demo.load below).
+    initial_quick: tuple[str, ...] = quick_items.load()
     # Only a voice-enabled backend supplies speech output. Keep the demo and text-only UI intact.
     synthesize_audio = getattr(active_controller.backend, "synthesize_audio", None)
 
@@ -161,12 +219,15 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             # -------------------------------------------------------------------------------------------
             with gr.Tab(label="\u6a21\u5f0f\u4e00\uff1a\u627e\u6771\u897f (Mode 1)", id="mode1"):
                 # Text question input and optional microphone/file audio input (hidden until Part B is wired).
-                with gr.Row():
+                # min_width (px) on both: side by side on a PC, wrapped under each other on narrow windows.
+                with gr.Row(elem_id="mode1-question-row"):
                     mode1_question = gr.Textbox(
                         label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c",
                         placeholder="\u4f8b\u5982\uff1a\u6211\u7684\u85e5\u888b\u5728\u54ea\u88e1\uff1f",
+                        min_width=280,
                     )
                     mode1_audio = gr.Audio(
+                        min_width=280,
                         label="\u8a9e\u97f3\u8f38\u5165\uff08\u6587\u5b57\u7559\u7a7a\u6642\u4f7f\u7528\uff09",
                         sources=["microphone", "upload"],
                         type="filepath",
@@ -174,16 +235,49 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         visible=not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True),
                     )
 
-                # Primary query button and quick demo buttons for each known demo item.
-                with gr.Row():
+                # Per-session copy of the quick-search list (list[str], button order); the slot handlers read it.
+                quick_items_state = gr.State(value=list(initial_quick))
+                # Primary query button followed by a fixed pool of MAX_QUICK_ITEMS quick buttons. Slot i shows
+                # entry i of the list and is hidden past the list's end; editing the list only updates the
+                # pool's labels and visibility, so every listener is registered once at build time.
+                # elem_id: RESPONSIVE_CSS lets these buttons wrap two per line on a phone instead of stacking.
+                with gr.Row(elem_id="mode1-quick-row"):
                     mode1_ask_btn = gr.Button(
                         "\u67e5\u8a62\u4f4d\u7f6e",
                         variant="primary",
                     )
-                    quick_buttons: list[tuple[str, gr.Button]] = []
-                    for item_label in demo_items:
-                        btn = gr.Button(f"\u5feb\u901f\u67e5\u8a62\uff1a{item_label}")
-                        quick_buttons.append((item_label, btn))
+                    # Pool of quick buttons (length MAX_QUICK_ITEMS), in slot order.
+                    quick_buttons: list[gr.Button] = [
+                        gr.Button(
+                            _quick_button_text(initial_quick[slot]) if slot < len(initial_quick) else "",
+                            visible=slot < len(initial_quick),
+                        )
+                        for slot in range(MAX_QUICK_ITEMS)
+                    ]
+
+                # Closed-by-default editor for the quick-search list, right under the button row.
+                with gr.Accordion("\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62", open=False):
+                    # Plain zh-TW hint: how ordering works and where the edit is kept.
+                    gr.Markdown(
+                        f"\u9078\u64c7\u8981\u986f\u793a\u7684\u7269\u54c1\uff0c\u6309\u9215\u6703\u4f9d\u9078\u53d6\u7684\u9806\u5e8f\u6392\u5217\uff08\u6700\u591a {MAX_QUICK_ITEMS} \u9805\uff09\u3002"
+                        "\u8981\u8abf\u6574\u9806\u5e8f\uff0c\u53ef\u5148\u79fb\u9664\u518d\u4f9d\u5e8f\u52a0\u56de\u3002"
+                        + ("\u8a2d\u5b9a\u6703\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002" if quick_items.persistent
+                           else "\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f\uff1a\u4fee\u6539\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548\u3002")
+                    )
+                    # Multiselect of the allowed labels; its value order is the button order.
+                    quick_editor = gr.Dropdown(
+                        label="\u5feb\u901f\u67e5\u8a62\u7684\u7269\u54c1",
+                        choices=list(quick_items.allowed),
+                        value=list(initial_quick),
+                        multiselect=True,
+                        max_choices=MAX_QUICK_ITEMS,
+                        interactive=True,
+                    )
+                    with gr.Row():
+                        quick_save_btn = gr.Button("\u5132\u5b58", variant="primary")
+                        quick_reset_btn = gr.Button("\u6062\u5fa9\u9810\u8a2d")
+                    # One-line result of the last save or reset.
+                    quick_status = gr.Textbox(label="\u5feb\u901f\u67e5\u8a62\u72c0\u614b", interactive=False, lines=1)
 
                 # Mode 1 text response and boxed sighting image output.
                 mode1_answer_box = gr.Textbox(
@@ -195,7 +289,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 voice_outputs = []
                 if callable(synthesize_audio):
                     voice_outputs = [
-                        gr.Textbox(label="\u8fa8\u8b58\u6587\u5b57", interactive=False),
+                        # Transcript of the recording; named apart from Mode 2's OCR button (user request 2026-12-15).
+                        gr.Textbox(label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=False),
                         gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=True, interactive=False),
                         gr.Textbox(label="\u8a9e\u97f3\u72c0\u614b", interactive=False),
                     ]
@@ -271,22 +366,88 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 # Permanent medication safety disclaimer banner required by B-17 and DATA_POLICY.md.
                 gr.Markdown(f"**\u7528\u85e5\u5b89\u5168\u63d0\u793a\uff1a{MEDICATION_DISCLAIMER}**")
 
-                # Quick sample loader button and base preset radio selector.
-                with gr.Row():
+                # Sample loader alone in its own row at the top (user request 2026-12-15), so it does not sit
+                # beside the real controls. size="lg" and scale=0 keep it left-aligned at its natural width.
+                with gr.Row(elem_id="mode2-sample-row"):
                     # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
-                    mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
-                    mode2_preset_radio = gr.Radio(
-                        # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
-                        label="\u8996\u89ba\u6a21\u5f0f (Preset)",
-                        choices=preset_choices,
-                        value=_DEFAULT_PRESET_NAME,
-                    )
+                    mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
+
+                # Settings row (user request 2026-12-15): the preset radio with the two action buttons, and the
+                # six detailed tuning controls, side by side. min_width lets the two columns stack on a narrow
+                # window instead of squeezing.
+                with gr.Row(elem_id="mode2-settings"):
+                    # Narrow left column: the base preset radio, then the enhance and OCR buttons below it.
+                    with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
+                        mode2_preset_radio = gr.Radio(
+                            # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
+                            label="\u8996\u89ba\u6a21\u5f0f (Preset)",
+                            choices=preset_choices,
+                            value=_DEFAULT_PRESET_NAME,
+                        )
+                        # Enhance and OCR action buttons in one row spanning the column (moved here from below
+                        # the image viewers; same objects, labels, variants and handlers).
+                        with gr.Row():
+                            mode2_enhance_btn = gr.Button(
+                                "\u589e\u5f37\u5f71\u50cf",
+                                variant="primary",
+                            )
+                            mode2_ocr_btn = gr.Button(
+                                "\u8fa8\u8b58\u6587\u5b57 (OCR)",
+                                variant="secondary",
+                            )
+                    # Wider right column: the six Mode 2 tuning controls matching Preset fields, grouped in the
+                    # same two rows as before (moved only; objects, labels, ranges, defaults, handlers unchanged).
+                    # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
+                    with gr.Column(scale=3, min_width=320):
+                        with gr.Row():
+                            mode2_zoom = gr.Slider(
+                                label="\u653e\u5927\u500d\u7387",
+                                minimum=1.0,
+                                maximum=4.0,
+                                step=0.25,
+                                value=init_zoom,
+                            )
+                            mode2_clahe = gr.Slider(
+                                label="\u5c0d\u6bd4\u5ea6",
+                                minimum=0.5,
+                                maximum=8.0,
+                                step=0.5,
+                                value=init_clahe,
+                            )
+                            mode2_sharpen = gr.Slider(
+                                label="\u5b57\u9ad4\u92b3\u5229\u5316",
+                                minimum=0.0,
+                                maximum=3.0,
+                                step=0.25,
+                                value=init_sharpen,
+                            )
+                        with gr.Row():
+                            mode2_display = gr.Dropdown(
+                                label="\u986f\u793a\u6a21\u5f0f",
+                                choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
+                                value=init_display,
+                            )
+                            mode2_denoise = gr.Dropdown(
+                                label="\u53bb\u9664\u96dc\u8a0a",
+                                choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
+                                value=init_denoise,
+                            )
+                            mode2_blue_gain = gr.Slider(
+                                # Avoids the zh-TW word for "blue light", which elders link to eye damage.
+                                label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
+                                minimum=1.0,
+                                maximum=2.5,
+                                step=0.1,
+                                value=init_blue,
+                            )
 
                 # Let the user choose the moment that shows the desired text or object.
                 with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):
+                    # min_width (px): the clip and its controls wrap under each other on a narrow window.
                     with gr.Row():
-                        clip = gr.Video(label="\u4e0a\u50b3\u77ed\u5f71\u7247", sources=["upload"], height=220)
-                        with gr.Column():
+                        clip = gr.Video(label="\u4e0a\u50b3\u77ed\u5f71\u7247", sources=["upload"], height=220,
+                                        min_width=280)
+                        with gr.Column(min_width=280):
                             # Plain wording ("this computer", "personal data") as in the Mode 1 privacy notices.
                             gr.Markdown("\u5f71\u7247\u53ea\u6703\u66ab\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002\u8acb\u52ff\u4e0a\u50b3\u4eba\u81c9\u6216\u500b\u4eba\u8cc7\u6599\u3002\u9078\u53d6\u6642\u9593\u5f8c\u64f7\u53d6\u4e00\u5f35\u5f71\u50cf\uff0c\u518d\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\u3002")
                             seconds = gr.Slider(
@@ -294,111 +455,64 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                             )
                             grab = gr.Button("\u64f7\u53d6\u5f71\u50cf")
 
-                # Source image upload/handoff viewer and enhanced output viewer (both RGB numpy).
-                with gr.Row():
-                    mode2_source_image = gr.Image(
-                        label="\u539f\u59cb\u5f71\u50cf",
-                        type="numpy",
-                        image_mode="RGB",
-                    )
-                    # Keep the downloadable output at full resolution. Browser zoom changes
-                    # only its display, independently of the pipeline's crop/zoom setting.
-                    with gr.Column(elem_id="mode2-viewer"):
-                        mode2_enhanced_image = gr.Image(
-                            label="\u589e\u5f37\u5f8c\u5f71\u50cf",
+                # Source image upload/handoff viewer (left) and the result block (right): both RGB numpy.
+                # min_width (px) on both columns: side by side on a PC, stacked (source, then result) on a
+                # narrow window.
+                with gr.Row(elem_id="mode2-images"):
+                    with gr.Column(min_width=320):
+                        mode2_source_image = gr.Image(
+                            label="\u539f\u59cb\u5f71\u50cf",
                             type="numpy",
                             image_mode="RGB",
+                        )
+                    # Result block (user request 2026-12-15): enhanced image, then the OCR read-out and the
+                    # status line directly under it, so both action buttons land on all three together. The
+                    # enhanced image is the first output of both button events, so scroll_to_output brings
+                    # the top of this block into view.
+                    with gr.Column(min_width=320, elem_id="mode2-result"):
+                        # Keep the downloadable output at full resolution. Browser zoom changes
+                        # only its display, independently of the pipeline's crop/zoom setting.
+                        with gr.Column(elem_id="mode2-viewer"):
+                            mode2_enhanced_image = gr.Image(
+                                label="\u589e\u5f37\u5f8c\u5f71\u50cf",
+                                type="numpy",
+                                image_mode="RGB",
+                                interactive=False,
+                                elem_id="mode2-enhanced",
+                            )
+                            # Accessible controls also support users without a wheel or trackpad.
+                            gr.HTML(
+                                html_template=(
+                                    '<div class="zoom-tools">'
+                                    '<button type="button" data-zoom="out" aria-label="\u7e2e\u5c0f">&minus;</button>'
+                                    '<output aria-live="polite">100%</output>'
+                                    '<button type="button" data-zoom="in" aria-label="\u653e\u5927">+</button>'
+                                    '<button type="button" data-zoom="reset">\u91cd\u8a2d</button>'
+                                    '<span>\u6309\u4f4f Ctrl + \u6efe\u8f2a\u53ef\u7e2e\u653e\uff0c\u62d6\u66f3\u53ef\u79fb\u52d5\u756b\u9762</span></div>'
+                                ),
+                                css_template="""
+                                    .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+                                    .zoom-tools button { border:1px solid var(--border-color-primary);
+                                        border-radius:8px; min-width:40px; min-height:40px; padding:0 10px;
+                                        background:var(--button-secondary-background-fill); cursor:pointer }
+                                    .zoom-tools button:disabled { opacity:0.45; cursor:default }
+                                    .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
+                                    .zoom-tools span { font-size:14px; color:var(--body-text-color-subdued) }
+                                """,
+                                js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
+                            )
+
+                        # OCR read-out box (always includes MEDICATION_DISCLAIMER when populated) and status box.
+                        mode2_ocr_output = gr.Textbox(
+                            label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
                             interactive=False,
-                            elem_id="mode2-enhanced",
+                            lines=4,
                         )
-                        # Accessible controls also support users without a wheel or trackpad.
-                        gr.HTML(
-                            html_template=(
-                                '<div class="zoom-tools">'
-                                '<button type="button" data-zoom="out" aria-label="\u7e2e\u5c0f">&minus;</button>'
-                                '<output aria-live="polite">100%</output>'
-                                '<button type="button" data-zoom="in" aria-label="\u653e\u5927">+</button>'
-                                '<button type="button" data-zoom="reset">\u91cd\u8a2d</button>'
-                                '<span>\u6309\u4f4f Ctrl + \u6efe\u8f2a\u53ef\u7e2e\u653e\uff0c\u62d6\u66f3\u53ef\u79fb\u52d5\u756b\u9762</span></div>'
-                            ),
-                            css_template="""
-                                .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-                                .zoom-tools button { border:1px solid var(--border-color-primary);
-                                    border-radius:8px; min-width:40px; min-height:40px; padding:0 10px;
-                                    background:var(--button-secondary-background-fill); cursor:pointer }
-                                .zoom-tools button:disabled { opacity:0.45; cursor:default }
-                                .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
-                                .zoom-tools span { font-size:14px; color:var(--body-text-color-subdued) }
-                            """,
-                            js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
+                        mode2_status = gr.Textbox(
+                            label="\u72c0\u614b",
+                            interactive=False,
+                            lines=1,
                         )
-
-                # Six Mode 2 tuning controls matching Preset fields. Labels are plain zh-TW without the
-                # internal parameter names (Gemini zh-TW review 5.3); callbacks still receive the same values.
-                with gr.Row():
-                    mode2_zoom = gr.Slider(
-                        label="\u653e\u5927\u500d\u7387",
-                        minimum=1.0,
-                        maximum=4.0,
-                        step=0.25,
-                        value=init_zoom,
-                    )
-                    mode2_clahe = gr.Slider(
-                        label="\u5c0d\u6bd4\u5ea6",
-                        minimum=0.5,
-                        maximum=8.0,
-                        step=0.5,
-                        value=init_clahe,
-                    )
-                    mode2_sharpen = gr.Slider(
-                        label="\u5b57\u9ad4\u92b3\u5229\u5316",
-                        minimum=0.0,
-                        maximum=3.0,
-                        step=0.25,
-                        value=init_sharpen,
-                    )
-                with gr.Row():
-                    mode2_display = gr.Dropdown(
-                        label="\u986f\u793a\u6a21\u5f0f",
-                        choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
-                        value=init_display,
-                    )
-                    mode2_denoise = gr.Dropdown(
-                        label="\u53bb\u9664\u96dc\u8a0a",
-                        choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
-                        value=init_denoise,
-                    )
-                    mode2_blue_gain = gr.Slider(
-                        # Avoids the zh-TW word for "blue light", which elders link to eye damage.
-                        label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
-                        minimum=1.0,
-                        maximum=2.5,
-                        step=0.1,
-                        value=init_blue,
-                    )
-
-                # Enhance and OCR action buttons.
-                with gr.Row():
-                    mode2_enhance_btn = gr.Button(
-                        "\u589e\u5f37\u5f71\u50cf",
-                        variant="primary",
-                    )
-                    mode2_ocr_btn = gr.Button(
-                        "\u8fa8\u8b58\u6587\u5b57 (OCR)",
-                        variant="secondary",
-                    )
-
-                # OCR read-out box (always includes MEDICATION_DISCLAIMER when populated) and status box.
-                mode2_ocr_output = gr.Textbox(
-                    label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
-                    interactive=False,
-                    lines=4,
-                )
-                mode2_status = gr.Textbox(
-                    label="\u72c0\u614b",
-                    interactive=False,
-                    lines=1,
-                )
 
         # -----------------------------------------------------------------------------------------------
         # Event handler callbacks (all RGB <-> BGR conversions happen strictly at this boundary).
@@ -449,10 +563,20 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 return (*response, spoken, None, "\u7121\u6cd5\u64ad\u653e\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
             return (*response, spoken, audio, "")
 
-        def _make_quick_handler(item_name: str):
-            """Create a bound click callback that queries ``item_name`` directly in Mode 1."""
+        def _make_quick_handler(slot: int):
+            """Create the click callback of pool button ``slot`` (0-based index into the session's list)."""
 
-            def _on_quick_click() -> tuple:
+            def _on_quick_click(items: list[str] | None) -> tuple:
+                """Query the list entry shown on this slot, exactly as the fixed buttons did before.
+
+                Returns (question text, answer text, RGB image or None, answer state, handoff status, then
+                None for each voice output so the previous transcript and playback are cleared).
+                """
+                # A hidden slot cannot be clicked; a stale page whose list shrank gets a plain prompt.
+                if not items or slot >= len(items):
+                    raise gr.Error("\u8acb\u91cd\u65b0\u6574\u7406\u7db2\u9801\u5f8c\u518d\u8a66\u3002")
+                # Label shown on this button for the current session.
+                item_name: str = items[slot]
                 answer: Mode1Answer = active_controller.ask_mode1(item_name)
                 rgb_annotated: np.ndarray | None = (
                     bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
@@ -461,6 +585,56 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs))
 
             return _on_quick_click
+
+        def _quick_view(items: tuple[str, ...] | list[str]) -> tuple:
+            """Return (state list, one update per pool button, editor value) for a quick-search list."""
+            # Slot i shows entry i; slots past the end are hidden (their text is cleared too).
+            button_updates = [
+                gr.update(value=_quick_button_text(items[slot]), visible=True) if slot < len(items)
+                else gr.update(value="", visible=False)
+                for slot in range(MAX_QUICK_ITEMS)
+            ]
+            return (list(items), *button_updates, gr.update(value=list(items)))
+
+        def _on_quick_save(selected: list[str] | None, current: list[str] | None) -> tuple:
+            """Validate and store the edited list (file for the local backend, session state in the demo).
+
+            Returns ``_quick_view`` outputs plus a zh-TW status line. A rejected list keeps the current
+            buttons and editor value unchanged and explains why.
+            """
+            try:
+                accepted = quick_items.save(list(selected or []))
+            except QuickItemsError as exc:
+                # Keep everything as it was; only the status line changes.
+                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                        _QUICK_ERROR_TEXT.get(exc.reason, _QUICK_ERROR_TEXT["type"]))
+            except OSError as exc:
+                # Disk problems are logged by class only (no path) and the session keeps its old list.
+                _LOGGER.warning("Saving the quick-search list failed (%s)", type(exc).__name__)
+                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                        "\u7121\u6cd5\u5132\u5b58\u8a2d\u5b9a\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002")
+            # Confirmation naming where the list is kept.
+            done: str = (
+                f"\u5df2\u5132\u5b58\u5feb\u901f\u67e5\u8a62\uff08{len(accepted)} \u9805\uff09\u3002"
+                if quick_items.persistent else
+                f"\u5df2\u66f4\u65b0\u5feb\u901f\u67e5\u8a62\uff08{len(accepted)} \u9805\uff09\uff0c"
+                "\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548\u3002"
+            )
+            return (*_quick_view(accepted), done)
+
+        def _on_quick_reset(current: list[str] | None) -> tuple:
+            """Restore the default list (and delete the saved file for the local backend)."""
+            try:
+                defaults = quick_items.reset()
+            except OSError as exc:
+                _LOGGER.warning("Resetting the quick-search list failed (%s)", type(exc).__name__)
+                return (current, *(gr.update() for _ in range(MAX_QUICK_ITEMS)), gr.update(),
+                        "\u7121\u6cd5\u5132\u5b58\u8a2d\u5b9a\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002")
+            return (*_quick_view(defaults), "\u5df2\u6062\u5fa9\u9810\u8a2d\u7684\u5feb\u901f\u67e5\u8a62\u3002")
+
+        def _on_quick_page_load() -> tuple:
+            """Re-read the saved list on each page load so a reload shows the latest saved buttons."""
+            return _quick_view(quick_items.load())
 
         def _on_handoff(
             answer: Mode1Answer | None,
@@ -644,10 +818,12 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             inputs=[mode1_question, mode1_audio],
             outputs=query_outputs,
         )
-        for item_label, quick_btn in quick_buttons:
+        # One listener per pool slot, registered once. api_visibility="private" keeps the 12 slots out of
+        # the public API, so no duplicate or slot-numbered endpoint names are registered.
+        for slot, quick_btn in enumerate(quick_buttons):
             quick_btn.click(
-                fn=_make_quick_handler(item_label),
-                inputs=[],
+                fn=_make_quick_handler(slot),
+                inputs=[quick_items_state],
                 outputs=[
                     mode1_question,
                     mode1_answer_box,
@@ -656,7 +832,21 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     mode1_handoff_status,
                     *voice_outputs,
                 ],
+                api_visibility="private",
             )
+        # Outputs shared by the editor actions: state, the whole button pool, the editor value.
+        quick_view_outputs = [quick_items_state, *quick_buttons, quick_editor]
+        quick_save_btn.click(
+            fn=_on_quick_save, inputs=[quick_editor, quick_items_state],
+            outputs=[*quick_view_outputs, quick_status], api_visibility="private",
+        )
+        quick_reset_btn.click(
+            fn=_on_quick_reset, inputs=[quick_items_state],
+            outputs=[*quick_view_outputs, quick_status], api_visibility="private",
+        )
+        if quick_items.persistent:
+            # Saved lists may change after the page was built (another tab saved): refresh per page load.
+            demo.load(_on_quick_page_load, inputs=[], outputs=quick_view_outputs, api_visibility="private")
 
         handoff_btn.click(
             fn=_on_handoff,
@@ -725,15 +915,22 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             mode2_denoise,
             mode2_blue_gain,
         ]
+        # The action buttons now sit at the top of the tab, far from the results: scroll_to_output=True asks
+        # the browser to scroll to the event's result when it finishes (user request 2026-12-15). Gradio is
+        # expected to scroll to the event's first output - the enhanced image for both buttons (outputs kept
+        # as they were), which is the top of the #mode2-result block holding the OCR text and status right
+        # under it (not yet confirmed in a browser).
         mode2_enhance_btn.click(
             fn=_on_enhance_mode2,
             inputs=mode2_inputs,
             outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+            scroll_to_output=True,
         )
         mode2_ocr_btn.click(
             fn=_on_ocr_mode2,
             inputs=mode2_inputs,
             outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+            scroll_to_output=True,
         )
 
     return demo
@@ -889,7 +1086,8 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         try:
             demo = build_checked_app()
             demo.GRADIO_CACHE = cache  # Keep Blocks and the individual media components in sync.
-            demo.launch(server_name=args.host, server_port=args.port, share=args.share)
+            # css: the responsive PC/phone rules (RESPONSIVE_CSS); Gradio 6 takes page CSS at launch.
+            demo.launch(server_name=args.host, server_port=args.port, share=args.share, css=RESPONSIVE_CSS)
         finally:
             # Restore the caller's environment even if construction or launch fails.
             if prior_gradio_tmp is None:

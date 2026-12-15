@@ -145,3 +145,24 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   a microphone. E1 `20261215T184132Z_B_voice` on 30 synthetic dev questions had 30 correct intents and
   locations, WAV-ready median 4.07 s. No human speech, playback latency, VLM or E2. 1567 passed, 1 skipped.
   See `change_log/2026-12-15_18-33_part-b-deploy.md`. Lead to review and merge.
+
+## 2026-12-15T19:40Z - One-command setup `python start.py`; README leads with the full version (Claude MAIN, D)
+- (claude) Root launcher `start.py`: current project env, else conda `findsee` (created from conda-forge), else a
+  `.venv`; installs the full (or `--mode1 demo`, `--voice`) package lists of ENVIRONMENT.md after one prompt,
+  fetches the pinned Whisper model for `--voice`, records `.cache/findsee-setup.json`, then launches
+  `findsee.app`. 30 launcher tests; no real install run here. README pair now leads with it; voice lines updated
+  to PR #6. `change_log/2026-12-15_18-35_root-launcher-start-py.md`.
+## 2026-12-15T19:55Z - Mode 1: delete uploaded photos and videos on demand (Claude MAIN, part A)
+- (claude) User request: new 「管理上傳的照片」 panel deletes selected or all manual captures (photos, webcam,
+  video frames, demo scene) after a 「確認刪除」 tick; hidden at once, file and row removed (a locked file is
+  finished by the next prune); fixed-camera captures still only expire. `MemoryStore.uploads/delete`,
+  `LocalBackend.uploaded_captures/delete_uploads`. 1579 passed, 1 skipped (E0, conda findsee, Windows 10).
+  `change_log/2026-12-15_18-50_part-a-delete-uploads.md`.
+
+## 2026-12-15T20:30Z - Editable quick search; Mode 2 controls beside the preset; phone layout (Claude MAIN, D)
+- (claude) User requests: 「編輯快速查詢」 edits the quick-search buttons (1-12 of the 7 targets, saved in
+  data/runtime on the local backend, session-only in the demo); Mode 2: 載入示範藥袋 in its own row, preset +
+  增強影像 / 辨識文字 (OCR) beside the six tuning controls, enhanced image + OCR + status in one result block
+  (`scroll_to_output`); one responsive layout (min_width wrapping, `@media (max-width: 700px)` stacking);
+  voice transcript label 「語音辨識結果（你說的話）」. 1595 passed, 1 skipped; demo serve check ok. Not visually
+  verified. `change_log/2026-12-15_19-30_part-d-quick-list-and-mode2-layout.md`.

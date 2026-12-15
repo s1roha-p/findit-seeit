@@ -6,14 +6,19 @@
 
 ## 目前開發進度（2026-12-15，`main`）
 
-- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，已完成程式測試，實際語音引擎尚未在組員電腦驗證）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`）、評估與資料蒐集工具（`eval/`、`scripts/`），以及在以 `main` 為目標的合併請求（PR）上執行的 CI（`.github/workflows/`、`ci/README.md`）。
-- **待完成：** Part B 實際語音引擎驗證與錄音資料、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](../../PROGRESS.md) 與 [work/BACKLOG.md](../../work/BACKLOG.md)）。
+- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，`python -m findsee.app --voice`；已在一台 Windows 筆電上以上傳的合成語音檔實測 faster-whisper 與 SAPI，紀錄 `20261215T184132Z_B_voice`）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`）、評估與資料蒐集工具（`eval/`、`scripts/`），以及在以 `main` 為目標的合併請求（PR）上執行的 CI（`.github/workflows/`、`ci/README.md`）。
+- **待完成：** 麥克風即時錄音與經同意的真人語音測試、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](../../PROGRESS.md) 與 [work/BACKLOG.md](../../work/BACKLOG.md)）。
 
 分工人選仍待確認（決策 D7）。模式一使用開放詞彙偵測，也可用 `python -m findsee.mode1 --camera <編號> --location <地點> --interval-seconds <秒>` 定時拍攝。模式二的處理流程為裁切放大、降噪、CLAHE 局部對比強化、雙立方插值放大、非銳化遮罩銳化，以及顯示模式（高對比 `binary_dark` 或色彩預補償 `color_precomp`）。
 
 ## 開發流程
 
-1. 依[環境設定](ENVIRONMENT.md)建立 conda `findsee` 環境（`requirements.txt`）或專案內的 `.venv`。要用真正的模式一偵測，請再安裝該頁列出的 CPU 偵測器套件；要用語音，請再安裝 `requirements-voice.txt`。
+1. 建立環境。最快的方式是 `python start.py setup`（加上 `--voice` 會一併安裝語音套件）：
+   - 使用或建立 conda 環境 `findsee`（Python 3.11，conda-forge）；沒有 conda 時，改在專案資料夾建立 `.venv`。
+   - 安裝 `requirements.txt` 與[環境設定](ENVIRONMENT.md)列出的 CPU 偵測器套件。
+   - 把結果記錄在 `.cache/findsee-setup.json`；之後只要需求檔有變更，就會重新設定。
+
+   `python start.py check` 只顯示將會做什麼，不做任何變更。若要手動安裝，請依[環境設定](ENVIRONMENT.md)建立 conda `findsee` 環境（`requirements.txt`）或專案內的 `.venv`：要用真正的模式一偵測，請再安裝該頁列出的 CPU 偵測器套件；要用語音，請再安裝 `requirements-voice.txt`。`start.py` 裡鎖定的版本須與該頁保持一致。
 2. 閱讀[四部分分工與時程](WORK_SPLIT.md)，認領負責的部分（Part A–D）並在負責人欄位填上姓名。
 3. 在 `part-<a|b|c|d>/<主題>` 分支上開發；在 `work/WORKBOARD.md` 認領檔案；每個邏輯變更都在 `change_log/` 新增一份紀錄；向 `main` 開合併請求（PR），由另一位組員審查，且 CI 必須通過。
 4. 使用 AI 開發代理時，請在專案資料夾內、已啟用環境的狀態下啟動。Claude Code 會載入 `CLAUDE.md` 與安全防護機制（hooks），Codex 讀 `AGENTS.md`，Gemini 讀 `GEMINI.md`。每台電腦先執行一次 `python .claude/hooks/selftest.py` 檢查防護機制。
@@ -33,7 +38,7 @@ conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 
 - **模式一（找東西）**：上傳照片或短影片，填寫地點並儲存，再詢問物品在哪裡。想快速試用，可按「載入示範場景」後問「遙控器在哪裡」。「我的物品」可登記一至三張近照，找出某一件特定物品。畫面上的百分比只用來排序，不代表答對的機率。
 - **模式二（智慧放大鏡）**：上傳圖片，或從短影片擷取一張畫面，再進行增強。
 - 第一次啟動會下載模式一的模型權重（約 380 MB）。若無法偵測，請執行 `python scripts/fetch_mode1_weights.py --check`。沒有權重時可加上 `--mode1 demo`（模式一只用內建範例，不能上傳）。其他選項見 `python -m findsee.app --help`，詳細說明見[環境設定](ENVIRONMENT.md)。
-- 語音找物：`python -m findsee.mode1 --voice --port 8860`（見 [Part B 語音找物](PART_B_VOICE.md)）。
+- 語音找物：`python start.py --voice --port 8860`（或 `python -m findsee.app --voice --port 8860`；只有模式一的頁面為 `python -m findsee.mode1 --voice`）（見 [Part B 語音找物](PART_B_VOICE.md)）。
 - 請只使用經同意、沒有人物與個資的圖片。上傳的檔案只會留在這台電腦。
 
 ### 2. 執行單元與契約測試
