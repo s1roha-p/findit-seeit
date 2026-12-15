@@ -46,9 +46,14 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
   and press **增強影像**.
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
-Mode 1 then answers from built-in examples and has no upload. Manual setup, OCR and the voice version are covered
-in the [developer guide](DEVELOPMENT.md) and the [setup guide](docs/project/ENVIRONMENT.md). The voice version is
-also described in [Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese).
+Mode 1 then answers from built-in examples and has no upload.
+
+**Voice.** `python start.py --voice --port 8860` also installs local speech recognition and fetches its model
+(about 480 MB). In the voice box next to the question box, record or upload a spoken question such as "遙控器在哪裡" with the text
+box empty, and FindSee answers aloud. Voice works only on this computer (`127.0.0.1`). It has been checked on one
+Windows laptop with an uploaded synthetic recording; the live microphone and real older voices are not tested
+yet. Details: [Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese). Manual setup and OCR are
+covered in the [developer guide](DEVELOPMENT.md) and the [setup guide](docs/project/ENVIRONMENT.md).
 
 ## Privacy and safety
 
@@ -62,8 +67,8 @@ also described in [Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional
 ## Status (2026-12-15)
 
 Both modes and the web app work, with automated tests on Windows, macOS and Linux. Still in progress: measuring
-detection and readability with the team's own photos and reader tests, checking the voice version on team
-computers, and the final presentation. The development log is in [PROGRESS.md](PROGRESS.md).
+detection and readability with the team's own photos and reader tests, testing voice with a live microphone
+and real speakers, and the final presentation. The development log is in [PROGRESS.md](PROGRESS.md).
 
 ## Team
 

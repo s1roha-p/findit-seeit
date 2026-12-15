@@ -12,7 +12,10 @@
 - `tests/test_start_launcher.py` (new) — 27 tests; no real installs (every subprocess call is faked).
 - `README.md`, `README.zh-TW.md` — "Try it" now leads with the full version via `python start.py --port 8860`; the
   light demo is the alternative; privacy line no longer says "the demo above".
-- `DEVELOPMENT.md`, `docs/zh-TW/DEVELOPMENT.md` — step 1 names `python start.py setup` / `check`; manual setup kept.
+- `DEVELOPMENT.md`, `docs/zh-TW/DEVELOPMENT.md` — step 1 names `python start.py setup` / `check`; manual setup kept;
+  status and voice lines updated to PR #6 (`python -m findsee.app --voice`, record `20261215T184132Z_B_voice`).
+- README pair (second commit) — a **Voice** paragraph (`python start.py --voice --port 8860`, what was and was not
+  verified) and the status line (microphone and real speakers still to test).
 
 ## What and why
 The user asked for a quick setup script or an automatic setup pipeline on the first start, conda-aware with a
@@ -67,4 +70,8 @@ Every block, constant and variable in `start.py` and the tests is commented; all
 ## Notes / follow-ups
 - Keep `TORCH_PINS`, `DETECTOR_EXTRAS`, `ULTRALYTICS_PIN` in step with `docs/project/ENVIRONMENT.md`; bump
   `PLAN_VERSION` when the steps change so existing setups rerun.
-- The voice model download stays manual unless Part B adds a fetch step the launcher can call.
+- `--voice` (follow-up after PR #6): installs `requirements-voice.txt` and, if `models/faster-whisper-small/model.bin`
+  is missing, runs `huggingface_hub.snapshot_download('Systran/faster-whisper-small', revision=536b0662...,
+  local_dir=models/faster-whisper-small, token=False)` with `HF_HOME=.cache/huggingface` (Codex hand-back
+  `work/codex-main/B-20261215T1833Z-codex-7be4/HANDBACK.md`); a deleted model folder makes the record stale.
+  `--voice` with the light demo is refused before installing (the app refuses it too). Tests: 30 passed.

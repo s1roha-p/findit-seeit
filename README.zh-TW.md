@@ -31,7 +31,9 @@ python start.py --port 8860
   沒有自己的照片時，可以先按「載入示範場景」。看到框出物品的照片後，再按「放大看」。
 - **模式二：** 按「載入示範藥袋」或上傳圖片，選擇「視覺模式」後按「增強影像」。
 
-**輕量示範：** `python start.py --mode1 demo --port 8860` 只安裝少量套件，也不下載模型；這時模式一只回答內建範例，不能上傳照片。手動安裝、文字辨識（OCR）與語音版本的說明，請見[開發者指南](docs/zh-TW/DEVELOPMENT.md)與[環境設定](docs/zh-TW/ENVIRONMENT.md)；語音版本另見 [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md)。
+**輕量示範：** `python start.py --mode1 demo --port 8860` 只安裝少量套件，也不下載模型；這時模式一只回答內建範例，不能上傳照片。
+
+**語音：** `python start.py --voice --port 8860` 會另外安裝本機語音辨識，並下載它的模型（約 480 MB）。問題文字框留空，在旁邊的「語音輸入」錄音或上傳一段語音提問（例如「遙控器在哪裡」），FindSee 會用語音回答。語音功能只能在這台電腦上使用（`127.0.0.1`）。目前已在一台 Windows 筆電上用上傳的合成語音檔確認可用；麥克風即時錄音與長輩的真實語音尚未測試。詳見 [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md)。手動安裝與文字辨識（OCR）的說明，請見[開發者指南](docs/zh-TW/DEVELOPMENT.md)與[環境設定](docs/zh-TW/ENVIRONMENT.md)。
 
 ## 隱私與安全
 
@@ -41,7 +43,7 @@ python start.py --port 8860
 
 ## 目前進度（2026-12-15）
 
-兩種模式與網頁介面都已可使用，並已在 Windows、macOS 與 Linux 上通過自動化測試。仍在進行：用團隊自己拍的照片和真人閱讀測試評估偵測與可讀性、在組員電腦上驗證語音版本，以及期末簡報。開發進度紀錄見 [PROGRESS.md](PROGRESS.md)（英文）。
+兩種模式與網頁介面都已可使用，並已在 Windows、macOS 與 Linux 上通過自動化測試。仍在進行：用團隊自己拍的照片和真人閱讀測試評估偵測與可讀性、用麥克風與真人語音測試語音功能，以及期末簡報。開發進度紀錄見 [PROGRESS.md](PROGRESS.md)（英文）。
 
 ## 專題組員
 
