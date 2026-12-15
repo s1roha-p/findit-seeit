@@ -13,7 +13,8 @@ Everything after the launcher's own options is passed unchanged to ``python -m f
 
 What the first run does (and every later run when a requirements file changed):
 1. Picks the environment: the project environment it is already running in (conda env ``findsee`` or the project's
-   ``.venv``); otherwise conda, using or creating the env ``findsee`` (Python 3.11); otherwise, without conda, a
+   ``.venv``); otherwise conda, asking once for the environment name (Enter keeps ``findsee``; recorded for later
+   runs) and using or creating that env (Python 3.11); otherwise, without conda, a
    ``.venv`` in the project folder made with the Python that runs this script (fallback).
 2. Shows the plan and asks once (``--yes`` skips the question; a non-interactive run without ``--yes`` stops).
 3. Installs the package lists of ``docs/project/ENVIRONMENT.md`` with ``pip`` inside that environment, checks that
@@ -32,6 +33,7 @@ import argparse  # launcher options; unknown options are passed through to the a
 import hashlib  # SHA-256 of the requirement files, to notice when setup must run again
 import json  # the setup record and the output of "conda env list --json"
 import os  # environment variables (CONDA_EXE, PYTHONPATH) and os.pathsep
+import re  # validates a conda environment name typed at the setup prompt
 import shutil  # shutil.which to find conda and git on PATH
 import subprocess  # argument-list child processes (never shell=True)
 import sys  # sys.executable, sys.prefix, sys.platform, sys.version_info
@@ -44,7 +46,11 @@ from pathlib import Path  # cross-platform paths
 
 ROOT = Path(__file__).resolve().parent  # the project folder (this file lives at its root)
 RECORD = ROOT / ".cache" / "findsee-setup.json"  # setup record; .cache/ is git-ignored
-ENV_NAME = "findsee"  # conda environment name used by the whole team (CLAUDE.md section 9)
+ENV_NAME = "findsee"  # default conda environment name, used by the whole team (CLAUDE.md section 9)
+# A typed name must be a plain conda env name: letters, digits, '_', '.', '-'; 1-64 chars; not starting with
+# '.' or '-' (conda would read it as an option); 'base' is refused because packages must not go into it.
+_ENV_NAME_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
+ENV_NAME_TRIES = 3  # invalid answers accepted before setup stops with an error
 PYTHON_VERSION = "3.11"  # Python version the pinned packages were verified with (ENVIRONMENT.md)
 MIN_VENV_PYTHON = (3, 10)  # oldest Python accepted for the .venv fallback (older ones lack the pinned wheels)
 PLAN_VERSION = 1  # bump when the install steps below change, so existing setups run again
@@ -175,12 +181,18 @@ def record_is_current(record: dict | None, requested: set[str], env_choice: str,
         return False
 
 
-def write_record(env_kind: str, python: str, profiles: set[str], path: Path = RECORD, root: Path = ROOT) -> None:
-    """Write the setup record after a successful setup (UTF-8 JSON, creates .cache/ if needed)."""
+def write_record(env_kind: str, python: str, profiles: set[str], path: Path = RECORD, root: Path = ROOT,
+                 conda_env: str | None = None) -> None:
+    """Write the setup record after a successful setup (UTF-8 JSON, creates .cache/ if needed).
+
+    ``conda_env`` is the conda environment name chosen at the setup prompt (None for a .venv or the current
+    interpreter); later runs launch from the recorded interpreter and never ask for the name again.
+    """
     record = {
         "plan_version": PLAN_VERSION,  # which install plan produced this setup
         "env": env_kind,  # "current", "conda" or "venv"
         "python": python,  # interpreter used for installing and launching
+        "conda_env": conda_env,  # conda environment name chosen at setup, or null outside conda
         "profiles": sorted(profiles),  # e.g. ["full", "voice"]
         "digests": file_digests(profiles, root),  # requirement file digests at install time
         "completed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),  # ISO-8601 UTC
@@ -240,8 +252,8 @@ def find_conda(environ: dict | None = None, which=None, home: Path | None = None
     return None
 
 
-def conda_env_prefix(conda: str, run=None) -> Path | None:
-    """Return the folder of the conda env named "findsee", or None if conda has no such env."""
+def conda_env_prefix(conda: str, run=None, name: str = ENV_NAME) -> Path | None:
+    """Return the folder of the conda env called ``name`` (default "findsee"), or None if there is none."""
     run = run or subprocess.run  # resolved at call time (tests replace it)
     result = run([conda, "env", "list", "--json"], capture_output=True, text=True, check=False)
     if result.returncode != 0:  # conda itself is broken: say so instead of guessing
@@ -251,7 +263,7 @@ def conda_env_prefix(conda: str, run=None) -> Path | None:
     except ValueError as exc:
         raise SetupError("could not read 'conda env list --json' output; use --env venv") from exc
     for env in envs:
-        if Path(env).name == ENV_NAME:
+        if Path(env).name == name:  # env folders are named after the environment
             return Path(env)
     return None
 
@@ -261,14 +273,16 @@ class Env:
 
     kind: "current" (this interpreter), "conda" or "venv". python: interpreter path (for a conda env still to be
     created it is filled in after "conda create"). conda: conda executable for kind "conda". create: True if the
-    environment must be created first.
+    environment must be created first. name: conda environment name (kind "conda" only).
     """
 
-    def __init__(self, kind: str, python: str | None, conda: str | None = None, create: bool = False):
+    def __init__(self, kind: str, python: str | None, conda: str | None = None, create: bool = False,
+                 name: str = ENV_NAME):
         self.kind = kind  # "current" | "conda" | "venv"
         self.python = python  # absolute interpreter path, or None until a new conda env exists
         self.conda = conda  # conda executable path (kind "conda" only)
         self.create = create  # environment does not exist yet
+        self.name = name  # conda environment name (asked at the first setup, then recorded)
 
     def describe(self) -> str:
         """One ASCII line for the plan."""
@@ -276,23 +290,27 @@ class Env:
             return f"this Python environment ({self.python})"
         if self.kind == "conda":
             state = "will be created with Python " + PYTHON_VERSION if self.create else "exists"
-            return f"conda env '{ENV_NAME}' ({state}; conda: {self.conda})"
+            return f"conda env '{self.name}' ({state}; conda: {self.conda})"
         state = "will be created" if self.create else "exists"
         return f"project .venv ({state}; {self.python})"
 
 
 def choose_env(choice: str, environ: dict | None = None, which=None, run=None,
-               prefix: str = sys.prefix, root: Path = ROOT, platform_name: str = sys.platform) -> Env:
-    """Pick the environment for ``--env auto|current|conda|venv`` (see the module docstring for "auto")."""
+               prefix: str = sys.prefix, root: Path = ROOT, platform_name: str = sys.platform,
+               env_name: str = ENV_NAME) -> Env:
+    """Pick the environment for ``--env auto|current|conda|venv`` (see the module docstring for "auto").
+
+    ``env_name`` is the conda environment to use or create (asked at the first setup, default "findsee").
+    """
     if choice == "current" or (choice == "auto" and in_project_env(prefix, root)):
         return Env("current", sys.executable)
     if choice in ("auto", "conda"):
         conda = find_conda(environ, which)
         if conda:
-            env_prefix = conda_env_prefix(conda, run)
+            env_prefix = conda_env_prefix(conda, run, env_name)
             if env_prefix is None:
-                return Env("conda", None, conda=conda, create=True)
-            return Env("conda", str(conda_python(env_prefix, platform_name)), conda=conda)
+                return Env("conda", None, conda=conda, create=True, name=env_name)
+            return Env("conda", str(conda_python(env_prefix, platform_name)), conda=conda, name=env_name)
         if choice == "conda":
             raise SetupError("conda was not found; install Miniconda or use --env venv")
     venv = venv_python(root, platform_name)  # fallback: the project's own .venv
@@ -331,7 +349,7 @@ def create_step(env: Env) -> list[str] | None:
     if env.kind == "conda":
         # conda-forge only: newer Anaconda/Miniconda installs refuse the default channels in a non-interactive
         # run until their terms of service are accepted; Python itself is all this env needs from conda.
-        return [env.conda, "create", "-y", "-n", ENV_NAME, "--override-channels", "-c", "conda-forge",
+        return [env.conda, "create", "-y", "-n", env.name, "--override-channels", "-c", "conda-forge",
                 f"python={PYTHON_VERSION}"]
     if env.kind == "venv":
         return [sys.executable, "-m", "venv", str(ROOT / ".venv")]
@@ -418,6 +436,24 @@ def verify(python: str, profiles: set[str], call=None) -> None:
         raise SetupError("the packages installed but an import failed (see the error above)")
 
 
+def ask_env_name(default: str = ENV_NAME, assume_yes: bool = False, stdin=None, input_fn=None) -> str:
+    """Ask once which conda environment to use; Enter keeps ``default``.
+
+    ``--yes`` or a non-interactive stdin takes the default without asking. An invalid name (see
+    ``_ENV_NAME_PATTERN``) or "base" is asked again, at most ``ENV_NAME_TRIES`` times, then SetupError.
+    """
+    stdin = sys.stdin if stdin is None else stdin
+    if assume_yes or not stdin or not stdin.isatty():
+        return default
+    input_fn = input_fn or input  # injectable for tests
+    for _ in range(ENV_NAME_TRIES):
+        answer = input_fn(f"[setup] conda environment name (Enter = {default}): ").strip() or default
+        if _ENV_NAME_PATTERN.fullmatch(answer) and answer.lower() != "base":
+            return answer
+        print("[setup] use letters, digits, '_', '.' or '-' (not 'base'), up to 64 characters", flush=True)
+    raise SetupError("no valid conda environment name given")
+
+
 def confirm(question: str, assume_yes: bool, stdin=None) -> bool:
     """Ask a yes/no question once; ``--yes`` answers yes; a non-interactive stdin without ``--yes`` is a no."""
     if assume_yes:
@@ -441,7 +477,7 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     print(f"[setup]   profiles: {', '.join(sorted(profiles))}", flush=True)
     if creating:
         print(f"[setup]   1. {show(creating)}", flush=True)
-    python_shown = env.python or f"<python of conda env {ENV_NAME}>"  # placeholder until the env exists
+    python_shown = env.python or f"<python of conda env {env.name}>"  # placeholder until the env exists
     for number, step in enumerate(pip_steps(python_shown, profiles), start=2 if creating else 1):
         print(f"[setup]   {number}. {show(step)}", flush=True)
     fetch_whisper = "voice" in profiles and whisper_step(python_shown) is not None  # model not in place yet
@@ -450,6 +486,9 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
               f"{shown_path(WHISPER_DIR)}", flush=True)
     if "full" in profiles:
         print("[setup]   The app downloads the Mode 1 weights (about 380 MB) on its first full start.", flush=True)
+    if env.kind == "conda" and not env.create:  # the user may not know this env already exists
+        print(f"[setup]   note: conda env '{env.name}' already exists; the packages will be installed into it",
+              flush=True)
     for warning in warnings:
         print(f"[setup] warning: {warning}", flush=True)
     if dry_run:
@@ -461,9 +500,9 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     if creating:
         run_step(creating, call)
         if env.kind == "conda":  # the new env's folder is only known now
-            env_prefix = conda_env_prefix(env.conda, run)
+            env_prefix = conda_env_prefix(env.conda, run, env.name)
             if env_prefix is None:
-                raise SetupError(f"conda reported success but env '{ENV_NAME}' is missing")
+                raise SetupError(f"conda reported success but env '{env.name}' is missing")
             env.python = str(conda_python(env_prefix))
     for step in pip_steps(env.python, profiles):
         run_step(step, call)
@@ -472,7 +511,7 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
         fetch = whisper_step(env.python)  # re-checked: another run may have fetched it meanwhile
         if fetch:
             run_step(fetch, call, env=hf_environment())
-    write_record(env.kind, env.python, profiles)
+    write_record(env.kind, env.python, profiles, conda_env=env.name if env.kind == "conda" else None)
     print(f"[setup] done; recorded in {RECORD.relative_to(ROOT).as_posix()}", flush=True)
     return env.python
 
@@ -544,17 +583,27 @@ def main(argv: list[str] | None = None) -> int:
         if current:
             python = record["python"]  # interpreter of the recorded setup
             if args.command == "check" or args.dry_run:
-                print(f"[check] setup is current ({rel_record}): {python}, profiles {', '.join(record['profiles'])}")
+                conda_env = record.get("conda_env")  # recorded conda env name, if setup used conda
+                where = f"conda env '{conda_env}', " if conda_env else ""
+                print(f"[check] setup is current ({rel_record}): {where}{python}, "
+                      f"profiles {', '.join(record['profiles'])}")
                 return 0
         else:
             reuse = (record and args.env == "auto" and not args.reinstall and record.get("python")
                      and Path(record["python"]).exists())  # an earlier setup whose environment still exists
             if reuse:
                 # Keep that environment and install the union of the old and new profiles there.
-                env = Env(record.get("env", "current"), record["python"])
+                env = Env(record.get("env", "current"), record["python"],
+                          name=record.get("conda_env") or ENV_NAME)  # keep the recorded env name
                 profiles = profiles | set(record.get("profiles", []))
             else:
                 env = choose_env(args.env)
+                planning_only = args.dry_run or args.command == "check"  # never prompt for a plan-only run
+                if env.kind == "conda" and not planning_only:
+                    # First setup through conda: ask which environment to use (Enter keeps "findsee").
+                    name = ask_env_name(env.name, args.yes)
+                    if name != env.name:
+                        env = choose_env(args.env, env_name=name)  # look up / plan that env instead
             if args.command == "check":
                 print(f"[check] setup needed ({rel_record} missing, outdated or not covering this run)")
             python = setup(env, profiles, args.yes, args.dry_run or args.command == "check")

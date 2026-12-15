@@ -14,7 +14,7 @@
 ## 開發流程
 
 1. 建立環境。最快的方式是 `python start.py setup`（加上 `--voice` 會一併安裝語音套件）：
-   - 使用或建立 conda 環境 `findsee`（Python 3.11，conda-forge）；沒有 conda 時，改在專案資料夾建立 `.venv`。
+   - 先詢問 conda 環境名稱（按 Enter 即為 `findsee`），再使用或建立該環境（Python 3.11，conda-forge）；沒有 conda 時，改在專案資料夾建立 `.venv`。加上 `--yes` 或非互動執行時不會詢問，直接使用 `findsee`。
    - 安裝 `requirements.txt` 與[環境設定](ENVIRONMENT.md)列出的 CPU 偵測器套件。
    - 把結果記錄在 `.cache/findsee-setup.json`；之後只要需求檔有變更，就會重新設定。
 

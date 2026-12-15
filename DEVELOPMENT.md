@@ -52,7 +52,8 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
 ## Getting started
 
 1. Clone, then create the environment. Quickest: `python start.py setup` (add `--voice` for the voice packages). It
-   uses or creates conda env `findsee` (Python 3.11, conda-forge), or a `.venv` in the folder when there is no conda,
+   asks for the conda env name (Enter = `findsee`), then uses or creates that env (Python 3.11, conda-forge), or a
+   `.venv` in the folder when there is no conda; `--yes` and non-interactive runs use `findsee` without asking,
    then installs `requirements.txt` and the CPU detector packages of `docs/project/ENVIRONMENT.md`. It records the
    result in `.cache/findsee-setup.json` and sets up again when a requirements file changes. `python start.py check`
    shows the plan without changing anything. Manual setup: `docs/project/ENVIRONMENT.md` (conda env `findsee` with
