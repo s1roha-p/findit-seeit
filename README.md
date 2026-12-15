@@ -1,64 +1,66 @@
 # FindSee — 幫長輩找得到也看得清
 
-> **繁體中文入口 / Traditional Chinese Entry（組員與訪客專用）：** 請見 [README.zh-TW.md](README.zh-TW.md) 與 [繁體中文完整文件總覽](docs/zh-TW/README.md)。  
-> *Note for coding agents (Claude / Codex / Gemini):* The Traditional Chinese mirror is strictly for human team members and visitors; coding agents MUST continue reading and following the canonical English contracts (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md`, `docs/project/`).
+**A home assistant that helps older adults find their things and read small print.**
+[繁體中文](README.zh-TW.md) · [Developer guide](DEVELOPMENT.md)
 
-Final project of *Introduction to Multimedia Technology* (多媒體技術概論). A dual-mode home assistant for elders:
+FindSee is the final project of *Introduction to Multimedia Technology* (多媒體技術概論). It runs on an ordinary
+laptop and has two modes:
 
-- **Mode 1 · 找東西 (find things):** periodic snapshots of the places things are usually left, an open-vocabulary
-  detector and a "last-seen" memory. The elder asks by voice ("我的老花眼鏡在哪裡？"); the system answers by voice
-  ("在客廳茶几上，遙控器左邊") and shows the photo with the item boxed.
-- **Mode 2 · 看得清 (see clearly):** a smart magnifier that pre-compensates the image for cataract and macular
-  degeneration - crop and zoom, denoise, CLAHE, sharpening, and a high-contrast or color pre-compensated display - for
-  drug bags, appointment slips and menus.
+- **Mode 1 · 找東西 (find things).** Take or upload photos or short videos of the places where things are usually
+  left, and FindSee looks for seven everyday items: reading glasses, medicine bag, remote control, keys, wallet,
+  phone and cup. Ask "遙控器在哪裡？" and it tells you where and when it last saw the item and shows the photo with
+  the item boxed. **我的物品 (My Items)** learns one particular object from one to three close-up photos. An
+  optional voice version takes a spoken question and answers aloud.
+- **Mode 2 · 看得清 (see clearly).** A magnifier that prepares the image for eyes with cataract or macular
+  degeneration: crop and zoom, noise removal, local contrast, sharpening, and a high-contrast or color-corrected
+  display, for medicine bags, appointment slips and menus. **放大看** sends the boxed item from Mode 1 straight to
+  the magnifier.
 
-Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/WORK_SPLIT.md`, owners to be confirmed).
+## Try it
 
-> **Status (2026-12-01, branch `part-d/app-shell`):** Part C Mode 2 enhancement (`src/findsee/mode2/`), shared contracts
-> (`src/findsee/types.py`, `src/findsee/config.py`), Part D Gradio 6.32.0 app shell with offline demo backend and
-> `"放大看"` ROI handoff (`src/findsee/app/`), evaluation harness & diagnostics (`eval/`), `B-12`/`B-14` field kits
-> (`scripts/build_manifest.py`, `scripts/prepare_legibility_kit.py`), `1094/1094` tests in conda env `findsee`, plus
-> Mythos `R-1`/`V-1` and Astra `T-4` advisor reports are complete and verified. Part A (`mode1/`), Part B (`voice/`),
-> pre-`B-12` `[ACK]` fixes & `USER` policy decisions, and consented real-photo collection (`B-12` / `B-14`) remain.
-> Start with [`docs/project/PROPOSAL_REVIEW.md`](docs/project/PROPOSAL_REVIEW.md),
-> [`docs/project/MODE2_DEMO_GUIDE.md`](docs/project/MODE2_DEMO_GUIDE.md),
-> [`docs/project/B12_COLLECTION_GUIDE.md`](docs/project/B12_COLLECTION_GUIDE.md), and [`work/BACKLOG.md`](work/BACKLOG.md).
+These steps use conda and Python 3.11. For the built-in demo and the magnifier, install only the small package
+list below. In Windows PowerShell, from the project folder:
 
-## Repository map
+```powershell
+conda create -n findsee python=3.11
+conda activate findsee
+python -m pip install -r ci/runtime.txt
+$env:PYTHONPATH = "src;."
+python -m findsee.app --mode1 demo --port 7860
+```
 
-| Path | What |
-|---|---|
-| `README.zh-TW.md`, `docs/zh-TW/` | Traditional Chinese documentation entry, guide, and full mirror of `docs/project/` (for human team members and visitors only) |
-| `docs/project/PROPOSAL_REVIEW.md` | review of the midterm proposal, issues ranked, decisions to take |
-| `docs/project/WORK_SPLIT.md` | the four parts (A-D), deliverables, timeline |
-| `docs/project/ARCHITECTURE.md` | package layout and the interfaces between parts |
-| `docs/project/EVALUATION_PROTOCOL.md` | evidence tiers, splits, metrics, result records |
-| `docs/project/MODE2_EVAL_BRIEF.md` | frozen pre-`B-12` Mode 2 statistical decision family, dev pilot stop/go rules, and collection plan |
-| `docs/project/MODE2_DEMO_GUIDE.md` | quick-reference CLI and Gradio app runbook for Mode 2, ROI handoff, diagnostics, and evaluation |
-| `docs/project/DECK_FIXES_AND_USR_DRAFT.md` | `B-16` slide wording checklist and `B-15` USR stakeholder/outcome template |
-| `docs/project/DATA_POLICY.md` | consent, redaction, medication safety disclaimer, what may leave the machine |
-| `docs/project/B12_COLLECTION_GUIDE.md` | `B-12` field collection, redaction checklist, consent, size bands, and readiness checks |
-| `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), caches, environment variable names |
-| `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
-| `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
-| `src/findsee/` | package: `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `mode1/` (A) and `voice/` (B) planned |
-| `eval/`, `tests/`, `scripts/` | simulation, PP-OCR, legibility, dev-pilot, FPS/camera benchmarks, 1094 pytest cases, `B-12`/`B-14` kits (`build_manifest.py`, `prepare_legibility_kit.py`), helper scripts |
-| `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
-| `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md` | canonical rules for coding agents (Claude Code, Codex, Gemini) |
-| `advisor/` | review ledgers and technical reports of advisor sessions |
+Open <http://127.0.0.1:7860>. The `demo` option uses built-in Mode 1 examples and needs no model download.
+On macOS or Linux, use `export PYTHONPATH=src:.` instead. If the port is taken or reserved (some Windows laptops
+reserve 7779–7878), choose another, for example `--port 8860`.
 
-## Getting started
+- **Mode 1:** press a quick-query button such as **快速查詢：遙控器**, or type "遙控器在哪裡" and press
+  **查詢位置**. When the boxed photo appears, press **放大看** to magnify the item.
+- **Mode 2:** press **載入示範藥袋** (sample medicine bag) or upload a picture, choose a vision mode (**視覺模式**)
+  and press **增強影像**.
 
-1. Clone, then create the environment (`docs/project/ENVIRONMENT.md`): conda env `findsee` (`requirements.txt`) or a `.venv` in the folder.
-2. Read `docs/project/WORK_SPLIT.md`, pick a part, write your name in its owner cell.
-3. Work on a branch `part-<a|b|c|d>/<topic>`; open a pull request to `main`; one other member reviews.
-4. Launch the interactive Gradio app shell or run the test suite in PowerShell:
-   ```powershell
-   $env:PYTHONPATH = "src;."
-   conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
-   conda run -n findsee --no-capture-output pytest -q
-   ```
-5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads
-   `CLAUDE.md` and the hooks; Codex reads `AGENTS.md`; Gemini reads `GEMINI.md`. Check the guard once per machine:
-   `python .claude/hooks/selftest.py`.
-6. Never commit `.env`, `data/raw/`, model weights, or photos/recordings of people (`docs/project/DATA_POLICY.md`).
+The full version needs `python -m pip install -r requirements.txt` plus the Mode 1 detector (PyTorch, YOLO-World
+and CLIP, about 380 MB of weights downloaded on first start) for real photo and video detection, and for the
+optional text recognition (OCR, which may download its own models on first use); see
+[the setup guide](docs/project/ENVIRONMENT.md). The voice version is described in
+[Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese).
+
+## Privacy and safety
+
+- The demo above processes images on this computer. Keep the default local address (`127.0.0.1`) and leave public
+  sharing off. The optional speech recognition and spoken answers also run locally. Before turning on the optional
+  photo descriptions, switch off Ollama's cloud features as the setup guide explains.
+- Use only pictures you are allowed to use, without people's faces or personal details.
+- Mode 2 makes text easier to see. Text recognition can make mistakes, and FindSee does not interpret
+  prescriptions or give dosage advice: always check medicine with a pharmacist or doctor.
+
+## Status (2026-12-15)
+
+Both modes and the web app work, with automated tests on Windows, macOS and Linux. Still in progress: measuring
+detection and readability with the team's own photos and reader tests, checking the voice version on team
+computers, and the final presentation. The development log is in [PROGRESS.md](PROGRESS.md).
+
+## Team
+
+賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒. Who builds what: [work split](docs/project/WORK_SPLIT.md).
+
+Developers and coding agents: start with [DEVELOPMENT.md](DEVELOPMENT.md).

@@ -123,8 +123,8 @@ Before hashing or labeling camera photos, re-encode every raw image with EXIF/GP
 
 ```powershell
 python scripts/build_manifest.py sanitize `
-  --raw-dir work/tmp/unsanitized_raw `
-  --out-dir data/raw
+  --input-dir work/tmp/unsanitized_raw `
+  --output-dir data/raw
 ```
 
 ### Step 1: Discover Raw Photos & Generate the Labels Worksheet (`init-labels`)
@@ -191,15 +191,19 @@ python eval/eval_mode2_ocr.py `
   --split dev `
   --condition amd `
   --preset amd `
-  --tier E1
+  --tier E1 `
+  --write-record
 
 python eval/eval_mode2_ocr.py `
   --manifest data/manifests/split.csv `
   --split dev `
   --condition cataract `
   --preset cataract `
-  --tier E1
+  --tier E1 `
+  --write-record
 ```
+
+`--write-record` saves the JSON record under `work/results/` that Step 6 reads. If you instead compare denoisers in one run (`--denoisers 'median,bilateral'`), the record holds several variants; pass `--variant <key>` to `eval/dev_pilot.py` to pick one.
 
 ### Step 6: Run the `A-009` / `T-7` Dev Pilot Stop/Go Audit (`eval/dev_pilot.py`)
 
@@ -207,8 +211,10 @@ Feed the dev manifest and the E1 OCR record produced in Step 5 into `eval/dev_pi
 
 ```powershell
 python eval/dev_pilot.py `
-  --manifest data/manifests/split.csv `
-  --ocr-record work/results/<your_dev_amd_record>.json
+  --input work/results/<your_dev_amd_record>.json `
+  --roster data/manifests/split.csv `
+  --split dev `
+  --variance-model heterogeneous
 ```
 
 ### Step 7: Run Supplemental `binary_dark` Deficit Probes (`eval/binary_probe.py`, `A-007`)

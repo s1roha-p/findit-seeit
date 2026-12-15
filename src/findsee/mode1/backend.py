@@ -1,0 +1,327 @@
+"""Connect the local snapshot index to the Part D text-query and crop paths."""
+
+from collections.abc import Callable  # Injectable retention clock.
+from datetime import datetime, timedelta, timezone
+import logging  # Rollback problems after a failed video upload.
+from pathlib import Path  # Uploaded video file paths.
+import re
+from threading import Lock
+from typing import NamedTuple  # Small immutable result of a video upload.
+
+import cv2  # Video decoding and frame downscaling.
+import numpy as np
+
+from findsee.config import DEFAULT_RETENTION_HOURS, ITEM_SYNONYMS, TARGET_ITEMS
+from findsee.mode1.capture import read_snapshot, save_web_frame, take_snapshot
+from findsee.mode1.detect import Detector
+from findsee.mode1.memory import MemoryStore
+from findsee.types import Detection, Query, Sighting, Snapshot
+
+_LOGGER = logging.getLogger(__name__)  # Package code logs instead of printing (CLAUDE.md rule 9).
+
+# Prefer longer aliases and avoid matching short English names inside unrelated words.
+_ALIASES = sorted(ITEM_SYNONYMS, key=len, reverse=True)
+
+# Short demo videos (LANES 3.4): one sampled frame per second, at most one minute read, frames scaled to the
+# same 1280 px working size the evaluation uses so stored JPEGs stay small.
+VIDEO_SAMPLE_SECONDS: float = 1.0  # Seconds between sampled frames.
+VIDEO_MAX_SECONDS: float = 60.0  # Frames later than this are not read (result marked truncated).
+VIDEO_MAX_SIDE: int = 1280  # Longer side of a sampled frame in pixels after downscaling.
+# A sampled frame reuses the detections of the last frame the detector actually ran on when every pixel of the
+# two quarter-size thumbnails differs by at most this many levels (0..255) in every BGR channel. Static tripod
+# or webcam clips then cost one inference instead of one per second. The test is strict on purpose: a hand-held
+# clip, a pan, a light change or an object a few pixels across entering the frame exceeds it, and the detector
+# runs as before.
+VIDEO_REUSE_MAX_DIFF: int = 12
+VIDEO_REUSE_SCALE: int = 4  # Thumbnail = working frame downscaled by this factor per side (INTER_AREA).
+
+
+class VideoIndexResult(NamedTuple):
+    """Outcome of ``LocalBackend.index_video``."""
+
+    detections: list[Detection]  # Best detection per label, labels in first-seen order.
+    frames_sampled: int  # Frames sampled; each was detected or reused an unchanged predecessor's detections.
+    frames_saved: int  # Frames stored as snapshots (each holds at least one winning detection).
+    truncated: bool  # True when the video was longer than VIDEO_MAX_SECONDS.
+
+
+def _fit_side(frame: np.ndarray, max_side: int) -> np.ndarray:
+    """Downscale a BGR frame with INTER_AREA so its longer side is at most ``max_side`` (never upscale)."""
+    height, width = frame.shape[:2]
+    scale = max_side / max(height, width)  # < 1 only for frames larger than the working size.
+    if scale >= 1:
+        return frame
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))  # cv2 wants (width, height).
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _thumbnail(frame: np.ndarray) -> np.ndarray:
+    """Return a BGR uint8 thumbnail (H / VIDEO_REUSE_SCALE, W / VIDEO_REUSE_SCALE, 3) for the unchanged-frame test.
+
+    Area averaging suppresses codec noise while an object a few pixels across still changes its thumbnail pixel.
+    Colour is kept: a grey conversion would hide an object that differs from its background only in hue.
+    """
+    height, width = frame.shape[:2]
+    size = (max(1, width // VIDEO_REUSE_SCALE), max(1, height // VIDEO_REUSE_SCALE))  # cv2 wants (w, h).
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _unchanged(a: np.ndarray, b: np.ndarray) -> bool:
+    """True when two thumbnails have the same shape and no channel of any pixel differs by > VIDEO_REUSE_MAX_DIFF."""
+    return a.shape == b.shape and int(cv2.absdiff(a, b).max()) <= VIDEO_REUSE_MAX_DIFF
+
+
+class LocalBackend:
+    """Find items from recorded detections only, using local room and time metadata."""
+
+    is_stub = False
+    supports_audio = False  # Part B transcription is independent of the camera pipeline.
+
+    def __init__(self, store: MemoryStore, *, detector: Detector | None = None,
+                 clock: Callable[[], datetime] | None = None) -> None:
+        """Use a persistent index and clear expired captures on startup.
+
+        Args:
+            store: the SQLite/JPEG snapshot index.
+            detector: shared detector; ``None`` loads one lazily on the first submission.
+            clock: returns the timezone-aware "now" used for retention; ``None`` is the real UTC clock.
+                Evaluations pass a fixed time so results do not depend on CPU speed.
+        """
+        self.store = store
+        self._clock = clock or (lambda: datetime.now(timezone.utc))  # Retention reference time.
+        # Browser submissions and timer captures share one model and its mutable predictor.
+        self._detector = detector
+        self._inference_lock = Lock()
+        self.camera_status = ""  # Non-empty only for the opt-in fixed-camera timer.
+        self.camera_revision = 0  # One writer, the CLI camera loop, advances this after each commit.
+        self.prune_expired()
+
+    def prune_expired(self) -> int:
+        """Enforce the configured retention window at startup, capture, and lookup."""
+        cutoff = self._clock() - timedelta(hours=DEFAULT_RETENTION_HOURS)
+        return self.store.prune(cutoff)
+
+    def capture_once(self, detector: Detector, camera_id: int, location: str) -> int:
+        """Index one camera frame and return the number of qualifying detections."""
+        self.prune_expired()
+        snapshot = take_snapshot(camera_id, location)
+        count = len(self._index(snapshot, detector))
+        # A repeated count can still mean that a different item or location was seen.
+        self.camera_revision += 1
+        return count
+
+    def index_photo(self, frame: np.ndarray, location: str, *, detailed: bool = False) -> list[Detection]:
+        """Index an explicitly submitted photo, leaving browsing independent of model loading."""
+        self.prune_expired()
+        return self._index(save_web_frame(frame, location), detailed=detailed)
+
+    def index_video(self, path: str | Path, location: str) -> VideoIndexResult:
+        """Index a short uploaded video by keeping, per item, only the frame where it scored highest.
+
+        Frames are sampled about once per ``VIDEO_SAMPLE_SECONDS`` up to ``VIDEO_MAX_SECONDS`` and
+        downscaled to ``VIDEO_MAX_SIDE``. Each frame holding at least one per-label winner is saved once
+        (like a photo submission) with only its winning detections. The video file itself is never kept.
+        A sample that is unchanged from the last detected one (``VIDEO_REUSE_MAX_DIFF``) reuses its detections
+        instead of running the model again; only frames at sampled times are converted to BGR pixels.
+
+        Args:
+            path: local video file path (for example Gradio's temporary upload).
+            location: non-empty room label recorded with every saved frame.
+
+        Returns:
+            ``VideoIndexResult`` with the winning detections, sampled and saved frame counts, and whether
+            reading stopped at the time limit.
+
+        Raises:
+            ValueError: blank location, or a file OpenCV cannot open or decode.
+        """
+        if not isinstance(location, str) or not location.strip():
+            raise ValueError("location must be a non-empty room label")
+        self.prune_expired()
+        frames: list[np.ndarray] = []  # Sampled, downscaled BGR frames, in time order.
+        detected: list[list[Detection]] = []  # Detections per sampled frame (same index as frames).
+        truncated = False  # True when the video is longer than VIDEO_MAX_SECONDS.
+        capture = cv2.VideoCapture(str(path))
+        try:
+            if not capture.isOpened():
+                raise ValueError("could not open the video file")
+            fps = capture.get(cv2.CAP_PROP_FPS)  # Frames per second; may be 0 for some containers.
+            fps = fps if fps > 0 else 30.0  # Assume 30 fps when the container does not say.
+            index = -1  # Index of the frame just read.
+            last_ms = -1.0  # Previous frame time, to detect unusable container timestamps.
+            next_sample = 0.0  # Next sample time in seconds.
+            decoded_any = False  # Distinguishes an unreadable file from an empty result.
+            while True:
+                # grab() advances (and decodes) without the BGR conversion; only sampled frames are retrieved.
+                if not capture.grab():
+                    break
+                index += 1
+                ms = capture.get(cv2.CAP_PROP_POS_MSEC)  # Container time after this read, in ms.
+                # Prefer container timestamps; fall back to the frame index when they are missing or stall.
+                seconds = ms / 1000 if ms > 0 and ms > last_ms else index / fps
+                last_ms = max(last_ms, ms)
+                if seconds > VIDEO_MAX_SECONDS:
+                    truncated = True
+                    break
+                if seconds + 1e-6 < next_sample:
+                    continue
+                ok, frame = capture.retrieve()  # BGR pixels of the grabbed frame, only for sampled times.
+                if not ok or frame is None:
+                    break
+                decoded_any = True  # The first frame is always sampled, so this matches the old read() test.
+                # Advance past this frame's time by whole intervals; at least one interval even when the
+                # tolerance admitted a frame just before next_sample (Codex review C-A3 #8).
+                steps = max(1, 1 + int((seconds - next_sample) // VIDEO_SAMPLE_SECONDS))
+                next_sample += VIDEO_SAMPLE_SECONDS * steps
+                frames.append(_fit_side(frame, VIDEO_MAX_SIDE))
+            if not decoded_any:
+                raise ValueError("the video has no decodable frames")
+        finally:
+            capture.release()
+
+        # Detect on every sampled frame with the shared model, reusing the result for an unchanged frame.
+        reference: np.ndarray | None = None  # Thumbnail of the last frame the detector actually ran on.
+        with self._inference_lock:
+            if self._detector is None:
+                self._detector = Detector()
+            for frame in frames:
+                thumb = _thumbnail(frame)
+                if reference is not None and _unchanged(reference, thumb):
+                    # Same scene: equal scores, so the earlier frame stays the winner (strict ">" below) and
+                    # no extra snapshot is saved. Compared with the last *detected* frame so slow drift adds up.
+                    detected.append(list(detected[-1]))
+                    continue
+                detected.append(self._detector.detect(frame))
+                reference = thumb
+
+        # Per label, the highest score wins; strict ">" keeps the earlier frame on ties.
+        winners: dict[str, tuple[int, Detection]] = {}  # label -> (frame index, detection)
+        for frame_index, detections in enumerate(detected):
+            for item in detections:
+                best = winners.get(item.label)
+                if best is None or item.score > best[1].score:
+                    winners[item.label] = (frame_index, item)
+        by_frame: dict[int, list[Detection]] = {}  # frame index -> its winning detections
+        for frame_index, item in winners.values():
+            by_frame.setdefault(frame_index, []).append(item)
+
+        saved: list[Snapshot] = []  # Snapshots created by this call, for cleanup on failure.
+        try:
+            # Write every winning frame first, then make them visible together in one transaction, so a
+            # failure part-way never leaves some frames of this upload searchable (Codex advisor A-017).
+            for frame_index in sorted(by_frame):
+                saved.append(save_web_frame(frames[frame_index], location))
+            self.store.record_many(
+                (snapshot, by_frame[frame_index]) for snapshot, frame_index in zip(saved, sorted(by_frame), strict=True)
+            )
+        except Exception:
+            # Nothing of this upload was recorded, so only its files need removing. A file that cannot be
+            # removed (e.g. locked) has no row: last_seen never sees it and the expired-orphan sweep deletes
+            # it later. Logged, never masking the original error (Codex review C-A3 #4).
+            for snapshot in saved:
+                try:
+                    snapshot.path.unlink(missing_ok=True)
+                except OSError:
+                    _LOGGER.warning("Could not remove %s after a failed video upload", snapshot.path.name)
+            raise
+        return VideoIndexResult(
+            [item for _, item in winners.values()], len(frames), len(saved), truncated,
+        )
+
+    def _index(self, snapshot: Snapshot, detector: Detector | None = None, *, detailed: bool = False) -> list[Detection]:
+        """Use the saved pixels for inference and clean up failed captures before propagating errors."""
+        try:
+            frame = read_snapshot(snapshot)
+            with self._inference_lock:
+                if detector is None:
+                    if self._detector is None:
+                        self._detector = Detector()
+                    detector = self._detector
+                # Detailed inference applies only to this explicit photo submission.
+                detections = detector.detect(frame, detailed=True) if detailed else detector.detect(frame)
+            # Index empty frames as well so normal retention covers every capture.
+            self.store.record(snapshot, detections)
+        except Exception:
+            # Discard this newly created JPEG if inference or persistence fails.
+            snapshot.path.unlink(missing_ok=True)
+            raise
+        return detections
+
+    def recent_sightings(self) -> list[list[str]]:
+        """Show one row per available item in time order without reading the JPEGs."""
+        self.prune_expired()
+        sightings = [self.store.last_seen(item) for item in TARGET_ITEMS]
+        available = [sighting for sighting in sightings if sighting is not None]
+        available.sort(key=lambda sighting: sighting.snapshot.taken_at, reverse=True)
+        rows = []
+        for sighting in available:
+            snapshot = sighting.snapshot
+            rows.append([
+                sighting.detection.label,
+                snapshot.location,
+                snapshot.taken_at.astimezone().strftime("%m/%d %H:%M:%S"),
+                # Source column: browser photo/video uploads ("web") vs a local camera capture.
+                "\u7167\u7247\u4e0a\u50b3" if snapshot.camera_id == "web" else "\u651d\u5f71\u6a5f",
+                f"{sighting.detection.score:.0%}",
+            ])
+        return rows
+
+    def known_demo_items(self) -> tuple[str, ...]:
+        """Offer quick queries for all seven configured household targets."""
+        return TARGET_ITEMS
+
+    def parse_query(self, text: str) -> Query:
+        """Translate a typed English or Traditional Chinese alias to a canonical label."""
+        lowered = text.lower()
+        for alias in _ALIASES:
+            pattern = re.escape(alias)
+            if alias.isascii():
+                pattern = r"(?<![a-z])" + pattern + r"(?![a-z])"
+            if re.search(pattern, lowered):
+                return Query(ITEM_SYNONYMS[alias], text)
+        return Query(None, text)
+
+    def last_seen(self, item: str) -> tuple[Sighting, np.ndarray] | None:
+        """Return a retained sighting with its original pixels for boxing and handoff."""
+        self.prune_expired()
+        sighting = self.store.last_seen(item)
+        if sighting is None:
+            return None
+        try:
+            return sighting, read_snapshot(sighting.snapshot)
+        except FileNotFoundError:
+            # Another process can finish pruning between the query and the JPEG read.
+            return None
+
+    def browse(self, current: Sighting, step: int) -> tuple[Sighting, np.ndarray, int, int]:
+        """Move by one capture, anchoring navigation to the displayed snapshot, not a stale offset."""
+        self.prune_expired()
+        history = self.store.history(current.detection.label)
+        names = [entry.snapshot.path for entry in history]
+        if current.snapshot.path not in names:
+            raise LookupError("The selected snapshot is no longer in recent history")
+        index = names.index(current.snapshot.path) + step
+        if not 0 <= index < len(history):
+            raise IndexError("End of history")
+        selected = history[index]
+        return selected, read_snapshot(selected.snapshot), index + 1, len(history)
+
+    def describe_location(self, sighting: Sighting) -> str:
+        """Report the recorded capture time and room without inferring a current position."""
+        snapshot = sighting.snapshot
+        local_time = snapshot.taken_at.astimezone().strftime("%m/%d %H:%M")
+        # Avoid presenting an uncertain prediction as a confirmed location.
+        if sighting.detection.score < 0.5:
+            # Plain zh-TW: "confidence" instead of "score", and point to the drawn box (Gemini zh-TW review 5.2).
+            return (f"{local_time} \u5728\u300c{snapshot.location}\u300d\u53ef\u80fd\u6709\u300c{sighting.detection.label}\u300d"
+                    f"\uff08\u628a\u63e1\u5ea6 {sighting.detection.score:.0%}\uff09\uff0c\u8acb\u78ba\u8a8d\u6846\u8d77\u4f86\u7684\u4f4d\u7f6e\u3002")
+        if snapshot.camera_id == "web":
+            # An uploaded photo may be older than its submission time.
+            return (
+                f"{local_time} \u4e0a\u50b3\u7684\u300c{snapshot.location}\u300d"
+                f"\u7167\u7247\u4e2d\u6709\u300c{sighting.detection.label}\u300d\u3002"
+            )
+        return (
+            f"{local_time} \u5728\u300c{snapshot.location}\u300d"
+            f"\u770b\u5230\u300c{sighting.detection.label}\u300d\u3002"
+        )

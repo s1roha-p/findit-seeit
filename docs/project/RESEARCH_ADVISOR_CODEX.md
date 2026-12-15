@@ -92,7 +92,7 @@ A report states a mechanism or a requirement; it does not specify an implementat
 - The decision rule copied into the brief **before** the run, and the result reported back whichever way it came out.
 - No change to `EVALUATION_PROTOCOL.md` on a theory entry's word alone: that goes to the user.
 
-## 7. Proposed jobs (none assigned yet)
+## 7. Proposed jobs (T-1 to T-4 done; current status in `work/BACKLOG.md`)
 
 | # | Form | Question | Decision it changes |
 |---|---|---|---|

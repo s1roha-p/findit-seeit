@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "annotations": "tests/fixtures/mode1/web/annotations.json",
+  "steps": [
+    {
+      "capture": {
+        "image": "tests/fixtures/mode1/web/phone_04.jpg",
+        "location": "\u66f8\u684c",
+        "minutes_ago": 180
+      }
+    },
+    {
+      "ask": {
+        "question": "\u624b\u6a5f\u5728\u54ea\u88e1\uff1f",
+        "expect_item": "phone",
+        "expect_location": "\u66f8\u684c"
+      }
+    },
+    {
+      "capture": {
+        "image": "tests/fixtures/mode1/web/remote_04.jpg",
+        "location": "\u5ba2\u5ef3",
+        "minutes_ago": 150
+      }
+    },
+    {
+      "capture": {
+        "image": "tests/fixtures/mode1/web/phone_01.jpg",
+        "location": "\u9910\u684c",
+        "minutes_ago": 120
+      }
+    },
+    {
+      "capture": {
+        "image": "tests/fixtures/mode1/web/phone_08.jpg",
+        "location": "\u66f8\u623f",
+        "minutes_ago": 90
+      }
+    },
+    {
+      "capture": {
+        "image": "tests/fixtures/mode1/web/phone_05.jpg",
+        "location": "\u81e5\u5ba4",
+        "minutes_ago": 30
+      }
+    },
+    {
+      "ask": {
+        "question": "\u6211\u7684\u624b\u6a5f\u5462",
+        "expect_item": "phone",
+        "expect_location": "\u81e5\u5ba4"
+      }
+    },
+    {
+      "ask": {
+        "question": "\u9059\u63a7\u5668\u653e\u54ea",
+        "expect_item": "remote",
+        "expect_location": "\u5ba2\u5ef3"
+      }
+    },
+    {
+      "ask": {
+        "question": "\u6c34\u676f\u5728\u54ea\u88e1",
+        "expect_item": "cup",
+        "expect_location": "\u9910\u684c"
+      }
+    },
+    {
+      "ask": {
+        "question": "\u8001\u82b1\u773c\u93e1\u5462\uff1f",
+        "expect_item": "reading glasses",
+        "expect_location": "\u66f8\u623f"
+      }
+    },
+    {
+      "ask": {
+        "question": "where is my phone",
+        "expect_item": "phone",
+        "expect_location": "\u81e5\u5ba4"
+      }
+    },
+    {
+      "ask": {
+        "question": "\u9470\u5319\u5728\u54ea",
+        "expect_item": "keys",
+        "expect_location": null
+      }
+    },
+    {
+      "ask": {
+        "question": "\u4eca\u5929\u5929\u6c23\u5982\u4f55",
+        "expect_item": null,
+        "expect_location": null
+      }
+    }
+  ]
+}

@@ -130,7 +130,7 @@ A job may combine forms (section 7); the report says which.
 - No change to a frozen preset, to `EVALUATION_PROTOCOL.md` or to another part's interface on an optimization entry's
   word alone: that goes to the user or the part's owner.
 
-## 7. Proposed jobs (none commissioned yet)
+## 7. Proposed jobs (P-1, P-2, P-5 done; current status in `work/BACKLOG.md`)
 
 | # | Form | Question | Decision it changes | Due |
 |---|---|---|---|---|

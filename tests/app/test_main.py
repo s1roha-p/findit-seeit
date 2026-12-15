@@ -84,7 +84,8 @@ def test_build_with_injected_controller(guarded_build: Mock) -> None:
 
 def test_no_launch_returns_success(guarded_build: Mock) -> None:
     """Build through the CLI's headless path and exit without opening a server."""
-    assert app_main.main(["--no-launch"]) == 0
+    # Keep this construction smoke independent of the optional local weights.
+    assert app_main.main(["--mode1", "demo", "--no-launch"]) == 0
     guarded_build.assert_not_called()
 
 
@@ -115,7 +116,8 @@ def test_cli_passes_host_port_and_share_to_gradio(
     monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))
     launch = Mock()
     monkeypatch.setattr(gr.Blocks, "launch", launch)
-    assert app_main.main(argv) == 0
+    # Only the demo backend allows the share case in this argument matrix.
+    assert app_main.main(["--mode1", "demo", *argv]) == 0
     launch.assert_called_once_with(server_name=host, server_port=port, share=share)
 
 
@@ -149,7 +151,8 @@ def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path
         assert image_path.is_relative_to(Path(os.environ["GRADIO_TEMP_DIR"]))
 
     monkeypatch.setattr(gr.Blocks, "launch", check_launch)
-    assert app_main.main([]) == 0
+    # Exercise the built-in sample cache without initializing the local detector.
+    assert app_main.main(["--mode1", "demo"]) == 0
     assert len(served_files) == 1 and not served_files[0].exists()
     assert os.environ["GRADIO_TEMP_DIR"] == str(previous)
 

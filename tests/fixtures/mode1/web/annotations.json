@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "file": "tests/fixtures/mode1/web/phone_01.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "6fff7117e513acb85dc2747142addeda5124007851750a71d2743369df0f9177",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            250,
+            420,
+            1036,
+            728
+          ]
+        },
+        {
+          "label": "cup",
+          "box": [
+            250,
+            0,
+            842,
+            900
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/phone_02.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "67c406fb0b7ac467d6ab94f58d52466ce1800367d05052938d302d9bdbe87b4d",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            203,
+            336,
+            907,
+            701
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/phone_04.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "e35f3f868fae4e469c2475bb785a66b0d102ffaba44dd69ac96086f4119ab324",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            233,
+            443,
+            730,
+            668
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/phone_05.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "85d1f461e7e825d39adadb4af9b81beb279bdd5316ae53185972159ea5768bb0",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            477,
+            150,
+            846,
+            668
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/phone_06.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "37ab4a7a61753350873a9ab74e91a14293f1e0fef94dac36c246dfb95018cc42",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            282,
+            490,
+            420,
+            538
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/phone_08.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "5e29e11459b8468180ebbb32c1c3015b3d5912617ece55e3d6bc588fb6b0aeb9",
+      "objects": [
+        {
+          "label": "phone",
+          "box": [
+            30,
+            400,
+            265,
+            720
+          ]
+        },
+        {
+          "label": "glasses",
+          "box": [
+            1035,
+            462,
+            1280,
+            700
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/remote_02.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "62854ac3635ec036c6d3412031f6d45e65067eea49a54e79f61d704d1366233c",
+      "objects": [
+        {
+          "label": "remote",
+          "box": [
+            26,
+            26,
+            700,
+            1280
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/remote_03.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "0d979413ee85f5298013650179ecff356ddea21de8791ed9e7c6d67bc09ae47a",
+      "objects": [
+        {
+          "label": "remote",
+          "box": [
+            74,
+            82,
+            1188,
+            1250
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tests/fixtures/mode1/web/remote_04.jpg",
+      "split": "web",
+      "session": "commons01",
+      "sha256": "b774f6a500a48801193a500edc5b9cddb93003705972513df6e3022c963c7184",
+      "objects": [
+        {
+          "label": "remote",
+          "box": [
+            48,
+            343,
+            274,
+            855
+          ]
+        },
+        {
+          "label": "remote",
+          "box": [
+            0,
+            290,
+            46,
+            508
+          ]
+        }
+      ]
+    }
+  ]
+}

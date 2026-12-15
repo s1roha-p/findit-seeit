@@ -41,7 +41,8 @@ Keep the human consent log (names/dates/contact details) off the repository; com
   snapshots never leave the machine. The slide names the provider.
 - The Gradio app (`findsee.app`) refuses public `--share` tunnels when backed by a non-stub live controller, keeps Gradio
   upload/temp caches under `data/runtime/` (cleaned on exit with `delete_cache=(3600, 86400)`), and hides the Mode 1
-  microphone input while running the offline stub demo.
+  microphone input whenever the active backend does not support audio (both the offline stub demo and local Mode 1
+  before Part B is wired).
 - API keys live in `.env` on each member's machine; agents never read it (`CLAUDE.md` rule 2); the variable names are
   in `ENVIRONMENT.md`.
 

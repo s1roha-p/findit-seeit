@@ -1,0 +1,3 @@
+# Optional Part B dependencies. Install alongside the dependencies from Part A/Part D.
+# CPU inference loads the local converted Whisper model with int8 compute.
+faster-whisper==1.2.1

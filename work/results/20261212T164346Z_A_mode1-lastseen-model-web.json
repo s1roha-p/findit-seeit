@@ -1,0 +1,180 @@
+{
+  "id": "20261212T164346Z_A_mode1-lastseen-model-web",
+  "part": "A",
+  "tier": "E0",
+  "git_commit": "262c5c7725577268bbdaff2e1ebe02d179360801+dirty",
+  "machine": "Windows AMD64, CPU",
+  "environment": "findsee, Python 3.11.18, NumPy 2.3.5, OpenCV 4.10.0, ultralytics 8.4.235",
+  "dataset": {
+    "annotations": "tests/fixtures/mode1/web/annotations.json",
+    "annotations_sha256": "0a934765712bf101297fdf216fd7c33e2ca827eccaa2b0277d693b367aea7b57",
+    "split": "web",
+    "n": 5,
+    "n_images": 5,
+    "n_queries": 8,
+    "sessions": 1,
+    "session_ids": [
+      "commons01"
+    ]
+  },
+  "config": {
+    "detections": "model",
+    "detector": "YOLO-World (ultralytics 8.4.235), CPU",
+    "model_file": "models/yolov8s-worldv2.pt",
+    "model_sha256": "9b2c17ab6124a913e9b3a5c170617920d91b0f01111a8479da69f00e2cf27792",
+    "score_threshold": 0.3,
+    "script": "tests/fixtures/mode1/lastseen_demo.json",
+    "script_sha256": "9d695ebd8fea3630baa7234017975e49e6fbcef1b0cffc58a376073fe7b6a084",
+    "retention_hours": 24,
+    "backend": "findsee.mode1.backend.LocalBackend via findsee.app.controller.AppController.ask_mode1"
+  },
+  "metrics": {
+    "n_captures": 5,
+    "n_queries": 8,
+    "intent_accuracy": 1.0,
+    "location_accuracy": 0.875,
+    "lastseen_accuracy": 0.875,
+    "per_query": [
+      {
+        "index": 0,
+        "question_ascii": "\\u624b\\u6a5f\\u5728\\u54ea\\u88e1\\uff1f",
+        "expect_item": "phone",
+        "got_item": "phone",
+        "expect_location": "\u66f8\u684c",
+        "got_location": "\u66f8\u684c",
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 1,
+        "question_ascii": "\\u6211\\u7684\\u624b\\u6a5f\\u5462",
+        "expect_item": "phone",
+        "got_item": "phone",
+        "expect_location": "\u81e5\u5ba4",
+        "got_location": "\u81e5\u5ba4",
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 2,
+        "question_ascii": "\\u9059\\u63a7\\u5668\\u653e\\u54ea",
+        "expect_item": "remote",
+        "got_item": "remote",
+        "expect_location": "\u5ba2\u5ef3",
+        "got_location": "\u5ba2\u5ef3",
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 3,
+        "question_ascii": "\\u6c34\\u676f\\u5728\\u54ea\\u88e1",
+        "expect_item": "cup",
+        "got_item": "cup",
+        "expect_location": "\u9910\u684c",
+        "got_location": "\u9910\u684c",
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 4,
+        "question_ascii": "\\u8001\\u82b1\\u773c\\u93e1\\u5462\\uff1f",
+        "expect_item": "reading_glasses",
+        "got_item": "reading_glasses",
+        "expect_location": "\u66f8\u623f",
+        "got_location": null,
+        "intent_ok": true,
+        "location_ok": false,
+        "correct": false
+      },
+      {
+        "index": 5,
+        "question_ascii": "where is my phone",
+        "expect_item": "phone",
+        "got_item": "phone",
+        "expect_location": "\u81e5\u5ba4",
+        "got_location": "\u81e5\u5ba4",
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 6,
+        "question_ascii": "\\u9470\\u5319\\u5728\\u54ea",
+        "expect_item": "keys",
+        "got_item": "keys",
+        "expect_location": null,
+        "got_location": null,
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      },
+      {
+        "index": 7,
+        "question_ascii": "\\u4eca\\u5929\\u5929\\u6c23\\u5982\\u4f55",
+        "expect_item": null,
+        "got_item": null,
+        "expect_location": null,
+        "got_location": null,
+        "intent_ok": true,
+        "location_ok": true,
+        "correct": true
+      }
+    ],
+    "per_capture": [
+      {
+        "index": 0,
+        "image": "tests/fixtures/mode1/web/phone_04.jpg",
+        "minutes_ago": 180,
+        "n_detections": 3,
+        "labels": [
+          "phone",
+          "phone",
+          "phone"
+        ]
+      },
+      {
+        "index": 1,
+        "image": "tests/fixtures/mode1/web/remote_04.jpg",
+        "minutes_ago": 150,
+        "n_detections": 1,
+        "labels": [
+          "remote"
+        ]
+      },
+      {
+        "index": 2,
+        "image": "tests/fixtures/mode1/web/phone_01.jpg",
+        "minutes_ago": 120,
+        "n_detections": 1,
+        "labels": [
+          "cup"
+        ]
+      },
+      {
+        "index": 3,
+        "image": "tests/fixtures/mode1/web/phone_08.jpg",
+        "minutes_ago": 90,
+        "n_detections": 1,
+        "labels": [
+          "phone"
+        ]
+      },
+      {
+        "index": 4,
+        "image": "tests/fixtures/mode1/web/phone_05.jpg",
+        "minutes_ago": 30,
+        "n_detections": 1,
+        "labels": [
+          "phone"
+        ]
+      }
+    ]
+  },
+  "runs": 1,
+  "limitations": "8 scripted queries over 5 captures of web images from 1 sessions; one run; typed questions (no ASR); detections from the model on the saved JPEG at the operating threshold.",
+  "command": "python eval/eval_mode1_lastseen.py --script tests/fixtures/mode1/lastseen_demo.json --detections model --write-record"
+}
