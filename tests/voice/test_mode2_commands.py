@@ -22,6 +22,7 @@ from findsee.voice.mode2_commands import HELP, Command, apply_command, parse_com
     ("\u6e1b\u9ec3\u88dc\u511f\u9ad8\u4e00\u9ede", "blue_gain", 1), ("\u6e1b\u9ec3\u88dc\u511f\u4f4e\u4e00\u9ede", "blue_gain", -1),
     ("\u95dc\u9589\u53bb\u96dc\u8a0a", "denoise", "none"), ("\u53bb\u9846\u7c92\u96dc\u9ede", "denoise", "median"),
     ("\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a", "denoise", "bilateral"), ("\u7d30\u7dfb\u53bb\u96dc\u8a0a", "denoise", "nlm"),
+    ("\u518d\u5165\u793a\u7bc4\u85e5\u888b", "sample", ""),  # Dev row 21, exact ASR homophone only.
     ("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", "sample", ""), ("\u770b\u6e05\u695a", "enhance", ""), ("\u589e\u5f37\u5f71\u50cf", "enhance", ""),
 ])
 def test_vocabulary(text, action, value):

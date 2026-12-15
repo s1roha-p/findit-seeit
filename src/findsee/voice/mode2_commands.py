@@ -56,7 +56,8 @@ def parse_command(text: str) -> Command | None:
     # Preserve decimal points within numbers while dropping sentence punctuation and spacing.
     phrase = re.sub(r"[\s,\u3002!?\u3001:]", "", phrase).strip(".")
     phrase = re.sub("^(?:\u8acb|\u8bf7)?(?:\u5e6b\u6211|\u5e2e\u6211)?(?:\u628a)?(?:\u5207\u63db\u6210|\u5207\u63db\u5230|\u5207\u63db|\u63db\u6210|\u6539\u6210|\u8abf\u6210|\u958b\u555f|\u4f7f\u7528)?", "", phrase)
-    if phrase in ("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", "\u8f09\u5165\u793a\u7bc4", "\u8f09\u5165\u7bc4\u4f8b", "\u52a0\u8f7d\u793a\u8303\u836f\u888b"):
+    # Whisper twice rendered the first syllable as its exact Mandarin homophone (dev row 21).
+    if phrase in ("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", "\u518d\u5165\u793a\u7bc4\u85e5\u888b", "\u8f09\u5165\u793a\u7bc4", "\u8f09\u5165\u7bc4\u4f8b", "\u52a0\u8f7d\u793a\u8303\u836f\u888b"):
         return Command("sample")
     if phrase in ("\u589e\u5f37\u5f71\u50cf", "\u589e\u5f3a\u5f71\u50cf", "\u770b\u6e05\u695a", "\u5f71\u50cf\u589e\u5f37"):
         return Command("enhance")
