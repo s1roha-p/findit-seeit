@@ -140,6 +140,25 @@ def test_dev_run_is_isolated_and_scores_fixture_locations(monkeypatch, private, 
     assert ev.os.environ["FINDSEE_DATA_DIR"] == str(private.parent)  # Caller's value restored.
 
 
+def test_synthetic_record_marks_private_inputs(private, monkeypatch):
+    """Propagate synthetic provenance without publishing private paths or requiring live engines."""
+    manifest = _write_manifest(private, [
+        {"file": "q.wav", "session": "s1", "split": "dev", "reference": _PHONE,
+         "expected_item": _PHONE, "data": b"synthetic"},
+    ])
+    (private / "model.bin").write_bytes(b"weights")  # Stand-in for the recorded weights digest.
+    record = {}  # Capture the proposed write without creating a real result.
+    monkeypatch.setattr(ev, "write_record", lambda data: record.update(data) or Path("example.json"))
+    monkeypatch.setattr(ev, "run_dev", lambda *args, **kwargs: ({}, 1))  # Skip ASR and SAPI.
+    monkeypatch.setattr(ev, "version", lambda name: "stub")  # CI has no optional voice dependencies.
+    assert ev.main(["--manifest", str(manifest), "--split", "dev", "--model-dir", str(private),
+                    "--synthetic", "--write-record"]) == 0
+    assert record["dataset"]["synthetic"] is True
+    assert record["dataset"]["manifest_git_blob"] is None
+    assert "Synthetic" in record["limitations"] and "--synthetic" in record["command"]
+    assert str(manifest) not in str(record)
+
+
 def test_seed_reports_the_newest_room_per_item(tmp_path, monkeypatch):
     """_seed records every fixture capture and maps each item to the room of its newest capture."""
     monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path / "data"))

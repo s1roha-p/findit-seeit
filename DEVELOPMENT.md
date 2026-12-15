@@ -10,10 +10,10 @@ Coding agents (Claude / Codex / Gemini) follow the canonical English contracts: 
 ## Status
 
 > **2026-12-15 (`main`):** Mode 1 local photo/video detection, last-seen memory and **我的物品** search
-> (`src/findsee/mode1/`), opt-in Part B voice search (`src/findsee/voice/`, contract-tested; live engines not yet
-> verified on a team machine), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app (`src/findsee/app/`)
+> (`src/findsee/mode1/`), opt-in Part B voice search (`src/findsee/voice/`, `python -m findsee.app --voice`; live faster-whisper
+> and SAPI checked on one Windows laptop with synthetic uploads, record `20261215T184132Z_B_voice`), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app (`src/findsee/app/`)
 > and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. CI runs on pull requests that
-> target `main` (`.github/workflows/`, `ci/README.md`). Remaining: live Part B engine checks and voice recordings, team photos for
+> target `main` (`.github/workflows/`, `ci/README.md`). Remaining: live-microphone and consented human-speech voice tests, team photos for
 > evaluation (`B-01`, `B-12`), reader tests (`B-14`) and the final slides. See [`PROGRESS.md`](PROGRESS.md) and
 > [`work/BACKLOG.md`](work/BACKLOG.md).
 
@@ -51,9 +51,13 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
 
 ## Getting started
 
-1. Clone, then create the environment (`docs/project/ENVIRONMENT.md`): conda env `findsee` (`requirements.txt`) or a
-   `.venv` in the folder. For real Mode 1 detection add the CPU detector packages listed there; for voice add
-   `requirements-voice.txt`.
+1. Clone, then create the environment. Quickest: `python start.py setup` (add `--voice` for the voice packages). It
+   uses or creates conda env `findsee` (Python 3.11, conda-forge), or a `.venv` in the folder when there is no conda,
+   then installs `requirements.txt` and the CPU detector packages of `docs/project/ENVIRONMENT.md`. It records the
+   result in `.cache/findsee-setup.json` and sets up again when a requirements file changes. `python start.py check`
+   shows the plan without changing anything. Manual setup: `docs/project/ENVIRONMENT.md` (conda env `findsee` with
+   `requirements.txt` or a `.venv`, the CPU detector packages for real Mode 1 detection, `requirements-voice.txt`
+   for voice). Keep `start.py`'s pinned versions in step with that page.
 2. Read `docs/project/WORK_SPLIT.md`, pick a part, write your name in its owner cell.
 3. Work on a branch `part-<a|b|c|d>/<topic>`; claim files on `work/WORKBOARD.md`; add a `change_log/` entry for each
    logical change; open a pull request to `main`; one other member reviews; CI must pass.
@@ -71,7 +75,8 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
    - The first start downloads the Mode 1 weights (about 380 MB). If detection does not work, run
      `python scripts/fetch_mode1_weights.py --check`. Without the weights, add `--mode1 demo` (built-in Mode 1
      examples, no Mode 1 uploads). Options: `python -m findsee.app --help`; details in [ENVIRONMENT.md](docs/project/ENVIRONMENT.md).
-   - Voice search: `python -m findsee.mode1 --voice --port 8860` ([Part B voice search](docs/zh-TW/PART_B_VOICE.md)).
+   - Voice search: `python start.py --voice --port 8860` (or `python -m findsee.app --voice --port 8860`; the
+     Mode 1-only page is `python -m findsee.mode1 --voice`) ([Part B voice search](docs/zh-TW/PART_B_VOICE.md)).
    - Mode 2 command line (photo enhancement with OCR, live camera): [MODE2_DEMO_GUIDE.md](docs/project/MODE2_DEMO_GUIDE.md).
    - Use only permitted images without people or personal details. Uploads stay on this computer.
 5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads

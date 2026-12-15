@@ -262,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", choices=("dev", "test"), required=True)
     parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--vision-model", help="Optional local Ollama vision tag with cloud disabled")
+    # Record provenance explicitly because clean synthesized speech cannot measure elder speech quality.
+    parser.add_argument("--synthetic", action="store_true", help="Mark all dev inputs as synthesized speech")
     parser.add_argument("--write-record", action="store_true")
     args = parser.parse_args(argv)
     # Checks that need no data come first: nothing is read for a refused run.
@@ -277,11 +279,18 @@ def main(argv: list[str] | None = None) -> int:
     metrics, captures = run_dev(rows, model_dir=args.model_dir, vision_model=args.vision_model)
     if args.write_record:
         annotations = REPO_ROOT / json.loads(SIGHTING_SCRIPT.read_text(encoding="utf-8"))["annotations"]
+        # Name only supported environments, never a user's absolute interpreter or private audio path.
+        environment = {"findsee": "conda findsee", ".venv": ".venv"}.get(Path(sys.prefix).name, "unknown")
+        provenance = "Synthetic speech only, no elder recordings. " if args.synthetic else ""
         path = write_record({
             "id": make_record_id("B", "voice"), "part": "B", "tier": "E1", "git_commit": revision,
             "machine": f"{platform.platform()}, {platform.processor()}, CPU ASR",
-            "environment": f"Python {platform.python_version()}, faster-whisper {version('faster-whisper')}",
-            "dataset": {"manifest_sha256": file_sha256(args.manifest), "split": args.split, "n": len(rows),
+            "environment": f"{environment}, Python {platform.python_version()}, faster-whisper {version('faster-whisper')}, "
+                           f"ctranslate2 {version('ctranslate2')}, av {version('av')}",
+            # The private manifest is deliberately untracked. Only its digest identifies the exact input.
+            "dataset": {"manifest": "<private manifest>", "manifest_git_blob": None,
+                        "manifest_git_blob_null_reason": "private_untracked", "synthetic": args.synthetic,
+                        "manifest_sha256": file_sha256(args.manifest), "split": args.split, "n": len(rows),
                         "session_count": len({row['session'] for row in rows}),
                         "sighting_fixture": {"script": SIGHTING_SCRIPT.relative_to(REPO_ROOT).as_posix(),
                                              "script_sha256": file_sha256(SIGHTING_SCRIPT),
@@ -290,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
             "config": {"asr_model_dir": args.model_dir.name, "asr_weights_sha256": file_sha256(args.model_dir / "model.bin"),
                        "asr_language": "zh", "local_vision_model": args.vision_model},
             "metrics": metrics, "runs": 1,
-            "limitations": "Measures WAV-ready time, not time to audible playback in the browser. First query may "
+            "limitations": provenance + "Measures WAV-ready time, not time to audible playback in the browser. First query may "
                            "include model loading. Answers come from a fresh store seeded with the committed "
                            "fixture sightings (4 of the 7 items; questions about the other 3 are expected "
                            "misses), not a home history. Description includes metadata and optional "
@@ -298,7 +307,8 @@ def main(argv: list[str] | None = None) -> int:
             # The vision tag itself is in config; the command shows that the flag was used.
             "command": "python -m eval.eval_voice --manifest <private manifest> "
                        f"--split {args.split} --model-dir <local weights>"
-                       + (" --vision-model <local tag>" if args.vision_model else "") + " --write-record",
+                       + (" --vision-model <local tag>" if args.vision_model else "")
+                       + (" --synthetic" if args.synthetic else "") + " --write-record",
         })
         print(path.name, file=sys.stderr)
     print(json.dumps(metrics, ensure_ascii=True, allow_nan=False, indent=2))

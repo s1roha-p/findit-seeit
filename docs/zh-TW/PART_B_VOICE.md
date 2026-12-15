@@ -1,6 +1,6 @@
 # Part B 語音找物
 
-原有的 `findsee.mode1` 加上 `--voice` 後，會顯示麥克風、辨識文字和語音播放器。錄音經本機 Whisper 轉成文字，解析成 Part A 使用的物品名稱，再讀出 SQLite 裡最近一次的目擊紀錄。查到照片時可繼續按「放大看」。目前尚未在組員電腦上實際驗證（還沒有錄音跑過本機 Whisper、麥克風、語音引擎或 Ollama）；安裝並實測後請將版本記錄到 [環境設定](ENVIRONMENT.md) 的機器清單。套件、模型與參數的完整清單亦見該頁的「Part B 語音找物（選用）」。
+`findsee.app` 或 `findsee.mode1` 加上 `--voice` 後，會顯示麥克風、辨識文字和語音播放器。錄音經本機 Whisper 轉成文字，解析成 Part A 使用的物品名稱，再讀出 SQLite 裡最近一次的目擊紀錄。查到照片時可繼續按「放大看」。Windows 10 筆電已實測瀏覽器上傳合成 WAV、本機 Whisper 辨識及 SAPI 回答，使用者確認聽到聲音。尚未驗證麥克風收音或 Ollama，詳見[環境設定](ENVIRONMENT.md)。套件、模型與參數的完整清單亦見該頁的「Part B 語音找物（選用）」。
 
 ## Windows 設定和操作
 
@@ -9,18 +9,19 @@
 ```powershell
 python -c "import sys, cv2, gradio; print(sys.executable); print(cv2.__version__)"
 python -m pip install -r requirements-voice.txt
-python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
+$env:HF_HOME = "$PWD\.cache\huggingface"
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', revision='536b0662742c02347bc0e980a01041f333bce120', local_dir='models/faster-whisper-small', token=False)"
 $env:PYTHONPATH = 'src;.'
-python -m findsee.mode1 --voice --port 8860
+python -m findsee.app --voice --port 8860
 ```
 
-開啟 <http://127.0.0.1:8860>。（部分 Windows 電腦保留了 7779–7878 等連接埠，因此這裡用 8860。）先用 Part A 的功能上傳有目標物品的照片，或按「載入示範場景」。要用錄音查詢時，把搜尋文字欄留空，錄下問題，再按「查詢位置」。Windows 語音輸出會選擇已安裝的 `zh-TW` 桌面語音，語速較慢；也支援已安裝的 eSpeak NG 華語（`cmn`）語音。無法輸出語音時，介面會保留文字和照片。之後只要上傳照片、上傳短影片、載入示範場景、點選快速查詢或切換歷史照片，舊的辨識文字和語音回答都會清除，避免播放過時的答案。
+開啟 <http://127.0.0.1:8860>。（部分 Windows 電腦保留了 7779–7878 等連接埠，因此這裡用 8860。）先用 Part A 的功能上傳有目標物品的照片，或按「載入示範場景」。搜尋文字優先，請先清空文字欄。按語音輸入區的「Upload file」再選合成 WAV，等波形出現後按「查詢位置」。若看到「No microphone found」仍可上傳。首次查詢需等待模型載入。要使用麥克風，請先取得在場者同意並允許瀏覽器使用麥克風。Windows 語音輸出會選擇已安裝的 `zh-TW` 桌面語音，語速較慢；也支援已安裝的 eSpeak NG 華語（`cmn`）語音。無法輸出語音時，介面會保留文字和照片。之後只要上傳照片、上傳短影片、載入示範場景、點選快速查詢或切換歷史照片，舊的辨識文字和語音回答都會清除，避免播放過時的答案。
 
-預設從拍攝或上傳時間、地點和物品名稱組成回答。若要試用 VLM 描述相對位置，先以停用雲端功能的方式啟動 Ollama（設定 `OLLAMA_NO_CLOUD=1` 後重新啟動，並確認伺服器紀錄顯示已停用雲端），確認已在本機下載支援圖片的模型，再加上 `--vision-model <本機模型名稱>`。程式啟動時就會拒絕含 `cloud`、`/` 或 `@` 的模型名稱，但無法確認伺服器本身已離線，所以使用真實照片前一定要先完成上述設定。啟用時每次有找到紀錄的提問最多送一次帶框裁圖到本機 `127.0.0.1:11434`，模型無法回答或連線失敗時，系統仍會保留原本的時間、地點回答與目擊照片。錄音不會傳給 Ollama。[Ollama 雲端設定](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+預設從拍攝或上傳時間、地點和物品名稱組成回答。主程式請使用預設本機位址，不可搭配 `--mode1 demo` 或 `--share`。若要試用 VLM 描述相對位置，請改用 `python -m findsee.mode1 --voice --port 8860`，先以停用雲端功能的方式啟動 Ollama（設定 `OLLAMA_NO_CLOUD=1` 後重新啟動，並確認伺服器紀錄顯示已停用雲端），確認已在本機下載支援圖片的模型，再加上 `--vision-model <本機模型名稱>`。程式啟動時就會拒絕含 `cloud`、`/` 或 `@` 的模型名稱，但無法確認伺服器本身已離線，所以使用真實照片前一定要先完成上述設定。啟用時每次有找到紀錄的提問最多送一次帶框裁圖到本機 `127.0.0.1:11434`，模型無法回答或連線失敗時，系統仍會保留原本的時間、地點回答與目擊照片。錄音不會傳給 Ollama。[Ollama 雲端設定](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 
 ## 評估
 
-按專案資料政策取得同意後，錄製至少 30 則國語問題，包含慢速和電視背景音。按錄音 session 分割資料，避免同一時段進入兩個集合；同一段錄音（內容完全相同的檔案）即使改名或放在不同 session，也只能出現一次。把音檔和評估 CSV 放到 Git 忽略的 `data/private/`，並沿用試驗鎖定的 session 分割。CSV 欄位如下。
+僅使用合成語音時，評估指令請加 `--synthetic`，結果無法代表長者語音。若要評估真人語音，請先按專案資料政策取得同意，再錄製至少 30 則國語問題，包含慢速和電視背景音。按錄音 session 分割資料，避免同一時段進入兩個集合；同一段錄音（內容完全相同的檔案）即使改名或放在不同 session，也只能出現一次。把音檔和評估 CSV 放到 Git 忽略的 `data/private/`，並沿用試驗鎖定的 session 分割。CSV 欄位如下。
 
 ```csv
 file,session,split,sha256,reference,expected_item

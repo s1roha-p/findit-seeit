@@ -139,6 +139,19 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   also `t3_thread_send` the lead. `docs/project/ORCHESTRATION_METHOD.md` (+ zh-TW), pointers in `AGENTS.md`,
   `GEMINI.md`. Docs only. `change_log/2026-12-15_10-35_orchestration-session-start-and-handback.md`.
 
+## 2026-12-15T18:43Z - Part B local voice deployment
+- (codex) `findsee.app --voice` on loopback, code 476329e. Windows 10 i7-11370H, conda findsee CPU.
+  E0 B-voice-upload passed on one synthetic dev question with user-confirmed sound. Preview could not see
+  a microphone. E1 `20261215T184132Z_B_voice` on 30 synthetic dev questions had 30 correct intents and
+  locations, WAV-ready median 4.07 s. No human speech, playback latency, VLM or E2. 1567 passed, 1 skipped.
+  See `change_log/2026-12-15_18-33_part-b-deploy.md`. Lead to review and merge.
+
+## 2026-12-15T19:40Z - One-command setup `python start.py`; README leads with the full version (Claude MAIN, D)
+- (claude) Root launcher `start.py`: current project env, else conda `findsee` (created from conda-forge), else a
+  `.venv`; installs the full (or `--mode1 demo`, `--voice`) package lists of ENVIRONMENT.md after one prompt,
+  fetches the pinned Whisper model for `--voice`, records `.cache/findsee-setup.json`, then launches
+  `findsee.app`. 30 launcher tests; no real install run here. README pair now leads with it; voice lines updated
+  to PR #6. `change_log/2026-12-15_18-35_root-launcher-start-py.md`.
 ## 2026-12-15T19:55Z - Mode 1: delete uploaded photos and videos on demand (Claude MAIN, part A)
 - (claude) User request: new 「管理上傳的照片」 panel deletes selected or all manual captures (photos, webcam,
   video frames, demo scene) after a 「確認刪除」 tick; hidden at once, file and row removed (a locked file is
