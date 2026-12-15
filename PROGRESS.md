@@ -60,8 +60,17 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 ## 2026-12-01T19:50Z - Round 11 Mythos R-1 code fixes & user-approved policy/protocol gates (`part-d/app-shell`) (Gemini MAIN, D/C)
 - (gemini) Implemented all `R-1` fixes (`A-001`–`A-018` `[DONE]`; `V-1` `A-019`–`A-026` `[OPEN]`): manifest/EXIF/consent/sidecar gates, sealed `--split test` & clean-tree E2 provenance, `nfkc_no_whitespace` + `1280` cap + `target_box`, `^R[0-9]{2}$` legibility hardening, exclusive image/manifest writers, raw-crop OCR, app source-reset & `--share`/cache guards, paired EN/`zh-TW` docs. `1145/1145` pass, `r1_a001` & `r1_a006` `FIXED`, conda `findsee` (`change_log/2026-12-01_19-15_part-d-round11-r1-fixes-and-policy-gates.md`).
 
+## 2026-12-03T19:40Z - Round 12 Gemini Carbon optimization pass 1 & Part C/D fixes (`part-d/app-shell`) (Gemini MAIN, C/D)
+- (gemini) Commissioned Carbon (`gemini-4-carbon`) `P-1`/`P-5`/`P-2`, ran 3 probes in `findsee`, and closed `A-001` (`--stage-breakdown`), `A-002` (bit-identical `C1`–`C3`/`L3-opt`: E0 720p `amd` `41.18->72.88 fps`, `cataract` `47.84->81.22 fps`), `A-004` (`dev` `evaluate_sweep`/pixel-SHA256 dedup, `E2` blocked), and `A-005` `[ACK]` (`B-03` SQLite WAL+JPEG); `A-003`/`A-006` `[OPEN]` `Decision: USER`. `1165/1165` pass (`change_log/2026-12-03_19-30_part-cd-round12-carbon-opt-resolution.md`).
+
 ## 2026-12-12T13:27Z - Mode 2 sample delivery (Codex MAIN, D)
 - (codex) Fixed the Gradio cache mismatch that caused HTTP 403 on the offline bag image. Verified sample and enhancement downloads on port 7861 and 82 app tests in conda `findsee`. See `change_log/2026-12-12_13-19_part-d-sample-cache.md`.
+## 2026-12-03T17:15Z - Gemini frontier RESEARCH ADVISOR role added (Claude MAIN, harness)
+- (claude) Third research form of the ADVISOR role: a Gemini session on Carbon or Neon takes optimization jobs
+  (complexity, code, memory, caches, I/O, storage); it measures nothing, MAIN runs its probes. Charter
+  `docs/project/RESEARCH_ADVISOR_GEMINI.md`; `change_log/2026-12-03_17-02_gemini-research-advisor.md`.
+- (claude) The user applied the harness patch named in that change log (guard R4), so `AGENT_ADVISOR.md` and the
+  shared research skill and workflow name the role too; proposed commissions P-1 to P-5 are in `work/BACKLOG.md`.
 
 ## 2026-12-12T14:56Z - Mode 2 viewer and local Mode 1 (Codex MAIN, D/A)
 - (codex) Published enhanced image zoom and pan in PR #2 above draft #1. Started one-shot Mode 1 capture, YOLO-World, SQLite lookup and handoff on `part-a/mode1`. 90 tests passed in conda findsee. CPU model returned no detections at 0.30 on the three synthetic demo scenes. Real-photo evaluation pending. See `change_log/2026-12-12_14-47_part-a-mode1.md`.
@@ -72,3 +81,43 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 
 ## 2026-12-12T15:45Z - Part B voice integration (Codex MAIN, B)
 - (codex) Added opt-in Mandarin voice search and playback on `part-b/voice`, with local Whisper, shared item aliases, offline speech, optional local Ollama and a dev evaluation runner. Five unit tests passed in `.venv` on Windows. Network DNS blocked dependency and model provisioning. Browser, real speech and E1 are pending. See `change_log/2026-12-12_15-45_part-b-voice.md`.
+
+## 2026-12-12T16:05Z - Mode 1 detection report and storage recovery (Claude MAIN, part A)
+- (claude) Took over from Codex with Claude workers only (W2 harness, W3 and W4 blind tests). `eval/eval_mode1_detect.py` reports per-item recall/precision at IoU 0.5 (`8195c8d`); `MemoryStore.prune` now removes expired orphan JPEGs and survives locked files (`0479d6d`). 265 tests pass with local weights. E0 only: synthetic recall 0.75 (occluding remote missed); nine public web photos recall 0.50, precision 0.50, mostly remote/phone confusion (`20261212T155647Z_A_mode1-detect-web`). Own dev photos with boxes are needed for E1 (`change_log/2026-12-12_15-26_part-a-mode1-detect-report.md`).
+
+## 2026-12-12T16:50Z - Mode 1 round A3: video upload, last-seen evaluation, box helper (Claude MAIN lead + Codex MAIN, part A)
+- (claude) Short-video upload in the Mode 1 UI for member demos (`73c1504`), scripted last-seen evaluation and demo (`109f804`; oracle 8/8, model 7/8, `20261212T164346Z_A_mode1-lastseen-model-web`), box helper for dev photos (`262c5c7`), optional CLIP re-check (off by default; web 0.67/0.67, synthetic worse). 372 tests pass with local weights; E0 only (`change_log/2026-12-12_16-14_part-a-mode1-round-a3.md`).
+- (codex) Loopback E2E of photo and MP4/AVI upload with Mode 2 handoff passed; 8 review findings, 7 applied (`work/codex-main/A-20261212T1527Z-codex-5cd3/HANDBACK.md`). PR merge plan for #1/#2 in `MERGE_PLAN.md` there, awaiting the user.
+
+## 2026-12-12T17:20Z - Mode 1 round A4: photo guide for members, annotation helper fixes (Claude MAIN lead, part A)
+- (claude) `docs/project/MODE1_PHOTO_GUIDE.md` (+ zh-TW) tells members what to photograph for B-01 E1 (seven items, home-camera framing, no people or personal data, sessions split 60/40 by session) and the exact box/merge/eval commands. `scripts/annotate_mode1.py` now claims a new annotation file atomically (Codex C-A3 #7) and gains `merge`; 36 annotation tests pass. `change_log/2026-12-12_16-57_part-a-mode1-round-a4.md`.
+- (codex) Main app defaults to the local Mode 1 upload panel (user decision, temporary) and Mode 2 takes a short video frame (`a7e2676`, `4209355`). Codex advisor pass #1 opened A-014..A-024.
+
+## 2026-12-13T14:50Z - Mode 1 My Items registration & S/M/L/X E0 comparison (`part-a/mode1`) (Gemini MAIN lead, part A)
+- (codex+gemini) Codex implemented and Gemini hardened **My Items / 我的物品** local personal-item registration & ORB/color search (`mode1/{memory,personal,personal_ui,ui}.py`, `README*.md`); `396/396` tests pass in `findsee` (`FINDSEE_TEST_WORLD=1`). Small Fused stays web default.
+- (codex+gemini) Finished S/M/L/X x 640/960/1280 + rotation/ensemble E0 comparison (`l640` best precision `.9038` `10/0`, `x640/960` best rotation `.784/.791`, `1280` hurts all sizes; no L/X deploy, `0` keys/wallet/drug_bag GT, `change_log/2026-12-13_14-50_part-a-personal-items-and-size-comparison.md`).
+
+## 2026-12-13T16:35Z - Mode 1 CPU speed-ups and opt-in synonym prompts (Claude MAIN lead, part A)
+- (claude) Took the lead from Gemini MAIN. Lossless fused pruning (CLIP crops 135 -> 84 on 48 E0 frames, same
+  output), video still-frame reuse (10 s still clip 2.83 -> 0.75 s, same result) and opt-in `--mode1-prompts
+  synonyms` (E0 web AP50 0.887 -> 0.904, 0 FP, but rotation mean 0.648 -> 0.614, so off). Int8 CLIP rejected
+  (AP50 0.843). 1529 tests passed. `change_log/2026-12-13_16-10_part-a-mode1-cpu-speed-and-synonyms.md`.
+- (claude) User decision: the web app now uses the synonym prompts with fused ranking (`--mode1-prompts single`
+  restores one name per item); temporary until B-01 photos. 1532 passed.
+  `change_log/2026-12-13_16-40_part-a-synonyms-app-default.md`.
+
+## 2026-12-13T17:25Z - Web UI Traditional Chinese wording (Claude MAIN, A/D)
+- (claude) Applied Gemini MAIN's zh-TW wording review (handoff section 5) with an Opus worker: no raw English
+  errors in the browser, plain labels for elders (去除雜訊, 減黃補償, 把握度), zh-TW-only My Items panel, 11 new
+  everyday item words. 1531 passed. `change_log/2026-12-13_16-55_part-a-webui-zh-tw-wording.md`.
+
+## 2026-12-14T17:45Z - FindSee CI/CD on free hosted runners (Claude MAIN lead + Codex MAIN + Gemini MAIN, all parts)
+- (claude) Reviewed and implemented the CI starter bundle on branch `ci/findsee` (worktree `work/tmp/ci-wt`, from
+  origin/main 158c0fa; uncommitted, awaiting the user): PR checks on 3 OS (lint, CI unit tests, pytest, UI build,
+  real HTTP check), native amd64 image check, delivery for merges/dispatch/CI-change rehearsals (5 OS, Mode 2 CPU
+  same-runner A/B, native amd64+arm64 images), desktop PyInstaller prototype (Gemini), manual real-model CPU lane
+  (Codex). GHCR publication kept disabled outside `.github/workflows/`. Simulated slim CI install: main 1166 passed;
+  part-a needed one `importorskip` fix (1530 passed, 2 skipped). Codex review: 8 findings, all fixed. Docker,
+  hosted runs and PyInstaller unverified locally. `change_log/2026-12-14_16-59_ci-findsee-pipeline.md`.
+- (claude) Demo finding: Windows reserves TCP 7779-7878 on the lead laptop, so the app cannot bind 7860 today; the
+  real-model app runs fine with `--port 8860` (118 components, 21.4 s).

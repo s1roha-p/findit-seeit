@@ -294,8 +294,8 @@ def crop_box(
     rx1, rx2 = _enforce_min_span(rx1, rx2, min_side_i, frame_w)
     ry1, ry2 = _enforce_min_span(ry1, ry2, min_side_i, frame_h)
 
-    # Slice the ROI and force a brand-new contiguous copy so the caller's image is never aliased or mutated.
-    crop: np.ndarray = np.ascontiguousarray(image[ry1:ry2, rx1:rx2]).copy()
+    # Slice the ROI and force one brand-new C-contiguous copy (C1) so the caller's image never aliases.
+    crop: np.ndarray = np.array(image[ry1:ry2, rx1:rx2], dtype=np.uint8, copy=True, order="C")
     # Final clamped ROI rectangle in source-frame pixel coordinates.
     clamped_box: tuple[int, int, int, int] = (int(rx1), int(ry1), int(rx2), int(ry2))
     return (crop, clamped_box)

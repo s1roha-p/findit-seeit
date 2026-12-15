@@ -14,15 +14,11 @@ Final project of *Introduction to Multimedia Technology* (多媒體技術概論)
 
 Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/WORK_SPLIT.md`, owners to be confirmed).
 
-> **Status (2026-12-01, branch `part-d/app-shell`):** Part C Mode 2 enhancement (`src/findsee/mode2/`), shared contracts
-> (`src/findsee/types.py`, `src/findsee/config.py`), Part D Gradio 6.32.0 app shell with offline demo backend and
-> `"放大看"` ROI handoff (`src/findsee/app/`), evaluation harness & diagnostics (`eval/`), `B-12`/`B-14` field kits
-> (`scripts/build_manifest.py`, `scripts/prepare_legibility_kit.py`), `1094/1094` tests in conda env `findsee`, plus
-> Mythos `R-1`/`V-1` and Astra `T-4` advisor reports are complete and verified. Part A (`mode1/`), Part B (`voice/`),
-> pre-`B-12` `[ACK]` fixes & `USER` policy decisions, and consented real-photo collection (`B-12` / `B-14`) remain.
-> Start with [`docs/project/PROPOSAL_REVIEW.md`](docs/project/PROPOSAL_REVIEW.md),
-> [`docs/project/MODE2_DEMO_GUIDE.md`](docs/project/MODE2_DEMO_GUIDE.md),
-> [`docs/project/B12_COLLECTION_GUIDE.md`](docs/project/B12_COLLECTION_GUIDE.md), and [`work/BACKLOG.md`](work/BACKLOG.md).
+> **Status (2026-12-14, branch `part-a/mode1`):** Mode 1 local photo/video detection, last-seen memory and
+> **我的物品** search (`src/findsee/mode1/`), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app
+> (`src/findsee/app/`) and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. Remaining: Part B
+> voice (`src/findsee/voice/`), team photos for evaluation (`B-01`, `B-12`), reader tests (`B-14`) and the final
+> slides. See [`PROGRESS.md`](PROGRESS.md) and [`work/BACKLOG.md`](work/BACKLOG.md).
 
 ## Repository map
 
@@ -37,12 +33,13 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 | `docs/project/MODE2_DEMO_GUIDE.md` | quick-reference CLI and Gradio app runbook for Mode 2, ROI handoff, diagnostics, and evaluation |
 | `docs/project/DECK_FIXES_AND_USR_DRAFT.md` | `B-16` slide wording checklist and `B-15` USR stakeholder/outcome template |
 | `docs/project/DATA_POLICY.md` | consent, redaction, medication safety disclaimer, what may leave the machine |
+| `docs/project/MODE1_PHOTO_GUIDE.md` | `B-01` team photos of the seven items: privacy checks, sessions, boxing and evaluation commands |
 | `docs/project/B12_COLLECTION_GUIDE.md` | `B-12` field collection, redaction checklist, consent, size bands, and readiness checks |
 | `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), caches, environment variable names |
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
-| `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature) |
-| `src/findsee/` | package: `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `mode1/` (A) and `voice/` (B) planned |
-| `eval/`, `tests/`, `scripts/` | simulation, PP-OCR, legibility, dev-pilot, FPS/camera benchmarks, 1094 pytest cases, `B-12`/`B-14` kits (`build_manifest.py`, `prepare_legibility_kit.py`), helper scripts |
+| `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
+| `src/findsee/` | package: `mode1/` (A), `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `voice/` (B) planned |
+| `eval/`, `tests/`, `scripts/` | Mode 1 and Mode 2 evaluation scripts, the pytest suite, collection and weight helpers (`annotate_mode1.py`, `fetch_mode1_weights.py`, `build_manifest.py`, `prepare_legibility_kit.py`) |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md` | canonical rules for coding agents (Claude Code, Codex, Gemini) |
 | `advisor/` | review ledgers and technical reports of advisor sessions |
@@ -58,6 +55,16 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
    conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
    conda run -n findsee --no-capture-output pytest -q
    ```
+   Then open http://127.0.0.1:7860.
+   - **Mode 1 (find things):** upload a photo or short video, enter the room, save, then ask about an item.
+     To try it, click **載入示範場景** and ask **遙控器在哪裡**. **我的物品** (My Items) finds one particular object
+     from one to three close-ups you register. Percentages rank matches; they are not the chance of being right.
+   - **Mode 2 (magnifier):** upload an image, or take a still from a short video, and enhance it.
+   - The first start downloads the Mode 1 weights (about 380 MB). If detection does not work, run
+     `python scripts/fetch_mode1_weights.py --check`. Without the weights, add `--mode1 demo` (built-in Mode 1
+     examples, no Mode 1 uploads). Options: `python -m findsee.app --help`; details in [ENVIRONMENT.md](docs/project/ENVIRONMENT.md).
+   - Use only permitted images without people or personal details. Uploads stay on this computer.
+
 5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads
    `CLAUDE.md` and the hooks; Codex reads `AGENTS.md`; Gemini reads `GEMINI.md`. Check the guard once per machine:
    `python .claude/hooks/selftest.py`.

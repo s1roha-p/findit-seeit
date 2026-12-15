@@ -178,4 +178,40 @@ def test_e2_fps_cli_refuses_dirty_or_unknown_commit_before_frame_build(
         bench.main([*E2_ARGS, "--write-record"], results_dir=tmp_path)
     assert caught.value.code != 0
     build_frame.assert_not_called()
+
+
+def test_fps_stage_breakdown_opt_in_default_vs_enabled(tmp_path, capsys):
+    """Default FPS benchmark omits stage_breakdown; --stage-breakdown adds per-stage metrics."""
+    import math
+
+    frame = np.full((32, 48, 3), 120, dtype=np.uint8)
+    plain = bench.benchmark_preset(frame, "amd", warmup=0, frames=2)
+    assert "stage_breakdown" not in plain
+
+    with pytest.raises(TypeError):
+        bench.benchmark_preset(frame, "amd", warmup=0, frames=1, stage_breakdown="yes")
+
+    detailed = bench.benchmark_preset(frame, "amd", warmup=0, frames=2, stage_breakdown=True)
+    breakdown = detailed["stage_breakdown"]
+    expected_stages = {"validate_copy", "crop", "denoise", "clahe", "upscale", "unsharp", "display"}
+    assert set(breakdown["stages"]) == expected_stages
+    assert math.isfinite(breakdown["sum_stage_medians_ms"]) and breakdown["sum_stage_medians_ms"] >= 0.0
+    assert math.isfinite(breakdown["instrumented_median_ms"]) and breakdown["instrumented_median_ms"] >= 0.0
+    for stage_stats in breakdown["stages"].values():
+        assert {"median_ms", "p90_ms", "share"} <= set(stage_stats)
+        assert all(math.isfinite(stage_stats[k]) and stage_stats[k] >= 0.0 for k in ("median_ms", "p90_ms", "share"))
+
+    # CLI default run omits stage_breakdown; --stage-breakdown includes it and records config flag.
+    assert bench.main(SMALL_RUN, results_dir=tmp_path) == 0
+    default_out = json.loads(capsys.readouterr().out)
+    assert "stage_breakdown" not in default_out["results"]["cataract"]
     assert list(tmp_path.iterdir()) == []
+
+    assert bench.main([*SMALL_RUN, "--stage-breakdown", "--write-record"], results_dir=tmp_path) == 0
+    detailed_out = json.loads(capsys.readouterr().out)
+    assert set(detailed_out["results"]["cataract"]["stage_breakdown"]["stages"]) == expected_stages
+    saved_path = tmp_path / f"{detailed_out['record_id']}.json"
+    saved = records.load_record(saved_path)
+    assert saved["config"]["stage_breakdown"] is True
+    assert set(saved["metrics"]["cataract"]["stage_breakdown"]["stages"]) == expected_stages
+    assert list(tmp_path.iterdir()) == [saved_path]

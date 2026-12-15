@@ -8,7 +8,7 @@
 ## 角色分工
 
 - **編排者（MAIN 工作階段）：** 確立事實、撰寫階段簡報（stage brief）、認領工作、為每個階段啟動一名工作者（worker）、從檔案查核交回結果、裁決工作者無權決定的事項、發布紀錄、清理暫存並向使用者回報。單一組員機器上同時最多執行兩名工作者，且其中至多一名使用 GPU 或攝影機。
-- **工作者（Worker）：** 嚴格依階段簡報步驟執行、記錄所有細節，並以交回報告（hand-back）作結。不得擅改範圍、介面、預設參數或治具（harness）檔案，亦不得安裝套件、下載、commit 或 push。需要決策時，應於報告中發問並停止；由編排者裁決後繼續同一工作者。兩名工作者的上限在執行運算任務（測試、評測、應用程式、GPU、攝影機）時，涵蓋同機器上所有編排者合計；純編輯工作者之額度請見「平行編排者」。
+- **工作者（Worker）：** 嚴格依階段簡報步驟執行、記錄所有細節，並以交回報告（hand-back）作結。不得擅改範圍、介面、預設參數或治具（harness）檔案，亦不得安裝套件、下載、commit 或 push。需要決策時，應於報告中發問並停止；由編排者裁決後繼續同一工作者。兩名工作者的上限在執行運算任務（測試、評估、應用程式、GPU、攝影機）時，涵蓋同機器上所有編排者合計；純編輯工作者之額度請見「平行編排者」。
 - **使用者（Part 負責人）：** 決定安裝、下載、新增個人資料、影響其他 Part 的介面變更、git 發布與開發節奏。
 
 ## 階段生命週期
@@ -37,7 +37,7 @@
 3. 每個泳道一列：編排者、工作階段 ID、彼此**互斥（disjoint）**的可寫入檔案集合、工作者額度。為後續可能加入的編排者保留預留列；第三名編排者加入時只需填入該列，無須更動其餘內容。
 4. 整合步驟。
 
-**共用檔案：** 每名編排者僅可寫入所屬泳道的檔案、自己的 `work/<agent>-main/<session>/` 資料夾、自己的 `change_log/` 檔案，以及自己的工作板列位。主導者於啟動各泳道前先為每條泳道建立列位；非主導編排者僅能編輯自己那一列的**最後一格**（編輯前須立即重讀）以記錄交回狀態，並由主導者於整合時統一釋放列位（此為工作板自行釋放規則之例外）。同一台機器共用同一份工作目錄：任何人均不得切換分支、commit 或執行會觸發詢問的 git 指令。若各泳道需要獨立檢出（checkout），由主導者向使用者請示，完成後透過拉取請求（PR）合回。
+**共用檔案：** 每名編排者僅可寫入所屬泳道的檔案、自己的 `work/<agent>-main/<session>/` 資料夾、自己的 `change_log/` 檔案，以及自己的工作板列位。主導者於啟動各泳道前先為每條泳道建立列位；非主導編排者僅能編輯自己那一列的**最後一格**（編輯前須立即重讀）以記錄交回狀態，並由主導者於整合時統一釋放列位（此為工作板自行釋放規則之例外）。同一台機器共用同一份工作目錄：任何人均不得切換分支、commit 或執行會觸發詢問的 git 指令。若各泳道需要獨立檢出（checkout），由主導者向使用者請示，完成後透過合併請求（PR）合回。
 
 **工作者額度：** 僅編輯檔案的工作者，每名編排者至多兩名。執行運算的工作者則跨所有編排者共用「角色分工」一節之整機上限（兩名，其中至多一名使用 GPU 或攝影機）；具體額度由泳道規劃檔分配。
 
@@ -49,7 +49,7 @@
 | Gemini | `providerInstanceId: antigravity`，模型 `gemini-pro-orchestrator-neon`，`thought_level: high` | `delegate_task` 至 `antigravity` / `gemini-4-neon`，`thought_level: medium` |
 | Codex | `providerInstanceId: codex`，模型 `gpt-6.2-sol`，`reasoningEffort: high`（透過 `t3_thread_launch` `options: [{"id": "reasoningEffort", "value": "high"}]`；已於 2026-11-26 在 `C-20261126T0530Z-codex-7c2d` 驗證） | `delegate_task` 至 `codex` / `gpt-6.2-sol`，`options: {"reasoningEffort": "medium"}` |
 
-**子任務或獨立執行緒：** 非主導編排者可以 `delegate_task` 子代理形式執行（完成時會自動喚醒主導者），或在需要使用者直接觀看與引導時，以獨立頂層 T3 執行緒執行（`t3_thread_launch` 搭配 `workspaceStrategy: root` 共用工作目錄，`modelSelection` 依上表編排者目標設定）。頂層執行緒不會自動喚醒主導者：除最終回覆外，亦須將交回內容寫入 `work/<agent>-main/<session>/HANDBACK.md`，並由主導者透過 `t3_thread_wait` 等待、以 `t3_thread_read` 讀取。若要將執行中的子代理移至獨立執行緒，請先取消子代理（`task_cancel`，同時停止其執行中的 runner）、檢視其已寫入內容，再以相同工作階段 ID 啟動新執行緒並指示從該工作階段資料夾接續。為避免多輪次衍生過多頂層執行緒，應以 `t3_thread_send` 重用現有閒置的同儕編排者執行緒（展開獨立輪次或盲測輪次時傳入 `freshContext: true`，避免前期脈絡外洩至新契約）。研究顧問（Codex Astra RESEARCH ADVISOR 與 Claude Mythos RESEARCH ADVISOR）一律以獨立頂層平行 T3 執行緒啟動（`t3_thread_launch` 搭配 `workspaceStrategy: root`，跨委託時以 `t3_thread_send` 重用，獨立審查輪次加上 `freshContext: true`），不可作為 `delegate_task` 子代理啟動。
+**子任務或獨立執行緒：** 非主導編排者可以 `delegate_task` 子代理形式執行（完成時會自動喚醒主導者），或在需要使用者直接觀看與引導時，以獨立頂層 T3 執行緒執行（`t3_thread_launch` 搭配 `workspaceStrategy: root` 共用工作目錄，`modelSelection` 依上表編排者目標設定）。頂層執行緒不會自動喚醒主導者：除最終回覆外，亦須將交回內容寫入 `work/<agent>-main/<session>/HANDBACK.md`，並由主導者透過 `t3_thread_wait` 等待、以 `t3_thread_read` 讀取。若要將執行中的子代理移至獨立執行緒，請先取消子代理（`task_cancel`，同時停止其執行中的 runner）、檢視其已寫入內容，再以相同工作階段 ID 啟動新執行緒並指示從該工作階段資料夾接續。為避免多輪次衍生過多頂層執行緒，應以 `t3_thread_send` 重用現有閒置的同儕編排者執行緒（展開獨立輪次或盲測輪次時傳入 `freshContext: true`，避免前期脈絡外洩至新契約）。研究顧問（Codex Astra RESEARCH ADVISOR、Claude Mythos RESEARCH ADVISOR，以及使用 Carbon 或 Neon 的 Gemini frontier RESEARCH ADVISOR）一律以獨立頂層平行 T3 執行緒啟動（`t3_thread_launch` 搭配 `workspaceStrategy: root`，跨委託時以 `t3_thread_send` 重用，獨立審查輪次加上 `freshContext: true`），不可作為 `delegate_task` 子代理啟動。
 
 上述模型名稱為 2026-11-22 所提供之版本（Codex 於 2026-11-26 核對）；重複使用前請再次檢查 `orchestrator_capabilities`。子代理或執行緒的 `runtimeMode` 不得高於主導者本身（T3 會以 `runtime_mode_escalation_denied` 拒絕）；若需 `full-access` 編排者，使用者須先將主導執行緒切換為 full access。Antigravity 無 `auto` 模式：自 `auto` 主導者啟動的 Gemini 執行緒會繼承 `auto-accept-edits`。非 Claude 編排者不受守衛監控，因此其任務文字必須重申須依契約遵守的守衛規則（`docs/project/HOOKS.md`）。
 

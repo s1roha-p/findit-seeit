@@ -67,11 +67,16 @@ A Claude ADVISOR session commissioned by the user for research announces itself 
 and follows `docs/project/RESEARCH_ADVISOR.md` (one question per pass: diagnosis, mechanism, design, adversarial review;
 or a vulnerability review of a named scope). A Codex ADVISOR session commissioned for theory announces itself as
 **Codex Astra RESEARCH ADVISOR** and follows `docs/project/RESEARCH_ADVISOR_CODEX.md` (one report per job: statistical
-design, derivation, knowledge synthesis, theoretical critique). Everything above applies to both unchanged; a numerical
-check or re-implementation of a formula is a simulation and is labelled so. A research pass is not a numbered pass: it
-prunes and archives nothing and records in `memory/advisor-state.md` what the next numbered pass still owes. Entry point:
+design, derivation, knowledge synthesis, theoretical critique). A Gemini ADVISOR session on a frontier model
+commissioned for optimization announces itself by that model, **Gemini Carbon RESEARCH ADVISOR** or **Gemini Neon
+RESEARCH ADVISOR** (the Gemini frontier RESEARCH ADVISOR), and follows `docs/project/RESEARCH_ADVISOR_GEMINI.md` (one
+report per job: complexity analysis, code optimization, memory efficiency, cache behaviour, I/O efficiency, storage
+complexity, budget). Everything above applies to all three unchanged; a numerical check or re-implementation of a
+formula is a simulation and is labelled so, and a benchmark or profile of the project's code is an evaluation: the
+advisor writes it as a probe under its `tmp/` and MAIN runs it. A research pass is not a numbered pass: it prunes and
+archives nothing and records in `memory/advisor-state.md` what the next numbered pass still owes. Entry point:
 `.agents/skills/advisor-research/SKILL.md` (Claude: `/advisor-research <question>` or `/advisor-research vulnerability
-<scope>`).
+<scope>`; Gemini: `.agents/workflows/advisor-research.md`).
 
 ## Current state
 

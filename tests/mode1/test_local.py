@@ -71,6 +71,98 @@ def test_capture_detection_memory_and_handoff(store: MemoryStore, camera: Mock) 
     assert controller.ask_mode1("monkey").query.item is None
 
 
+def test_detect_score_threshold_override() -> None:
+    """Pass an explicit floor to the model, keep the default otherwise and reject invalid floors."""
+    model = Mock()
+    # Two boxes on a 40x40 frame: 0.12 passes only the low evaluation floor, 0.5 passes both.
+    boxes = SimpleNamespace(
+        xyxy=np.array([[1, 2, 30, 35], [5, 5, 20, 20]]), conf=np.array([0.12, 0.5]), cls=np.array([5, 6]),
+    )
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    detector = detect.Detector(model=model)
+    frame = np.zeros((40, 40, 3), dtype=np.uint8)  # Minimal valid uint8 BGR image.
+    # Default call keeps the app operating threshold (0.30) and drops the 0.12 box.
+    assert [d.score for d in detector.detect(frame)] == [0.5]
+    assert model.predict.call_args.kwargs["conf"] == pytest.approx(0.30)
+    # The evaluation floor reaches the model and returns both boxes.
+    assert [d.score for d in detector.detect(frame, score_threshold=0.05)] == [0.12, 0.5]
+    assert model.predict.call_args.kwargs["conf"] == pytest.approx(0.05)
+    # Out-of-range, non-finite and bool floors fail before inference.
+    calls = model.predict.call_count
+    for bad in (0, -0.1, 1.5, float("nan"), True, "0.3"):
+        with pytest.raises(ValueError):
+            detector.detect(frame, score_threshold=bad)
+    assert model.predict.call_count == calls
+
+
+def test_clip_verifier_relabels_only_confident_disagreements() -> None:
+    """The optional CLIP re-check keeps boxes and scores and changes a label only at >= min_prob."""
+    remote, phone = TARGET_ITEMS[2], TARGET_ITEMS[5]  # Canonical labels in TARGET_ITEMS order.
+    # Fake classifier: the left half of the frame looks like a remote (0.95), the right half is unsure (0.6).
+    def classify(crop: np.ndarray) -> np.ndarray:
+        probs = np.zeros(len(TARGET_ITEMS))
+        probs[2] = 0.95 if crop.mean() > 100 else 0.6
+        probs[5] = 1 - probs[2]
+        return probs
+    frame = np.zeros((40, 80, 3), dtype=np.uint8)
+    frame[:, :40] = 200  # Bright left half -> confident "remote".
+    verifier = detect.ClipVerifier(TARGET_ITEMS, classify=classify)
+    dets = [Detection(phone, 0.8, (0, 0, 40, 40)), Detection(phone, 0.7, (40, 0, 80, 40)),
+            Detection(remote, 0.5, (0, 0, 30, 30))]
+    out = verifier.relabel(frame, dets)
+    # Confident disagreement is relabelled; an unsure one and an agreeing one are kept as they were.
+    assert out == [Detection(remote, 0.8, (0, 0, 40, 40)), dets[1], dets[2]]
+    # Wired into Detector.detect after thresholding; no verifier keeps the original label.
+    model = Mock()
+    boxes = SimpleNamespace(xyxy=np.array([[0, 0, 40, 40]]), conf=np.array([0.8]), cls=np.array([5]))
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    assert detect.Detector(model=model, verifier=verifier).detect(frame)[0].label == remote
+    assert detect.Detector(model=model).detect(frame)[0].label == phone
+    with pytest.raises(ValueError):
+        detect.ClipVerifier(TARGET_ITEMS, classify=classify, min_prob=0)
+
+
+def test_clip_rescue_confirms_only_confident_low_score_boxes() -> None:
+    """Low-score boxes become detections only when CLIP is confident; the rest keep raw scores.
+
+    Fake model output (all labelled keys, class 3): a strong box 0.8, a weak box 0.05 over a bright
+    patch CLIP calls glasses at 0.97, a weak box 0.04 over a dark patch CLIP is unsure about, and a weak
+    0.03 duplicate of the strong box.
+    """
+    glasses, keys = TARGET_ITEMS[0], TARGET_ITEMS[3]  # Canonical labels in TARGET_ITEMS order.
+
+    def classify(crop: np.ndarray) -> np.ndarray:
+        """Bright crop -> glasses 0.97; anything else -> keys 0.6 (unsure)."""
+        probs = np.zeros(len(TARGET_ITEMS))
+        if crop.mean() > 100:
+            probs[0], probs[3] = 0.97, 0.03
+        else:
+            probs[3], probs[0] = 0.6, 0.4
+        return probs
+
+    frame = np.zeros((40, 120, 3), dtype=np.uint8)
+    frame[:, 40:80] = 200  # Bright middle patch.
+    model = Mock()
+    boxes = SimpleNamespace(
+        xyxy=np.array([[0, 0, 40, 40], [40, 0, 80, 40], [80, 0, 120, 40], [0, 0, 39, 40]]),
+        conf=np.array([0.8, 0.05, 0.04, 0.03]), cls=np.array([3, 3, 3, 3]),
+    )
+    model.predict.return_value = [SimpleNamespace(boxes=boxes)]
+    rescue = detect.ClipRescue(TARGET_ITEMS, classify=classify)
+    det = detect.Detector(model=model, rescue=rescue)
+    # App threshold: the strong box plus the rescued glasses (score = CLIP probability).
+    assert det.detect(frame) == [Detection(keys, 0.8, (0, 0, 40, 40)), Detection(glasses, 0.97, (40, 0, 80, 40))]
+    assert model.predict.call_args.kwargs["conf"] == detect.RESCUE_FLOOR  # Band requested from the model.
+    # Evaluation floor 0.035: unconfirmed raw candidates above it remain with their raw scores.
+    low = det.detect(frame, score_threshold=0.035)
+    assert Detection(keys, 0.04, (80, 0, 120, 40)) in low and len(low) == 3
+    # Without a rescue the old behaviour holds.
+    assert detect.Detector(model=model).detect(frame) == [Detection(keys, 0.8, (0, 0, 40, 40))]
+    for bad in ({"min_prob": 0}, {"floor": 0.3}, {"max_candidates": 0}):
+        with pytest.raises(ValueError):
+            detect.ClipRescue(TARGET_ITEMS, classify=classify, **bad)
+
+
 def test_camera_table_refreshes_on_new_capture(store: MemoryStore, camera: Mock) -> None:
     """Update each browser once per camera revision even when the item count stays constant."""
     backend = LocalBackend(store)
@@ -134,17 +226,36 @@ def test_index_order_retries_and_expiration(store: MemoryStore) -> None:
 
 
 def test_retry_failed_prune(store: MemoryStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A temporarily locked JPEG remains hidden and is removed on the next prune."""
+    """A temporarily locked JPEG remains hidden and is removed on the next prune.
+
+    Round A2 (LANES 1R): the locked file no longer raises, because every lookup prunes first and one
+    locked file used to break all queries; it is logged, not counted, and kept as a retry marker.
+    """
     cutoff = datetime.now(timezone.utc)
     snapshot = Snapshot(store.directory / "old.jpg", cutoff - timedelta(days=2), "desk", "0")
     snapshot.path.touch()
     store.record(snapshot, [Detection("cup", 0.7, (0, 0, 10, 10))])
     with monkeypatch.context() as blocked:
         blocked.setattr(Path, "unlink", Mock(side_effect=PermissionError("locked")))
-        with pytest.raises(PermissionError):
-            store.prune(cutoff)
+        # Nothing could be deleted, so nothing is counted, and the error does not escape.
+        assert store.prune(cutoff) == 0
+    assert snapshot.path.exists()
     assert store.last_seen("cup") is None
     assert store.prune(cutoff) == 1 and not snapshot.path.exists()
+
+
+def test_backend_retention_uses_injected_clock(store: MemoryStore) -> None:
+    """Codex review C-A3 #3: retention follows the injected clock, so evaluations do not depend on CPU speed."""
+    fixed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)  # Evaluation reference time.
+    snapshot = Snapshot(store.directory / "old.jpg", fixed - timedelta(minutes=1439), "desk", "0")
+    snapshot.path.write_bytes(b"placeholder")
+    store.record(snapshot, [Detection("cup", 0.7, (0, 0, 10, 10))])
+    # 1439 minutes old against the fixed clock: inside the 24-hour window, kept.
+    assert LocalBackend(store, clock=lambda: fixed).prune_expired() == 0
+    assert snapshot.path.exists()
+    # Two minutes later the same capture is past the window; the backend prunes it when it starts.
+    LocalBackend(store, clock=lambda: fixed + timedelta(minutes=2))
+    assert not snapshot.path.exists()
 
 
 def test_reject_unmanaged_image(store: MemoryStore) -> None:

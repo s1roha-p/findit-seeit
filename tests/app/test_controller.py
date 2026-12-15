@@ -90,6 +90,18 @@ def test_channel_conversion_swaps_channels_and_copies(frame: np.ndarray, convert
 
 
 @pytest.mark.parametrize("converter", [rgb_to_bgr, bgr_to_rgb])
+def test_channel_conversion_negative_stride_view_non_aliasing(frame: np.ndarray, converter) -> None:
+    """Converting a negative-channel-stride view produces an independent contiguous copy."""
+    original = frame.copy()
+    strided_view = frame[:, :, ::-1]
+    converted = converter(strided_view)
+    np.testing.assert_array_equal(converted, original)
+    assert converted.flags.c_contiguous
+    assert not np.shares_memory(converted, frame)
+    np.testing.assert_array_equal(frame, original)
+
+
+@pytest.mark.parametrize("converter", [rgb_to_bgr, bgr_to_rgb])
 @pytest.mark.parametrize(
     ("shape", "dtype"),
     [

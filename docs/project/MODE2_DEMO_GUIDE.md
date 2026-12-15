@@ -149,15 +149,15 @@ conda run -n findsee --no-capture-output python eval/bench_mode2_camera.py --cam
 
 ## 6. Interactive Part D App Shell (`python -m findsee.app`, `B-13`)
 
-Runs the unified Gradio 6 web shell combining Mode 1 (question / boxed sighting + demo stub backend) with the one-click `"放大看"` ROI handoff into Mode 2 (image upload, preset selector + parameter sliders, and medication-safe PP-OCR read-out with `「僅供參考，以藥師說明為準」`).
+Runs the unified Gradio 6 web UI combining Mode 1 (by default local photo/short-video detection, **我的物品** registration and boxed sightings; pass `--mode1 demo` for the offline stub without weights) with the one-click `"放大看"` ROI handoff into Mode 2 (image upload or short-video frame grab, vision profile selector + sliders, and medication-safe PP-OCR output with `「僅供參考，以藥師說明為準」`).
 
 ```powershell
 $env:PYTHONPATH = "src;."
-# Build and launch locally on http://127.0.0.1:7860:
+# Build and launch locally on http://127.0.0.1:7860 (defaults to --mode1 local; downloads ~380 MB weights on first start):
 conda run -n findsee --no-capture-output python -m findsee.app --host 127.0.0.1 --port 7860
 
-# Headless smoke check (builds gr.Blocks without starting the HTTP server):
-conda run -n findsee --no-capture-output python -m findsee.app --no-launch
+# Offline weight-free headless smoke check (builds gr.Blocks without starting the HTTP server):
+conda run -n findsee --no-capture-output python -m findsee.app --mode1 demo --no-launch
 ```
 
 ---

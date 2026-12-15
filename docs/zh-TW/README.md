@@ -12,7 +12,7 @@
 
 ### 1. 新訪客／老師／助教：快速了解專案與現況
 
-- **[繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)** — 專題目標、Mode 1 與 Mode 2 介紹、目前完成進度（`part-d/app-shell`）與啟動方式。
+- **[繁體中文入口 (README.zh-TW.md)](../../README.zh-TW.md)** — 專題目標、Mode 1 與 Mode 2 介紹、目前完成進度（`part-a/mode1`）與啟動方式。
 - **[期中提案審查 (PROPOSAL_REVIEW.md)](PROPOSAL_REVIEW.md)** — 期中 Canva 簡報「多媒體報告」的逐項體檢、風險分級（`H1`–`H5`、`M1`–`M5`、`L1`–`L3`）與建議定案方向。
 - **[專案進度敘事 (PROGRESS.md，英文即時紀錄)](../../PROGRESS.md)** — 從創庫至今每一個開發回合的成果、證據與紀錄編號。
 
@@ -26,11 +26,12 @@
 
 ### 3. 操作 Demo、實測評估與修改簡報
 
-- **[Mode 2 Demo 與評估操作手冊 (MODE2_DEMO_GUIDE.md)](MODE2_DEMO_GUIDE.md)** — 如何在 Windows PowerShell 啟動統一 Gradio 網頁殼層（`python -m findsee.app`）、Mode 2 即時相機與靜態照片、`"放大看"` ROI 裁切銜接與各項診斷 CLI。
+- **[Mode 2 Demo 與評估操作手冊 (MODE2_DEMO_GUIDE.md)](MODE2_DEMO_GUIDE.md)** — 如何在 Windows PowerShell 啟動 Gradio 整合網頁介面（`python -m findsee.app`）、Mode 2 即時相機與靜態照片、「放大看」ROI 裁切銜接與各項診斷 CLI。
+- **[模式一拍照與框選指南 (MODE1_PHOTO_GUIDE.md)](MODE1_PHOTO_GUIDE.md)** — `B-01` 團隊自拍七類目標物品的構圖規範、隱私檢查、場次分組與框選／評估指令。
 - **[B-12 實地資料蒐集與清單建置操作指南 (B12_COLLECTION_GUIDE.md)](B12_COLLECTION_GUIDE.md)** — 實地拍攝目標文件類型、鏡頭前實體遮罩檢查清單、同意書紀錄、字級分組、工作階段切分及 `build_manifest.py` 操作步驟。
 - **[評估協定（證據標準）(EVALUATION_PROTOCOL.md)](EVALUATION_PROTOCOL.md)** — `E0`／`E1`／`E2` 三級證據規則、session 切分方式、Mode 1 與 Mode 2 評估指標與 `work/results/*.json` 格式。
 - **[Mode 2 統計評估計畫書 (MODE2_EVAL_BRIEF.md)](MODE2_EVAL_BRIEF.md)** — 凍結版 AMD 雙終點驗證規則（FWER `<= 0.05`）、`B-12` 開發集 2–4 session 試行停走決策表（`A-009`）與 `A-007` 自適應二值化診斷探針規範。
-- **[簡報修訂檢核表與 USR 範本 (DECK_FIXES_AND_USR_DRAFT.md)](DECK_FIXES_AND_USR_DRAFT.md)** — `B-16` 投影片名詞修正（如 `抗噪性`、`系統設計`）與 `B-15` USR 利害關係人暨實測成果填空模板。
+- **[簡報修訂檢核表與 USR 範本 (DECK_FIXES_AND_USR_DRAFT.md)](DECK_FIXES_AND_USR_DRAFT.md)** — `B-16` 投影片名詞修正（如 `抗噪性`、`系統設計`）與 `B-15` USR 利害關係人暨實測成果填空範本。
 
 ### 4. 了解本儲存庫的 AI 協作與安全護欄機制
 
@@ -38,12 +39,11 @@
 - **[多代理編排與協作方法 (ORCHESTRATION_METHOD.md)](ORCHESTRATION_METHOD.md)** — MAIN 總控、工作代理、`LANES.md` 契約凍結合約與平行雙編排整合步驟。
 - **[研究顧問章程：Claude Mythos (RESEARCH_ADVISOR.md)](RESEARCH_ADVISOR.md)** — 深度設計、機制診斷、對抗審查與關鍵安全漏洞審查規則。
 - **[理論研究顧問章程：Codex Astra (RESEARCH_ADVISOR_CODEX.md)](RESEARCH_ADVISOR_CODEX.md)** — 統計檢定力設計、影像演算法數學推導與低視能文獻綜合規範。
+- **[效能最佳化研究顧問章程：Gemini 前沿模型 (RESEARCH_ADVISOR_GEMINI.md)](RESEARCH_ADVISOR_GEMINI.md)** — Gemini Carbon / Neon 的演算法複雜度、程式碼最佳化、記憶體效率、快取命中、I/O 效率與儲存複雜度研究規範。
 
 ---
 
-## 全部繁體中文鏡像清單（對應 `docs/project/` 14 份原檔）
-
-- 新增鏡像：**[B12_COLLECTION_GUIDE.md](B12_COLLECTION_GUIDE.md)** ← [英文原版](../project/B12_COLLECTION_GUIDE.md)（B-12 實地資料蒐集與清單建置操作指南）
+## 全部繁體中文鏡像清單（對應 `docs/project/` 16 份原檔）
 
 1. [PROPOSAL_REVIEW.md](PROPOSAL_REVIEW.md) ← [英文原版](../project/PROPOSAL_REVIEW.md)
 2. [WORK_SPLIT.md](WORK_SPLIT.md) ← [英文原版](../project/WORK_SPLIT.md)
@@ -58,3 +58,6 @@
 11. [ORCHESTRATION_METHOD.md](ORCHESTRATION_METHOD.md) ← [英文原版](../project/ORCHESTRATION_METHOD.md)
 12. [RESEARCH_ADVISOR.md](RESEARCH_ADVISOR.md) ← [英文原版](../project/RESEARCH_ADVISOR.md)
 13. [RESEARCH_ADVISOR_CODEX.md](RESEARCH_ADVISOR_CODEX.md) ← [英文原版](../project/RESEARCH_ADVISOR_CODEX.md)
+14. [RESEARCH_ADVISOR_GEMINI.md](RESEARCH_ADVISOR_GEMINI.md) ← [英文原版](../project/RESEARCH_ADVISOR_GEMINI.md)
+15. [B12_COLLECTION_GUIDE.md](B12_COLLECTION_GUIDE.md) ← [英文原版](../project/B12_COLLECTION_GUIDE.md)
+16. [MODE1_PHOTO_GUIDE.md](MODE1_PHOTO_GUIDE.md) ← [英文原版](../project/MODE1_PHOTO_GUIDE.md)
