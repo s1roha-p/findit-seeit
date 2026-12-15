@@ -124,6 +124,7 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | A | `take_snapshot(camera_id, location) -> Snapshot` | 攝影機 → 儲存為 JPEG | 絕不覆寫既有檔案；檔名為 `<UTC stamp>_<camera>.jpg` |
 | A | `Detector(items).detect(image, *, score_threshold=None, detailed=False) -> list[Detection]` | BGR `uint8` HxWx3 → `score >= score_threshold` 的偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；`None` 使用 `config.DEFAULT_DETECTION_SCORE_THRESHOLD`（0.30）；其他值須為 (0, 1] 內的有限數（否則 `ValueError`）；評估程式以較低下限執行一次，再依各門檻篩選；`detailed=True`（「精細偵測並儲存」）改用較細的輸入網格偵測小物品 |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
+| A | `MemoryStore.uploads() -> list[Upload]`；`.delete(names) -> int`；`LocalBackend.uploaded_captures()`；`.delete_uploads(names=None) -> int` | 只限手動加入的照片（`camera == "web"`：照片、網路攝影機、影片畫面、示範場景） | 立即隱藏（`pending_delete`），檔案與紀錄當下刪除；檔案被鎖住時由下次清除完成；攝影機定時拍的照片只會依保留期限過期 |
 | A | `LocalBackend.index_photo(frame, location, *, detailed=False)`；`.index_video(path, location) -> VideoIndexResult` | 上傳的照片或短片 | 影片：每秒一張、前 60 秒、畫面縮至 1280 px，每種物品存最佳一張；可選 `Detector(..., verifier=ClipVerifier(items))`，CLIP 機率 >= 0.9 時改標（預設關閉） |
 | B | `transcribe(audio_path, language="zh", *, model_dir=DEFAULT_MODEL) -> Transcript` | 本機錄音 → 文字與耗時 | 本機 CTranslate2 Whisper 模型（`local_files_only=True`），CPU int8；僅接受 `language="zh"` |
 | B | `parse_query(text) -> Query` | 文字 → 物品 | 沿用共用別名並支援簡體轉錄，提及多種不同物品時回傳 `None` |
