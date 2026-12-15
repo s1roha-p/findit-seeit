@@ -13,7 +13,12 @@
 
 ## 開發流程
 
-1. 依[環境設定](ENVIRONMENT.md)建立 conda `findsee` 環境（`requirements.txt`）或專案內的 `.venv`。要用真正的模式一偵測，請再安裝該頁列出的 CPU 偵測器套件；要用語音，請再安裝 `requirements-voice.txt`。
+1. 建立環境。最快的方式是 `python start.py setup`（加上 `--voice` 會一併安裝語音套件）：
+   - 使用或建立 conda 環境 `findsee`（Python 3.11，conda-forge）；沒有 conda 時，改在專案資料夾建立 `.venv`。
+   - 安裝 `requirements.txt` 與[環境設定](ENVIRONMENT.md)列出的 CPU 偵測器套件。
+   - 把結果記錄在 `.cache/findsee-setup.json`；之後只要需求檔有變更，就會重新設定。
+
+   `python start.py check` 只顯示將會做什麼，不做任何變更。若要手動安裝，請依[環境設定](ENVIRONMENT.md)建立 conda `findsee` 環境（`requirements.txt`）或專案內的 `.venv`：要用真正的模式一偵測，請再安裝該頁列出的 CPU 偵測器套件；要用語音，請再安裝 `requirements-voice.txt`。`start.py` 裡鎖定的版本須與該頁保持一致。
 2. 閱讀[四部分分工與時程](WORK_SPLIT.md)，認領負責的部分（Part A–D）並在負責人欄位填上姓名。
 3. 在 `part-<a|b|c|d>/<主題>` 分支上開發；在 `work/WORKBOARD.md` 認領檔案；每個邏輯變更都在 `change_log/` 新增一份紀錄；向 `main` 開合併請求（PR），由另一位組員審查，且 CI 必須通過。
 4. 使用 AI 開發代理時，請在專案資料夾內、已啟用環境的狀態下啟動。Claude Code 會載入 `CLAUDE.md` 與安全防護機制（hooks），Codex 讀 `AGENTS.md`，Gemini 讀 `GEMINI.md`。每台電腦先執行一次 `python .claude/hooks/selftest.py` 檢查防護機制。

@@ -51,9 +51,13 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
 
 ## Getting started
 
-1. Clone, then create the environment (`docs/project/ENVIRONMENT.md`): conda env `findsee` (`requirements.txt`) or a
-   `.venv` in the folder. For real Mode 1 detection add the CPU detector packages listed there; for voice add
-   `requirements-voice.txt`.
+1. Clone, then create the environment. Quickest: `python start.py setup` (add `--voice` for the voice packages). It
+   uses or creates conda env `findsee` (Python 3.11, conda-forge), or a `.venv` in the folder when there is no conda,
+   then installs `requirements.txt` and the CPU detector packages of `docs/project/ENVIRONMENT.md`. It records the
+   result in `.cache/findsee-setup.json` and sets up again when a requirements file changes. `python start.py check`
+   shows the plan without changing anything. Manual setup: `docs/project/ENVIRONMENT.md` (conda env `findsee` with
+   `requirements.txt` or a `.venv`, the CPU detector packages for real Mode 1 detection, `requirements-voice.txt`
+   for voice). Keep `start.py`'s pinned versions in step with that page.
 2. Read `docs/project/WORK_SPLIT.md`, pick a part, write your name in its owner cell.
 3. Work on a branch `part-<a|b|c|d>/<topic>`; claim files on `work/WORKBOARD.md`; add a `change_log/` entry for each
    logical change; open a pull request to `main`; one other member reviews; CI must pass.

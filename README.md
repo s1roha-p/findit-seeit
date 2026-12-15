@@ -18,35 +18,41 @@ laptop and has two modes:
 
 ## Try it
 
-These steps use conda and Python 3.11. For the built-in demo and the magnifier, install only the small package
-list below. In Windows PowerShell, from the project folder:
+You need Python (3.8 or newer, to run the launcher) and Git. [Miniconda](https://docs.conda.io/en/latest/miniconda.html)
+is recommended. From the project folder, in any terminal (Windows, macOS or Linux):
 
-```powershell
-conda create -n findsee python=3.11
-conda activate findsee
-python -m pip install -r ci/runtime.txt
-$env:PYTHONPATH = "src;."
-python -m findsee.app --mode1 demo --port 7860
+```
+python start.py --port 8860
 ```
 
-Open <http://127.0.0.1:7860>. The `demo` option uses built-in Mode 1 examples and needs no model download.
-On macOS or Linux, use `export PYTHONPATH=src:.` instead. If the port is taken or reserved (some Windows laptops
-reserve 7779–7878), choose another, for example `--port 8860`.
+The first run sets everything up after asking you once:
+- **Environment.** It uses the conda environment `findsee`, creating it with Python 3.11 if needed. Without conda,
+  it creates a `.venv` in the project folder instead.
+- **Packages.** It installs the full version: about 2–3 GB, including PyTorch, YOLO-World and CLIP for real photo
+  and video detection.
+- **Models.** The app then downloads the Mode 1 models (about 380 MB, checked before use).
 
-- **Mode 1:** press a quick-query button such as **快速查詢：遙控器**, or type "遙控器在哪裡" and press
-  **查詢位置**. When the boxed photo appears, press **放大看** to magnify the item.
+Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is taken, choose another.
+`python start.py check` shows what it would do and changes nothing; `python start.py --help` lists the options.
+
+- **Mode 1:**
+  1. Upload a photo or a short video (up to 60 s) of a place where things are left.
+  2. Enter the room and press **偵測並儲存** (or **偵測影片並儲存**).
+  3. Type "遙控器在哪裡" and press **查詢位置**, or press a quick-query button such as **快速查詢：遙控器**.
+
+  To try it without your own pictures, press **載入示範場景** first. When the boxed photo appears, press **放大看**
+  to magnify the item.
 - **Mode 2:** press **載入示範藥袋** (sample medicine bag) or upload a picture, choose a vision mode (**視覺模式**)
   and press **增強影像**.
 
-The full version needs `python -m pip install -r requirements.txt` plus the Mode 1 detector (PyTorch, YOLO-World
-and CLIP, about 380 MB of weights downloaded on first start) for real photo and video detection, and for the
-optional text recognition (OCR, which may download its own models on first use); see
-[the setup guide](docs/project/ENVIRONMENT.md). The voice version is described in
-[Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese).
+**Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
+Mode 1 then answers from built-in examples and has no upload. Manual setup, OCR and the voice version are covered
+in the [developer guide](DEVELOPMENT.md) and the [setup guide](docs/project/ENVIRONMENT.md). The voice version is
+also described in [Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese).
 
 ## Privacy and safety
 
-- The demo above processes images on this computer. Keep the default local address (`127.0.0.1`) and leave public
+- FindSee processes images on this computer. Keep the default local address (`127.0.0.1`) and leave public
   sharing off. The optional speech recognition and spoken answers also run locally. Before turning on the optional
   photo descriptions, switch off Ollama's cloud features as the setup guide explains.
 - Use only pictures you are allowed to use, without people's faces or personal details.
