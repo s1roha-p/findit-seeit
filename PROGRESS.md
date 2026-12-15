@@ -138,3 +138,10 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   lead) and, if so, which other providers' agents are available; top-level threads now write `HANDBACK.md` and
   also `t3_thread_send` the lead. `docs/project/ORCHESTRATION_METHOD.md` (+ zh-TW), pointers in `AGENTS.md`,
   `GEMINI.md`. Docs only. `change_log/2026-12-15_10-35_orchestration-session-start-and-handback.md`.
+
+## 2026-12-15T19:55Z - Mode 1: delete uploaded photos and videos on demand (Claude MAIN, part A)
+- (claude) User request: new 「管理上傳的照片」 panel deletes selected or all manual captures (photos, webcam,
+  video frames, demo scene) after a 「確認刪除」 tick; hidden at once, file and row removed (a locked file is
+  finished by the next prune); fixed-camera captures still only expire. `MemoryStore.uploads/delete`,
+  `LocalBackend.uploaded_captures/delete_uploads`. 1579 passed, 1 skipped (E0, conda findsee, Windows 10).
+  `change_log/2026-12-15_18-50_part-a-delete-uploads.md`.

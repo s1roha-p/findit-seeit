@@ -46,14 +46,18 @@ def test_scene_replays_real_photos_and_indexes_only_predictions() -> None:
     demo = build_app(controller=AppController(backend=backend))
     event, = [entry for entry in demo.fns.values() if getattr(entry.fn, "__name__", "") == "load_demo_scene"]
     assert not event.inputs
-    assert len(event.outputs) == 6
+    # Status, table, four answer outputs, then the upload-deletion selector and its confirmation box.
+    assert len(event.outputs) == 8
     detector.detect.assert_not_called()
     record.assert_not_called()
 
     for click in (1, 2):
         # Each click replays all five images and invalidates any previous answer and handoff.
-        status, rows, *cleared = event.fn()
+        status, rows, *cleared, picker, confirm = event.fn()
         assert cleared == ["", None, None, ""]
+        # The scene frames are manual ("web") captures: each click adds five deletable entries and
+        # unticks the delete confirmation.
+        assert len(picker.choices) == click * 5 and confirm is False
         assert "5" in status and phone.label in status and keys.label in status
         assert any(mark in status for mark in ("?", "\uff1f", "\u54ea"))
         assert detector.detect.call_count == record.call_count == click * 5

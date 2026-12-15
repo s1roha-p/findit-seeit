@@ -12,6 +12,12 @@ Rules it follows: [`DATA_POLICY.md`](DATA_POLICY.md) (privacy, storage) and
 Photos are not needed to try the app: `python -m findsee.app` accepts an uploaded photo or short video in Mode 1
 (see [DEVELOPMENT.md](../../DEVELOPMENT.md)). This guide is only for the measured evaluation.
 
+**Deleting what you uploaded in the app.** Uploaded photos, webcam shots, the frames kept from a video and the demo
+scene stay on the computer until the retention window ends, or until you delete them: open 「管理上傳的照片」 in
+Mode 1, pick captures in 「已上傳的照片」, tick 「確認刪除」 and press 「刪除選取的照片」 (or 「刪除全部上傳」).
+The photo and its found items disappear at once, and an item then shows its previous place, if there is one. Fixed-camera captures
+are not listed; they expire on their own.
+
 ---
 
 ## 1. What to photograph

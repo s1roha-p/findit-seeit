@@ -41,8 +41,8 @@ def _photo_callback(backend: LocalBackend):
         # These stand in for Part D's answer text, image, saved answer, and handoff status.
         answer_outputs = [gr.Textbox(), gr.Image(), gr.State(), gr.Textbox()]
         build_memory_panel(demo, backend, answer_outputs)
-    # The submission is the only panel event with both the image and room as inputs.
-    return next(event.fn for event in demo.fns.values() if len(event.inputs) == 2)
+    # Select by callback name: the delete-selected action also has two inputs (selector, confirmation).
+    return next(event.fn for event in demo.fns.values() if getattr(event.fn, "__name__", "") == "index_photo")
 
 
 def test_submit_photo_saves_and_indexes_decoded_bgr(store: MemoryStore, rgb: np.ndarray) -> None:
@@ -51,11 +51,14 @@ def test_submit_photo_saves_and_indexes_decoded_bgr(store: MemoryStore, rgb: np.
     detector = Mock()
     detector.detect.return_value = [CUP]
     submit = _photo_callback(LocalBackend(store, detector=detector))
-    message, rows, *cleared = submit(rgb, "  kitchen  ")
+    message, rows, *cleared, picker, confirm = submit(rgb, "  kitchen  ")
 
     # The response refreshes the table and clears the photo, answer, and handoff outputs.
     assert CUP.label in message
     assert cleared == [None, "", None, None, ""]
+    # The new capture is offered for deletion at once, and the delete confirmation is unticked.
+    assert [value for _, value in picker.choices] == [path.name for path in store.directory.glob("*.jpg")]
+    assert confirm is False
     reopened = LocalBackend(MemoryStore())
     result = reopened.last_seen(CUP.label)
     assert result is not None
@@ -113,11 +116,13 @@ def test_submit_no_hits_keeps_previous_sighting(store: MemoryStore, rgb: np.ndar
     detector.detect.side_effect = [[CUP], []]
     submit = _photo_callback(LocalBackend(store, detector=detector))
     _, previous_rows, *_ = submit(rgb, "kitchen")
-    message, rows, *cleared = submit(rgb, "hall")
+    message, rows, *cleared, picker, _ = submit(rgb, "hall")
     assert "\u672a\u5075\u6e2c\u5230" in message
     assert rows == previous_rows and rows[0][:2] == [CUP.label, "kitchen"]
     assert cleared == [None, "", None, None, ""]
     assert len(list(store.directory.glob("*.jpg"))) == 2
+    # The empty capture is deletable too; it lists "no item detected" and the earlier capture is kept.
+    assert len(picker.choices) == 2 and picker.choices[0][0].endswith("\u672a\u5075\u6e2c\u5230\u7269\u54c1")
 
 
 def test_capture_loop_retries_and_stops(caplog: pytest.LogCaptureFixture) -> None:

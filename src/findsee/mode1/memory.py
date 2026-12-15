@@ -7,6 +7,7 @@ import logging  # Warnings for snapshot files that could not be deleted yet.
 from pathlib import Path
 import re  # Match this store's own snapshot file names in the orphan sweep.
 import sqlite3
+from typing import NamedTuple  # Immutable row type returned by MemoryStore.uploads.
 
 from findsee.config import get_snapshots_dir
 from findsee.types import Detection, Sighting, Snapshot
@@ -16,6 +17,15 @@ _LOG = logging.getLogger(__name__)
 # Snapshot file names written by capture._save_frame: UTC "%Y%m%dT%H%M%S%f" + "Z_" + camera index or "web".
 # Group 1 is the 20-character timestamp (8 date digits, "T", 12 time digits including microseconds).
 _SNAPSHOT_NAME = re.compile(r"([0-9]{8}T[0-9]{12})Z_(?:[0-9]+|web)\.jpg")
+
+
+class Upload(NamedTuple):
+    """One manually added capture (browser photo, webcam, video frame or demo scene), for the delete controls."""
+
+    name: str  # Snapshot JPEG file name; the primary key accepted by ``MemoryStore.delete``.
+    taken: datetime  # Timezone-aware capture time as stored (UTC).
+    location: str  # Room label typed with the upload.
+    labels: list[str]  # Distinct detected labels, highest-scoring first; empty for an empty capture.
 
 
 def _utc_key(value: datetime) -> str:
@@ -57,7 +67,7 @@ class MemoryStore:
         return db
 
     def _path(self, name: str) -> Path:
-        """Limit read and prune operations to plain JPEG files in this store."""
+        """Limit read, prune and delete operations to plain JPEG files in this store."""
         path = self.directory / name
         if path.name != name or path.suffix.lower() != ".jpg" or path.is_symlink():
             raise ValueError("expected a local snapshot JPEG filename")
@@ -194,22 +204,107 @@ class MemoryStore:
         with closing(self._connect()) as db:
             with db:
                 db.execute("UPDATE snapshots SET pending_delete=1 WHERE taken < ?", (cutoff,))
-            # A crash or a locked file leaves a durable marker for the next prune.
-            removed = 0
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                pending = db.execute("SELECT name FROM snapshots WHERE pending_delete=1").fetchall()
-                for (name,) in pending:
-                    try:
-                        self._path(name).unlink(missing_ok=True)
-                    except OSError:
-                        # Keep the hidden row as the retry marker; lookups and other deletions continue.
-                        _LOG.warning("Could not delete expired snapshot %s; retrying on next prune", name)
-                        continue
-                    removed += db.execute("DELETE FROM snapshots WHERE name=?", (name,)).rowcount
+            # A crash or a locked file leaves a durable marker for the next prune; this pass also retries
+            # rows hidden earlier by ``delete`` whose JPEG was locked at the time.
+            removed = len(self._remove_pending(db))
             # Names of every snapshot that still has a row; anything else snapshot-named is an orphan.
             known = {name for (name,) in db.execute("SELECT name FROM snapshots")}
         return removed + self._sweep_orphans(older_than, known)
+
+    def _remove_pending(self, db: sqlite3.Connection) -> set[str]:
+        """Unlink the JPEG and delete the row of every snapshot marked ``pending_delete=1``.
+
+        Shared by ``prune`` (expired captures) and ``delete`` (captures the user removed). The marker is
+        committed before this runs, so the rows are already hidden from every lookup; a file that cannot be
+        deleted (e.g. locked on Windows) keeps its hidden row as the retry marker for the next prune.
+
+        Args:
+            db: an open connection from ``_connect`` with no transaction in progress.
+
+        Returns:
+            Names of the snapshots whose file and row were both removed by this call.
+        """
+        removed: set[str] = set()  # Names whose JPEG was unlinked and whose row (with its detections) was deleted.
+        with db:
+            # Take the write lock up front so a concurrent record() cannot revive a row mid-loop.
+            db.execute("BEGIN IMMEDIATE")
+            pending = db.execute("SELECT name FROM snapshots WHERE pending_delete=1").fetchall()
+            for (name,) in pending:
+                try:
+                    self._path(name).unlink(missing_ok=True)
+                except OSError:
+                    # Keep the hidden row as the retry marker; lookups and other deletions continue.
+                    _LOG.warning("Could not delete snapshot %s; retrying on next prune", name)
+                    continue
+                # ON DELETE CASCADE removes the snapshot's detection rows with it.
+                if db.execute("DELETE FROM snapshots WHERE name=?", (name,)).rowcount:
+                    removed.add(name)
+        return removed
+
+    def uploads(self) -> list[Upload]:
+        """List the retained, manually added captures (``camera == "web"``), newest first.
+
+        Manual sources are browser photo and webcam submissions, the best frames of an uploaded video and
+        the demo scene; fixed-camera captures (numeric camera ids) are never listed. Rows already hidden for
+        deletion (``pending_delete=1``) are left out. No JPEG is opened, so a row whose file went missing is
+        still listed and can still be deleted.
+
+        Returns:
+            One ``Upload`` per capture, ordered by capture time then name, both descending; ``labels`` holds
+            each distinct detected label once, highest-scoring first, and is empty for an empty capture.
+        """
+        uploads: dict[str, Upload] = {}  # Snapshot name -> its entry; dicts keep the SQL order.
+        with closing(self._connect()) as db:
+            # LEFT JOIN keeps captures with no detections (label is NULL for them).
+            rows = db.execute("""
+                SELECT name, taken, location, label FROM snapshots LEFT JOIN detections USING(name)
+                WHERE camera='web' AND pending_delete=0
+                ORDER BY taken DESC, name DESC, score DESC, detections.rowid
+            """)
+            for name, taken, location, label in rows:
+                entry = uploads.get(name)
+                if entry is None:
+                    # First row of this capture: its stored UTC time becomes an aware datetime again.
+                    entry = uploads[name] = Upload(name, datetime.fromisoformat(taken), location, [])
+                if label is not None and label not in entry.labels:
+                    entry.labels.append(label)  # Several boxes of one label are listed once.
+        return list(uploads.values())
+
+    def delete(self, names: Iterable[str]) -> int:
+        """Delete manually added captures on request, with the same retry rules as ``prune``.
+
+        Only ``camera == "web"`` rows are affected: a fixed-camera capture or an unknown name is ignored.
+        The rows are marked ``pending_delete=1`` in one committed transaction first, so they disappear from
+        ``last_seen``, ``history``, ``recent_frames`` and ``uploads`` at once - even when a JPEG is locked
+        (Windows) and its file and row are only removed by a later ``prune``.
+
+        Args:
+            names: snapshot file names as returned in ``Upload.name``; duplicates are allowed.
+
+        Returns:
+            How many of the named captures this call deleted, i.e. took out of every lookup. A capture whose
+            JPEG is locked counts too: it is already invisible, and its file and row are removed by the next
+            ``prune`` (a warning is logged). Unknown, fixed-camera and already-deleted names count 0.
+
+        Raises:
+            ValueError: a name that is not a plain JPEG file name in this store (for example a path). Nothing
+                is changed in that case.
+        """
+        wanted = list(dict.fromkeys(names))  # De-duplicated names, in the caller's order.
+        for name in wanted:
+            self._path(name)  # Validate every name before any write, so a bad list changes nothing.
+        with closing(self._connect()) as db:
+            with db:
+                # The camera filter keeps fixed-camera captures out of reach of the upload controls; the
+                # pending filter keeps a capture already being deleted (by prune or another client) out of
+                # this call's count.
+                hidden = db.executemany(
+                    "UPDATE snapshots SET pending_delete=1 WHERE name=? AND camera='web' AND pending_delete=0",
+                    [(name,) for name in wanted],
+                ).rowcount  # sqlite3 sums rowcount over all parameter sets of executemany.
+            # Remove files and rows now; the loop may also finish older pending rows (expired or locked).
+            self._remove_pending(db)
+        return max(hidden, 0)  # rowcount is -1 only for an empty parameter list.
 
     def _sweep_orphans(self, older_than: datetime, known: set[str]) -> int:
         """Delete expired snapshot-named JPEGs that have no database row; return how many were deleted."""

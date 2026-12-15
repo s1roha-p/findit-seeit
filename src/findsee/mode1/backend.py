@@ -266,6 +266,50 @@ class LocalBackend:
             ])
         return rows
 
+    def uploaded_captures(self) -> list[tuple[str, str]]:
+        """List the manually added captures as ``(label, value)`` choices for the delete selector.
+
+        Expired captures are pruned first, as for every other lookup. Each label reads like
+        ``12/15 14:03 <room>\uff1a<item>\u3001<item>`` in local time (or ``\u672a\u5075\u6e2c\u5230\u7269\u54c1``,
+        "no item detected", for an empty capture); the value is the snapshot file name that
+        ``delete_uploads`` accepts. No JPEG is read.
+
+        Returns:
+            Choices newest first; an empty list when no upload is retained.
+        """
+        self.prune_expired()
+        choices = []  # (visible label, snapshot name) pairs for a gr.Dropdown.
+        for upload in self.store.uploads():
+            # Minute precision is enough to tell uploads apart in the list; seconds stay in the recent table.
+            stamp = upload.taken.astimezone().strftime("%m/%d %H:%M")
+            # Items joined with the ideographic comma, or "no item detected" for an empty capture.
+            items = "\u3001".join(upload.labels) if upload.labels else "\u672a\u5075\u6e2c\u5230\u7269\u54c1"
+            # Full-width colon between the room and its items, as in the other zh-TW status lines.
+            choices.append((f"{stamp} {upload.location}\uff1a{items}", upload.name))
+        return choices
+
+    def delete_uploads(self, names: list[str] | None = None) -> int:
+        """Delete the named manual captures, or every retained one when ``names`` is ``None``.
+
+        Fixed-camera captures and unknown names are ignored by ``MemoryStore.delete``; deleted captures
+        disappear from the recent table and from every lookup at once.
+
+        Args:
+            names: snapshot file names from ``uploaded_captures``; ``None`` deletes all uploads.
+
+        Returns:
+            Number of captures this call deleted from every lookup (a locked file is counted: it is hidden at
+            once and its file and row are removed by the next prune).
+
+        Raises:
+            ValueError: a name that is not a plain snapshot file name.
+        """
+        self.prune_expired()
+        if names is None:
+            # "Delete all": every retained manual capture, read at the moment of the click.
+            names = [upload.name for upload in self.store.uploads()]
+        return self.store.delete(names)
+
     def known_demo_items(self) -> tuple[str, ...]:
         """Offer quick queries for all seven configured household targets."""
         return TARGET_ITEMS
