@@ -3,8 +3,8 @@
 **Status: verified for Parts A, C and D (updated 2026-12-14; Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` pinned in `requirements.txt`; Part A CPU detector verified 2026-12-12).**
 `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
 `paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
-conda `findsee` on the Windows 10 laptop below. Part B (ASR/VLM/TTS)
-packages remain unverified proposals. When a member sets up a machine, record what was actually installed in the
+conda `findsee` on the Windows 10 laptop below. Part B voice packages (optional, `requirements-voice.txt`) are
+documented below but not yet verified on a team machine. When a member sets up a machine, record what was actually installed in the
 machine table below; package changes are the user's (the guard denies `pip` / `conda` / `uv` package changes from an
 agent session, `CLAUDE.md` rule 5.5).
 
@@ -27,6 +27,40 @@ first start and used only if their SHA-256 matches `change_log/2026-12-12_14-47_
 (`src/findsee/mode1/weights.py`). The camera CLI and evaluations never download. To check packages and verify
 existing files: `python scripts/fetch_mode1_weights.py --check` (without `--check` it also fetches missing weights).
 
+## Part B voice search (optional)
+
+Voice search is opt-in: `python -m findsee.mode1 --voice` adds a microphone, the recognized text and a spoken
+answer to the Mode 1 tab. Without `--voice` nothing below is needed. Step-by-step guide (Traditional Chinese):
+[Part B voice search](../zh-TW/PART_B_VOICE.md). Not yet verified on a team machine: no recording has gone through
+the live engines, so record the versions in the machine table when a member installs them.
+
+| Piece | What to install | Notes |
+|---|---|---|
+| Speech recognition | `python -m pip install -r requirements-voice.txt` (`faster-whisper==1.2.1`) | CPU, int8; loaded on the first spoken question |
+| Whisper model | `Systran/faster-whisper-small`, already in CTranslate2 format, into `models/faster-whisper-small/` | must hold `model.bin` and `tokenizer.json`; loaded with `local_files_only=True`, so no hub lookup at run time; another folder via `--whisper-model` |
+| Spoken answer | a Windows `zh-TW` desktop (SAPI) voice, or eSpeak NG with its Mandarin (`cmn`) voice on `PATH` | Windows voice first, eSpeak NG as the fallback; without either, the text and photo still appear |
+| Relative-position wording | optional local Ollama with a vision model, started with cloud features disabled | `--vision-model <local tag>`; see below |
+
+```powershell
+python -m pip install -r requirements-voice.txt
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
+$env:PYTHONPATH = 'src;.'
+python -m findsee.mode1 --voice --port 8860
+```
+
+Flags: `--voice` turns the feature on; `--whisper-model <folder>` and `--vision-model <tag>` require it. The vision tag
+is checked at startup, before the store or camera opens: tags containing `cloud`, `/` or `@` are refused. That check
+cannot show that the server is offline. Before using real photos, start Ollama in local-only mode: set
+`OLLAMA_NO_CLOUD=1` (or `"disable_ollama_cloud": true` in `~/.ollama/server.json`), restart Ollama, and confirm the
+server log reports that cloud is disabled ([Ollama FAQ](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)).
+With a model set, each answered question sends at most one marked crop to `127.0.0.1:11434` (no proxy, no
+redirects); the audio is never sent. If the request fails, the answer falls back to the recorded time and room.
+
+The evaluator `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` reports CER, intent and
+location accuracy, lookup hits and misses, and **WAV-ready** latency (answer file written, not audible playback). It
+answers from a fresh store seeded with the committed Part A fixture photos, never from the household history, and
+refuses `--split test` until a frozen E2 path with playback timing exists.
+
 ## Project environment (critical instruction 3)
 
 Either form satisfies the guard:
@@ -45,7 +79,7 @@ packages (wheels exist on Windows, macOS, and Linux; confirm the remaining Part 
 |---|---|
 | all | `numpy`, `opencv-contrib-python` (replaces `opencv-python` cleanly so `cv2/` has one owner alongside `paddleocr`), `pillow`, `pytest` |
 | A | `ultralytics` (YOLO / YOLO-World / YOLOE), `torch` + `torchvision` (CPU or the CUDA build matching the machine) |
-| B | `faster-whisper` or `openai-whisper`, `sounddevice` or the UI's recorder, one TTS package, the VLM provider's SDK if a cloud VLM is chosen |
+| B | implemented: `faster-whisper==1.2.1` (`requirements-voice.txt`), the browser's recorder (Gradio), the OS's offline voices (Windows SAPI `zh-TW` or eSpeak NG), optional local Ollama over its HTTP API (no SDK, no cloud VLM); see "Part B voice search" above |
 | C | `opencv-contrib-python` (CLAHE, filters, adaptive threshold; replaces `opencv-python`) |
 | D | `gradio` (confirmed `gradio==6.32.0`, D6); `paddlepaddle` + `paddleocr` (PP-OCR with Traditional Chinese `chinese_cht` support for `eval/ocr.py`; CPU/Windows verified with `enable_mkldnn=False`) |
 
@@ -63,7 +97,7 @@ pip install -r requirements.txt
 | What | Where | How |
 |---|---|---|
 | YOLO / YOLO-World / YOLOE weights | `models/` | pass the path to Ultralytics explicitly |
-| Whisper / faster-whisper models | `models/whisper/` | `download_root` / model path argument |
+| faster-whisper model (Part B) | `models/faster-whisper-small/` | default of `findsee.voice.asr.DEFAULT_MODEL`; `--whisper-model` / `--model-dir` |
 | Hugging Face cache | `.cache/huggingface/` | `HF_HOME` |
 | PyTorch hub cache | `.cache/torch/` | `TORCH_HOME` |
 | PaddleX / PP-OCR cache | `.cache/paddlex/` | `PADDLE_PDX_CACHE_HOME` |

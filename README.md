@@ -34,11 +34,12 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 | `docs/project/DECK_FIXES_AND_USR_DRAFT.md` | `B-16` slide wording checklist and `B-15` USR stakeholder/outcome template |
 | `docs/project/DATA_POLICY.md` | consent, redaction, medication safety disclaimer, what may leave the machine |
 | `docs/project/MODE1_PHOTO_GUIDE.md` | `B-01` team photos of the seven items: privacy checks, sessions, boxing and evaluation commands |
+| `docs/zh-TW/PART_B_VOICE.md` | Part B opt-in voice search (`python -m findsee.mode1 --voice`): setup, dev evaluation, demo outline (Traditional Chinese; English setup summary in `ENVIRONMENT.md`) |
 | `docs/project/B12_COLLECTION_GUIDE.md` | `B-12` field collection, redaction checklist, consent, size bands, and readiness checks |
 | `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), caches, environment variable names |
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
 | `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
-| `src/findsee/` | package: `mode1/` (A), `mode2/` (C), `app/` (D), shared `types.py` and `config.py` implemented; `voice/` (B) planned |
+| `src/findsee/` | package: `mode1/` (A), `mode2/` (C), `app/` (D), opt-in `voice/` (B), shared `types.py` and `config.py` |
 | `eval/`, `tests/`, `scripts/` | Mode 1 and Mode 2 evaluation scripts, the pytest suite, collection and weight helpers (`annotate_mode1.py`, `fetch_mode1_weights.py`, `build_manifest.py`, `prepare_legibility_kit.py`) |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md` | canonical rules for coding agents (Claude Code, Codex, Gemini) |

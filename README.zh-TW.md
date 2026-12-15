@@ -41,6 +41,7 @@
 | [Mode 2 統計評估計畫書](docs/zh-TW/MODE2_EVAL_BRIEF.md) | [MODE2_EVAL_BRIEF.md](docs/project/MODE2_EVAL_BRIEF.md) | 凍結版 AMD 主要驗證家族（FWER `<= 0.05`）、`B-12` 試行 1–7 號決策表與 `A-007` 探針 |
 | [Mode 2 Demo 與評估操作手冊](docs/zh-TW/MODE2_DEMO_GUIDE.md) | [MODE2_DEMO_GUIDE.md](docs/project/MODE2_DEMO_GUIDE.md) | PowerShell 環境設定、即時相機、靜態照片 OCR、`「放大看」`、CLI 與 Gradio App 啟動指令 |
 | [模式一拍照與框選指南](docs/zh-TW/MODE1_PHOTO_GUIDE.md) | [MODE1_PHOTO_GUIDE.md](docs/project/MODE1_PHOTO_GUIDE.md) | `B-01` 團隊自拍七類物品的構圖、隱私檢查、場次分組與框選／評估指令 |
+| [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md) | 無（英文設定摘要見 [ENVIRONMENT.md](docs/project/ENVIRONMENT.md)） | 選用的語音查詢（`python -m findsee.mode1 --voice`）：安裝、開發集評估與兩分鐘展示流程 |
 | [B-12 實地資料蒐集與清單建置操作指南](docs/zh-TW/B12_COLLECTION_GUIDE.md) | [B12_COLLECTION_GUIDE.md](docs/project/B12_COLLECTION_GUIDE.md) | B-12 實地拍攝流程、個資遮罩、同意書、字級分組、工作階段切分與就緒稽核指南 |
 | [簡報修訂檢核表與 USR 範本](docs/zh-TW/DECK_FIXES_AND_USR_DRAFT.md) | [DECK_FIXES_AND_USR_DRAFT.md](docs/project/DECK_FIXES_AND_USR_DRAFT.md) | `B-16` 簡報用語修正對照與 `B-15` USR 利害關係人暨實測成效填寫範本 |
 | [資料隱私與用藥安全政策](docs/zh-TW/DATA_POLICY.md) | [DATA_POLICY.md](docs/project/DATA_POLICY.md) | 同意與去識別化規則、資料存放位置、雲端 VLM 上傳限制、用藥警語與資料撤回 |

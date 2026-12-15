@@ -4,7 +4,7 @@
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
 **狀態：Part A、C、D 已驗證（2026-12-14 更新；Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` 已於 `requirements.txt` 鎖定版本；Part A CPU 偵測器於 2026-12-12 驗證）。**
-`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part B（ASR／VLM／TTS）套件目前仍為尚未驗證之建議清單。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
+`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part B 語音套件（選用，`requirements-voice.txt`）說明見下文，但尚未在組員電腦上驗證。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
 
 ## 模式一 CPU 偵測器
 
@@ -17,6 +17,28 @@ python -m pip install --no-deps ultralytics==8.4.235
 ```
 
 兩個不納入 git 的權重檔（`models/yolov8s-worldv2.pt` 取自 Ultralytics v8.4.0 版本，`models/clip/ViT-B-32.pt` 取自 CLIP 官方模型庫，共約 380 MB）會在 `python -m findsee.app` 第一次啟動時自動下載，且只有 SHA-256 與 `change_log/2026-12-12_14-47_part-a-mode1.md` 相符才會使用（`src/findsee/mode1/weights.py`）。攝影機 CLI 與評估程式不會自動下載。檢查套件並驗證既有檔案：`python scripts/fetch_mode1_weights.py --check`（不加 `--check` 時也會下載缺少的權重）。
+
+## Part B 語音找物（選用）
+
+語音找物需另行開啟：執行 `python -m findsee.mode1 --voice` 後，模式一分頁會多出麥克風、辨識文字與語音回答。不加 `--voice` 時不需要以下任何項目。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。目前尚未在組員電腦上實際驗證，也還沒有錄音實際跑過這些引擎；組員安裝後請在機器清單記錄版本。
+
+| 項目 | 安裝內容 | 說明 |
+|---|---|---|
+| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 使用 CPU 與 int8，第一次語音提問時才載入 |
+| Whisper 模型 | `Systran/faster-whisper-small`（已是 CTranslate2 格式），放在 `models/faster-whisper-small/` | 須含 `model.bin` 與 `tokenizer.json`；以 `local_files_only=True` 載入，執行時不連線查詢模型庫；其他資料夾用 `--whisper-model` 指定 |
+| 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其普通話（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
+| 相對位置描述 | 選用：本機 Ollama 加上支援圖片的模型，並以停用雲端功能的方式啟動 | `--vision-model <本機模型名稱>`，詳見下文 |
+
+```powershell
+python -m pip install -r requirements-voice.txt
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
+$env:PYTHONPATH = 'src;.'
+python -m findsee.mode1 --voice --port 8860
+```
+
+參數：`--voice` 開啟功能；`--whisper-model <資料夾>` 與 `--vision-model <模型名稱>` 都必須搭配 `--voice`。模型名稱會在啟動時、開啟紀錄或攝影機之前檢查，含 `cloud`、`/` 或 `@` 的名稱一律拒絕。這項檢查無法確認伺服器本身已離線。使用真實照片前，請以僅限本機的方式啟動 Ollama：設定 `OLLAMA_NO_CLOUD=1`（或在 `~/.ollama/server.json` 設定 `"disable_ollama_cloud": true`），重新啟動 Ollama，並確認伺服器紀錄顯示已停用雲端（[Ollama 常見問題](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)）。設定模型後，每次有找到紀錄的提問最多送出一張帶框裁圖到 `127.0.0.1:11434`（不經代理伺服器、不跟隨轉址），錄音一律不會送出。請求失敗時，回答會改用紀錄的時間與地點。
+
+評估程式 `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` 會輸出字元錯誤率（CER）、意圖與地點正確率、查到與查不到的次數，以及 **WAV 檔產生完成**的延遲（答案檔寫好，不是實際開始播放）。它只用 Part A 已提交的固定照片建立全新紀錄來回答，不會讀取家中的歷史紀錄；在具備播放計時的 E2 正式流程完成前，會拒絕 `--split test`。
 
 ## 專案環境（關鍵指示 3）
 
@@ -33,7 +55,7 @@ Python 版本：建議 **3.11**；Windows 10 上 conda `findsee` 的 **3.11.18**
 |---|---|
 | 全體 | `numpy`、`opencv-contrib-python`（乾淨取代 `opencv-python`，使 `cv2/` 與 `paddleocr` 共存時只有單一維護來源）、`pillow`、`pytest` |
 | A | `ultralytics`（YOLO / YOLO-World / YOLOE）、`torch` + `torchvision`（依機器選用 CPU 或對應 CUDA 版本） |
-| B | `faster-whisper` 或 `openai-whisper`、`sounddevice` 或 UI 內建錄音元件、一套 TTS 套件；若選用雲端 VLM 則另安裝對應服務商 SDK |
+| B | 已實作：`faster-whisper==1.2.1`（`requirements-voice.txt`）、瀏覽器錄音（Gradio）、作業系統的離線語音（Windows SAPI `zh-TW` 或 eSpeak NG）、選用的本機 Ollama HTTP API（不需 SDK，不使用雲端 VLM）；見上方「Part B 語音找物」 |
 | C | `opencv-contrib-python`（CLAHE、濾波器、自適應二值化；取代 `opencv-python`） |
 | D | `gradio`（已確定採用 `gradio==6.32.0`，D6）；`paddlepaddle` + `paddleocr`（供 `eval/ocr.py` 使用支援繁體中文 `chinese_cht` 之 PP-OCR；Windows CPU 環境已驗證須搭配 `enable_mkldnn=False`） |
 
@@ -51,7 +73,7 @@ pip install -r requirements.txt
 | 項目 | 路徑 | 指定方式 |
 |---|---|---|
 | YOLO / YOLO-World / YOLOE 權重 | `models/` | 明確將路徑傳入 Ultralytics |
-| Whisper / faster-whisper 模型 | `models/whisper/` | 透過 `download_root` 或模型路徑參數指定 |
+| faster-whisper 模型（Part B） | `models/faster-whisper-small/` | `findsee.voice.asr.DEFAULT_MODEL` 的預設值；以 `--whisper-model`／`--model-dir` 指定 |
 | Hugging Face 快取 | `.cache/huggingface/` | `HF_HOME` |
 | PyTorch hub 快取 | `.cache/torch/` | `TORCH_HOME` |
 | PaddleX / PP-OCR 快取 | `.cache/paddlex/` | `PADDLE_PDX_CACHE_HOME` |

@@ -28,6 +28,7 @@
 
 - **[Mode 2 Demo 與評估操作手冊 (MODE2_DEMO_GUIDE.md)](MODE2_DEMO_GUIDE.md)** — 如何在 Windows PowerShell 啟動 Gradio 整合網頁介面（`python -m findsee.app`）、Mode 2 即時相機與靜態照片、「放大看」ROI 裁切銜接與各項診斷 CLI。
 - **[模式一拍照與框選指南 (MODE1_PHOTO_GUIDE.md)](MODE1_PHOTO_GUIDE.md)** — `B-01` 團隊自拍七類目標物品的構圖規範、隱私檢查、場次分組與框選／評估指令。
+- **[Part B 語音找物 (PART_B_VOICE.md)](PART_B_VOICE.md)** — 選用的語音查詢（`python -m findsee.mode1 --voice`）：安裝、開發集評估與兩分鐘展示流程。
 - **[B-12 實地資料蒐集與清單建置操作指南 (B12_COLLECTION_GUIDE.md)](B12_COLLECTION_GUIDE.md)** — 實地拍攝目標文件類型、鏡頭前實體遮罩檢查清單、同意書紀錄、字級分組、工作階段切分及 `build_manifest.py` 操作步驟。
 - **[評估協定（證據標準）(EVALUATION_PROTOCOL.md)](EVALUATION_PROTOCOL.md)** — `E0`／`E1`／`E2` 三級證據規則、session 切分方式、Mode 1 與 Mode 2 評估指標與 `work/results/*.json` 格式。
 - **[Mode 2 統計評估計畫書 (MODE2_EVAL_BRIEF.md)](MODE2_EVAL_BRIEF.md)** — 凍結版 AMD 雙終點驗證規則（FWER `<= 0.05`）、`B-12` 開發集 2–4 session 試行停走決策表（`A-009`）與 `A-007` 自適應二值化診斷探針規範。
