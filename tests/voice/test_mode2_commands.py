@@ -1,10 +1,13 @@
 """Test spoken magnifier actions, slider limits and the no-medicine-readout boundary."""
 
 from dataclasses import replace  # Construct edge settings independently of the command parser.
+from types import SimpleNamespace  # Minimal duration metadata for the mocked Whisper segments.
+from unittest.mock import Mock  # Capture both recognition prompts without live speech or model files.
 
 import pytest
 
 from findsee.mode2.presets import get_preset
+from findsee.voice import asr
 from findsee.voice.mode2_commands import HELP, Command, apply_command, parse_command
 
 
@@ -48,6 +51,21 @@ def test_slider_edges(field, low, high, step):
         assert f"{end:g}" in speech
         if field == "blue_gain":
             assert after.display == "color_precomp"  # Otherwise the gain would be ignored.
+
+
+def test_magnifier_prompt_is_separate(tmp_path, monkeypatch):
+    """Mode 2 reuses the local model but leaves Mode 1's original item prompt unchanged."""
+    audio = tmp_path / "sample.wav"
+    audio.touch()  # Recognition is mocked, so no voice data is needed.
+    model = Mock()
+    model.transcribe.return_value = ([], SimpleNamespace(duration=1.0))
+    monkeypatch.setattr(asr, "_load_model", lambda path: model)
+    asr.transcribe(audio, magnifier=True)
+    asr.transcribe(audio)
+    command, lookup = model.transcribe.call_args_list
+    assert "\u653e\u5927" in command.kwargs["initial_prompt"]
+    assert lookup.kwargs["initial_prompt"] == asr._PROMPT
+    assert command.kwargs["initial_prompt"] != lookup.kwargs["initial_prompt"]
 
 
 def test_absolute_zoom_and_preset_reset():
