@@ -4,7 +4,7 @@
 > 本文件為人工閱讀用之繁體中文翻譯；AI 開發代理（Claude / Codex / Gemini）與自動化工具仍以英文原版為唯一規範來源。
 
 **狀態：Part A、C、D 已驗證（2026-12-14 更新；Part C + `eval/` / PP-OCR + Part D `gradio==6.32.0` 已於 `requirements.txt` 鎖定版本；Part A CPU 偵測器於 2026-12-12 驗證）。**
-`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part B 語音套件（選用，`requirements-voice.txt`）說明見下文，但尚未在組員電腦上驗證。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
+`numpy==2.3.5`、`opencv-contrib-python==4.10.0.84`（`cv2` 4.10.0）、`pillow==13.0.0`、`pytest==9.2.0`、`paddlepaddle==3.3.1`、`paddleocr==3.7.0`（`paddlex==3.7.2`）與 `gradio==6.32.0` 已於下方 Windows 10 筆電的 conda `findsee` 環境中安裝並驗證。Part B 語音套件（選用，`requirements-voice.txt`）已用合成語音驗證，詳見下文。組員完成本機環境建置後，請於下方機器清單記錄實際安裝內容；套件異動由使用者自行執行（保護機制會拒絕 AI 代理工作階段執行 `pip` / `conda` / `uv` 套件變更，`CLAUDE.md` 規則 5.5）。
 
 ## 模式一 CPU 偵測器
 
@@ -20,7 +20,7 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 ## Part B 語音找物（選用）
 
-語音找物需另行開啟：執行 `python -m findsee.mode1 --voice` 後，模式一分頁會多出麥克風、辨識文字與語音回答。不加 `--voice` 時不需要以下任何項目。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。目前尚未在組員電腦上實際驗證，也還沒有錄音實際跑過這些引擎；組員安裝後請在機器清單記錄版本。
+語音找物需另行開啟：執行 `python -m findsee.app --voice` 後，模式一分頁會多出麥克風、辨識文字與語音回答。不加 `--voice` 時不需要以下任何項目。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
 
 | 項目 | 安裝內容 | 說明 |
 |---|---|---|
@@ -31,14 +31,15 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 ```powershell
 python -m pip install -r requirements-voice.txt
-python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
+$env:HF_HOME = "$PWD\.cache\huggingface"
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', revision='536b0662742c02347bc0e980a01041f333bce120', local_dir='models/faster-whisper-small', token=False)"
 $env:PYTHONPATH = 'src;.'
-python -m findsee.mode1 --voice --port 8860
+python -m findsee.app --voice --port 8860
 ```
 
-參數：`--voice` 開啟功能；`--whisper-model <資料夾>` 與 `--vision-model <模型名稱>` 都必須搭配 `--voice`。模型名稱會在啟動時、開啟紀錄或攝影機之前檢查，含 `cloud`、`/` 或 `@` 的名稱一律拒絕。這項檢查無法確認伺服器本身已離線。使用真實照片前，請以僅限本機的方式啟動 Ollama：設定 `OLLAMA_NO_CLOUD=1`（或在 `~/.ollama/server.json` 設定 `"disable_ollama_cloud": true`），重新啟動 Ollama，並確認伺服器紀錄顯示已停用雲端（[Ollama 常見問題](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)）。設定模型後，每次有找到紀錄的提問最多送出一張帶框裁圖到 `127.0.0.1:11434`（不經代理伺服器、不跟隨轉址），錄音一律不會送出。請求失敗時，回答會改用紀錄的時間與地點。
+主程式請沿用預設的本機位址，不可搭配 `--share` 或 `--mode1 demo`。以下兩個選項僅限 `python -m findsee.mode1` 使用。`--whisper-model <資料夾>` 與 `--vision-model <模型名稱>` 都必須搭配 `--voice`。模型名稱會在啟動時、開啟紀錄或攝影機之前檢查，含 `cloud`、`/` 或 `@` 的名稱一律拒絕。這項檢查無法確認伺服器本身已離線。使用真實照片前，請以僅限本機的方式啟動 Ollama：設定 `OLLAMA_NO_CLOUD=1`（或在 `~/.ollama/server.json` 設定 `"disable_ollama_cloud": true`），重新啟動 Ollama，並確認伺服器紀錄顯示已停用雲端（[Ollama 常見問題](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)）。設定模型後，每次有找到紀錄的提問最多送出一張帶框裁圖到 `127.0.0.1:11434`（不經代理伺服器、不跟隨轉址），錄音一律不會送出。請求失敗時，回答會改用紀錄的時間與地點。
 
-評估程式 `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` 會輸出字元錯誤率（CER）、意圖與地點正確率、查到與查不到的次數，以及 **WAV 檔產生完成**的延遲（答案檔寫好，不是實際開始播放）。它只用 Part A 已提交的固定示範照片建立全新紀錄來回答，不會讀取家中的歷史紀錄；在具備播放計時的 E2 正式流程完成前，會拒絕 `--split test`。
+評估程式 `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` 會輸出字元錯誤率（CER）、意圖與地點正確率、查到與查不到的次數，以及 **WAV 檔產生完成**的延遲（答案檔寫好，不是實際開始播放）。它只用 Part A 已提交的固定示範照片建立全新紀錄來回答，不會讀取家中的歷史紀錄；在具備播放計時的 E2 正式流程完成前，會拒絕 `--split test`。合成語音評估請加 `--synthetic`。
 
 ## 專案環境（關鍵指示 3）
 
