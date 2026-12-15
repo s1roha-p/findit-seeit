@@ -1,0 +1,51 @@
+{
+  "id": "20261215T184132Z_B_voice",
+  "part": "B",
+  "tier": "E1",
+  "git_commit": "476329e3ce6560a9fe32be36524848c549cf58b7",
+  "machine": "Windows-10-10.0.19045-SP0, Intel64 Family 6 Model 140 Stepping 1, GenuineIntel, CPU ASR",
+  "environment": "conda findsee, Python 3.11.18, faster-whisper 1.2.1, ctranslate2 4.9.3, av 18.1.1",
+  "dataset": {
+    "manifest": "<private manifest>",
+    "manifest_git_blob": null,
+    "manifest_git_blob_null_reason": "private_untracked",
+    "synthetic": true,
+    "manifest_sha256": "d87a09f37ad27755599eb742b83e8a0a5d6e575c3727f9f68c922994473a8e2e",
+    "split": "dev",
+    "n": 30,
+    "session_count": 1,
+    "sighting_fixture": {
+      "script": "tests/fixtures/mode1/lastseen_demo.json",
+      "script_sha256": "9d695ebd8fea3630baa7234017975e49e6fbcef1b0cffc58a376073fe7b6a084",
+      "annotations_sha256": "0a934765712bf101297fdf216fd7c33e2ca827eccaa2b0277d693b367aea7b57",
+      "captures": 5
+    }
+  },
+  "config": {
+    "asr_model_dir": "faster-whisper-small",
+    "asr_weights_sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+    "asr_language": "zh",
+    "local_vision_model": null
+  },
+  "metrics": {
+    "asr_cer": 0.0,
+    "intent_accuracy_asr": 1.0,
+    "intent_accuracy_reference": 1.0,
+    "location_accuracy": 1.0,
+    "lookup_hits": 16,
+    "lookup_misses": 14,
+    "wav_ready_median_seconds": 4.073375799925998,
+    "wav_ready_p90_seconds": 5.687669599987567,
+    "p90_null_reason": null,
+    "processing_time_share": {
+      "asr": 0.7687220784407172,
+      "lookup": 0.004021496961366109,
+      "description_including_optional_vlm": 6.80629903995536e-06,
+      "intent_and_controller": 0.00042096024174125896,
+      "tts": 0.2268286580571355
+    }
+  },
+  "runs": 1,
+  "limitations": "Synthetic speech only, no elder recordings. Measures WAV-ready time, not time to audible playback in the browser. First query may include model loading. Answers come from a fresh store seeded with the committed fixture sightings (4 of the 7 items; questions about the other 3 are expected misses), not a home history. Description includes metadata and optional VLM. CER compares scripts as recorded.",
+  "command": "python -m eval.eval_voice --manifest <private manifest> --split dev --model-dir <local weights> --synthetic --write-record"
+}

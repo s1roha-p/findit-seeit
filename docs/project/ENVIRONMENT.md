@@ -4,7 +4,7 @@
 `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84` (`cv2` 4.10.0), `pillow==13.0.0`, `pytest==9.2.0`,
 `paddlepaddle==3.3.1`, `paddleocr==3.7.0` (`paddlex==3.7.2`), and `gradio==6.32.0` are installed and verified in
 conda `findsee` on the Windows 10 laptop below. Part B voice packages (optional, `requirements-voice.txt`) are
-documented below but not yet verified on a team machine. When a member sets up a machine, record what was actually installed in the
+verified below with synthetic speech. When a member sets up a machine, record what was actually installed in the
 machine table below; package changes are the user's (the guard denies `pip` / `conda` / `uv` package changes from an
 agent session, `CLAUDE.md` rule 5.5).
 
@@ -29,10 +29,12 @@ existing files: `python scripts/fetch_mode1_weights.py --check` (without `--chec
 
 ## Part B voice search (optional)
 
-Voice search is opt-in: `python -m findsee.mode1 --voice` adds a microphone, the recognized text and a spoken
+Running `python -m findsee.app --voice` adds a microphone, the recognized text and a spoken
 answer to the Mode 1 tab. Without `--voice` nothing below is needed. Step-by-step guide (Traditional Chinese):
-[Part B voice search](../zh-TW/PART_B_VOICE.md). Not yet verified on a team machine: no recording has gone through
-the live engines, so record the versions in the machine table when a member installs them.
+[Part B voice search](../zh-TW/PART_B_VOICE.md). On Windows 10, conda `findsee` (Python 3.11.18),
+faster-whisper 1.2.1 (CTranslate2 4.9.3) recognized a synthetic WAV uploaded in Gradio and Microsoft Hanhan
+Desktop (zh-TW) read the answer aloud. The user confirmed sound. Live microphone capture remains unverified.
+Use the full local app dependencies first. Keep the default loopback host and omit `--share` and `--mode1 demo`.
 
 | Piece | What to install | Notes |
 |---|---|---|
@@ -43,12 +45,18 @@ the live engines, so record the versions in the machine table when a member inst
 
 ```powershell
 python -m pip install -r requirements-voice.txt
-python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
+$env:HF_HOME = "$PWD\.cache\huggingface"
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', revision='536b0662742c02347bc0e980a01041f333bce120', local_dir='models/faster-whisper-small', token=False)"
 $env:PYTHONPATH = 'src;.'
-python -m findsee.mode1 --voice --port 8860
+python -m findsee.app --voice --port 8860
 ```
 
-Flags: `--voice` turns the feature on; `--whisper-model <folder>` and `--vision-model <tag>` require it. The vision tag
+Open <http://127.0.0.1:8860>, load the demo scene (載入示範場景), leave the question blank and choose
+**Upload file** under the microphone. Select a synthetic Mandarin WAV and click 查詢位置. The first query
+loads the model. If the browser reports no microphone, file upload still works. Typed text takes priority.
+
+For custom weights or optional vision use `python -m findsee.mode1 --voice` with `--whisper-model <folder>`
+or `--vision-model <tag>`. Only this entry point accepts those two options. The vision tag
 is checked at startup, before the store or camera opens: tags containing `cloud`, `/` or `@` are refused. That check
 cannot show that the server is offline. Before using real photos, start Ollama in local-only mode: set
 `OLLAMA_NO_CLOUD=1` (or `"disable_ollama_cloud": true` in `~/.ollama/server.json`), restart Ollama, and confirm the
@@ -59,7 +67,7 @@ redirects); the audio is never sent. If the request fails, the answer falls back
 The evaluator `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` reports CER, intent and
 location accuracy, lookup hits and misses, and **WAV-ready** latency (answer file written, not audible playback). It
 answers from a fresh store seeded with the committed Part A fixture photos, never from the household history, and
-refuses `--split test` until a frozen E2 path with playback timing exists.
+refuses `--split test` until a frozen E2 path with playback timing exists. Add `--synthetic` for synthesized input.
 
 ## Project environment (critical instruction 3)
 
