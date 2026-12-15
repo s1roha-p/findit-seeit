@@ -7,8 +7,9 @@ from findsee.config import ITEM_SYNONYMS
 from findsee.types import Query
 
 # Whisper can emit Simplified Chinese even when a Traditional Chinese prompt is supplied.
-_ASR_ALIASES = {"眼镜": "眼鏡", "药": "藥", "药袋": "藥袋", "药包": "藥包", "遥控": "遙控",
-                "遥控器": "遙控器", "钥匙": "鑰匙", "钱包": "錢包", "手机": "手機"}
+# Simplified -> Traditional spellings of glasses, medicine, medicine bag/pack, remote, keys, wallet, phone.
+_ASR_ALIASES = {"\u773c\u955c": "\u773c\u93e1", "\u836f": "\u85e5", "\u836f\u888b": "\u85e5\u888b", "\u836f\u5305": "\u85e5\u5305", "\u9065\u63a7": "\u9059\u63a7",
+                "\u9065\u63a7\u5668": "\u9059\u63a7\u5668", "\u94a5\u5319": "\u9470\u5319", "\u94b1\u5305": "\u9322\u5305", "\u624b\u673a": "\u624b\u6a5f"}
 _ALIASES = {**ITEM_SYNONYMS, **{alias: ITEM_SYNONYMS[key] for alias, key in _ASR_ALIASES.items()}}
 
 

@@ -16,7 +16,15 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: list, *, clear_outputs=()) -> None:
-    """Wire photo indexing to the same local store used by the query and handoff controls."""
+    """Wire photo indexing to the same local store used by the query and handoff controls.
+
+    ``clear_outputs`` lists extra components (Part B: transcript, spoken answer, voice status) that every
+    indexing action resets, so an answer about the previous memory never stays visible or playable after
+    the demo scene, a photo or a video changes what the store holds (PR #3 review, finding 3).
+    """
+    # One None per extra output; Gradio clears a Textbox or Audio component when it receives None.
+    clear_outputs = list(clear_outputs)
+    voice_clear: tuple = tuple(None for _ in clear_outputs)
     # Explain that the demo writes to the same local history as uploaded photos.
     with gr.Row():
         scene_button = gr.Button("\u8f09\u5165\u793a\u7bc4\u5834\u666f", variant="primary", scale=0)
@@ -46,11 +54,12 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             # Earlier frames may already be indexed. Keep paths in the server log only.
             _LOGGER.exception("Mode 1 demo scene import failed")
             raise gr.Error("\u793a\u7bc4\u5834\u666f\u672a\u5b8c\u6574\u8f09\u5165\uff0c\u8acb\u6309\u300c\u91cd\u65b0\u6574\u7406\u300d\u4e26\u6aa2\u67e5\u793a\u7bc4\u7167\u7247\u8207\u6a21\u578b\u3002") from exc
-        return message, rows, "", None, None, ""
+        # Same reset as uploads: the old answer may describe sightings the scene replaced.
+        return message, rows, "", None, None, "", *voice_clear
 
     # Serialize repeated loads across clients. The detector is shared with regular uploads.
     scene_button.click(
-        load_demo_scene, inputs=[], outputs=[scene_status, recent, *answer_outputs],
+        load_demo_scene, inputs=[], outputs=[scene_status, recent, *answer_outputs, *clear_outputs],
         concurrency_limit=1, trigger_mode="once",
     )
 
@@ -108,7 +117,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         else:
             message = "\u7167\u7247\u5df2\u5132\u5b58\uff0c\u4f46\u756b\u9762\u4e2d\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1\u3002"
         # Voice-enabled callers also clear stale transcript, speech, and diagnostics.
-        return message, backend.recent_sightings(), None, "", None, None, "", *(None for _ in clear_outputs)
+        return message, backend.recent_sightings(), None, "", None, None, "", *voice_clear
 
     def index_detailed_photo(rgb: np.ndarray | None, location: str) -> tuple:
         """Request finer inference for one photo without changing other clients' settings."""
@@ -120,7 +129,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     )
 
     detailed_submit.click(
-        index_detailed_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs],
+        index_detailed_photo, inputs=[photo, room], outputs=[status, recent, photo, *answer_outputs, *clear_outputs],
         concurrency_limit=1, trigger_mode="once",
     )
 
@@ -161,10 +170,11 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
                    f"{found}\u3002")
         if result.truncated:
             message += "\u5f71\u7247\u8d85\u904e 60 \u79d2\uff0c\u53ea\u8b80\u53d6\u524d 60 \u79d2\u3002"
-        return message, backend.recent_sightings(), None, "", None, None, ""
+        # Clear the voice transcript and playable answer together with the text answer.
+        return message, backend.recent_sightings(), None, "", None, None, "", *voice_clear
 
     video_submit.click(
-        index_video, inputs=[video, video_room], outputs=[video_status, recent, video, *answer_outputs],
+        index_video, inputs=[video, video_room], outputs=[video_status, recent, video, *answer_outputs, *clear_outputs],
         concurrency_limit=1, trigger_mode="once",
     )
 

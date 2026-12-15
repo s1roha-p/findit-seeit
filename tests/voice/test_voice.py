@@ -24,8 +24,8 @@ class VoiceTests(unittest.TestCase):
     def test_aliases_and_ambiguity(self):
         """Keep shared canonical labels and avoid guessing among multiple household items."""
         for question, expected in (
-            ("我的老花眼镜在哪儿？", "老花眼鏡"), ("找不到药包", "藥袋"),
-            ("Where is my ＰＨＯＮＥ?", "手機"), ("keyboard", None), ("眼鏡和手機", None), ("", None),
+            ("\u6211\u7684\u8001\u82b1\u773c\u955c\u5728\u54ea\u513f\uff1f", "\u8001\u82b1\u773c\u93e1"), ("\u627e\u4e0d\u5230\u836f\u5305", "\u85e5\u888b"),
+            ("Where is my \uff30\uff28\uff2f\uff2e\uff25?", "\u624b\u6a5f"), ("keyboard", None), ("\u773c\u93e1\u548c\u624b\u6a5f", None), ("", None),
         ):
             with self.subTest(question=question):
                 result = parse_query(question)
@@ -42,24 +42,25 @@ class VoiceTests(unittest.TestCase):
             with patch.object(asr, "_load_model") as load:
                 decoder = load.return_value
                 decoder.transcribe.return_value = (
-                    iter([SimpleNamespace(text=" 我的眼鏡"), SimpleNamespace(text="在哪裡？")]),
+                    iter([SimpleNamespace(text=" \u6211\u7684\u773c\u93e1"), SimpleNamespace(text="\u5728\u54ea\u88e1\uff1f")]),
                     SimpleNamespace(duration=1),
                 )
                 result = asr.transcribe(recording, model_dir=Path(folder))
-        self.assertEqual((result.text, result.language, result.audio_seconds), ("我的眼鏡在哪裡？", "zh", 1))
+        self.assertEqual((result.text, result.language, result.audio_seconds), ("\u6211\u7684\u773c\u93e1\u5728\u54ea\u88e1\uff1f", "zh", 1))
         self.assertGreaterEqual(result.asr_seconds, 0)
         self.assertTrue(decoder.transcribe.call_args.kwargs["vad_filter"])
 
     def test_model_is_opt_in_with_recorded_location_fallback(self):
         """One vision request can augment the stored location, and failure preserves the stored clue."""
         observation = Sighting(
-            Snapshot(Path("unused.jpg"), datetime(2026, 12, 12, tzinfo=timezone.utc), "客廳", "web"),
-            Detection("老花眼鏡", 0.9, (1, 1, 30, 30)),
+            Snapshot(Path("unused.jpg"), datetime(2026, 12, 12, tzinfo=timezone.utc), "\u5ba2\u5ef3", "web"),
+            Detection("\u8001\u82b1\u773c\u93e1", 0.9, (1, 1, 30, 30)),
         )
         with patch.object(describe, "_relative_location", side_effect=URLError("offline")) as model:
-            self.assertIn("登錄的客廳照片", describe.describe_location(observation))
+            # "...uploaded living-room photo": same verb as the Mode 1 upload panel.
+            self.assertIn("\u4e0a\u50b3\u7684\u5ba2\u5ef3\u7167\u7247", describe.describe_location(observation))
             model.assert_not_called()
-            self.assertIn("暫時無法描述", describe.describe_location(observation, model="vision:local"))
+            self.assertIn("\u66ab\u6642\u7121\u6cd5\u63cf\u8ff0", describe.describe_location(observation, model="vision:local"))
             model.assert_called_once_with(observation, "vision:local")
             with self.assertRaises(ValueError):
                 describe.describe_location(observation, model="vision:cloud")
@@ -71,7 +72,7 @@ class VoiceTests(unittest.TestCase):
             destination.write_bytes(b"earlier audio")
             with patch.object(tts.shutil, "which", return_value=None):
                 with self.assertRaises(RuntimeError):
-                    tts.speak("眼鏡在客廳。", destination)
+                    tts.speak("\u773c\u93e1\u5728\u5ba2\u5ef3\u3002", destination)
             self.assertEqual(destination.read_bytes(), b"earlier audio")
             self.assertEqual(list(Path(folder).iterdir()), [destination])
 
@@ -79,7 +80,7 @@ class VoiceTests(unittest.TestCase):
         """Only publish a fallback answer after its WAV header and first frame are readable."""
         def fake_engine(command, *, text):
             """Produce signed 16-bit PCM with one non-empty frame for the fallback check."""
-            self.assertEqual(text, "眼鏡在客廳。")
+            self.assertEqual(text, "\u773c\u93e1\u5728\u5ba2\u5ef3\u3002")
             with wave.open(command[command.index("-w") + 1], "wb") as audio:
                 audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
                 audio.writeframes(b"\x01\x00")
@@ -89,6 +90,6 @@ class VoiceTests(unittest.TestCase):
             destination = Path(folder) / "answer.wav"
             with patch.object(tts.shutil, "which", side_effect=[None, "espeak-ng"]):
                 with patch.object(tts, "_run", side_effect=fake_engine):
-                    self.assertEqual(tts.speak("眼鏡在客廳。", destination), destination)
+                    self.assertEqual(tts.speak("\u773c\u93e1\u5728\u5ba2\u5ef3\u3002", destination), destination)
             with wave.open(str(destination), "rb") as audio:
                 self.assertEqual(audio.readframes(1), b"\x01\x00")

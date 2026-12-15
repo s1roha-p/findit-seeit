@@ -11,7 +11,9 @@ from findsee.types import Transcript
 # Reuse one model and serialize inference so concurrent requests do not load duplicate weights.
 DEFAULT_MODEL = MODELS_DIR / "faster-whisper-small"
 _MODEL_LOCK = Lock()
-_PROMPT = "請以繁體中文辨識。老花眼鏡、藥袋、遙控器、鑰匙、錢包、手機、杯子。"
+# Decoder prompt: "Please transcribe in Traditional Chinese." plus the seven item names (reading glasses,
+# medicine bag, remote, keys, wallet, phone, cup) to bias recognition toward the shared vocabulary.
+_PROMPT = "\u8acb\u4ee5\u7e41\u9ad4\u4e2d\u6587\u8fa8\u8b58\u3002\u8001\u82b1\u773c\u93e1\u3001\u85e5\u888b\u3001\u9059\u63a7\u5668\u3001\u9470\u5319\u3001\u9322\u5305\u3001\u624b\u6a5f\u3001\u676f\u5b50\u3002"
 
 
 @lru_cache(maxsize=1)

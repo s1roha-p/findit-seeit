@@ -241,7 +241,9 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                                 raise gr.Error("\u7d00\u9304\u5df2\u8b8a\u66f4\uff0c\u8acb\u91cd\u65b0\u67e5\u8a62\u3002") from exc
                             selected = active_controller.sighting_answer(answer.query, hit, pixels)
                             text = f"\u7b2c {position}/{count} \u5f35\uff5c{selected.answer_text}"
-                            return text, bgr_to_rgb(selected.annotated_bgr), selected, ""
+                            # The spoken answer described the previous photo: clear any voice outputs too.
+                            return (text, bgr_to_rgb(selected.annotated_bgr), selected, "",
+                                    *(None for _ in voice_outputs))
 
                         return browse_history
 
@@ -249,7 +251,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     for button, direction, endpoint in ((older, 1, "older_sighting"), (newer, -1, "newer_sighting")):
                         button.click(
                             history_handler(direction), inputs=[last_answer_state], api_name=endpoint,
-                            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+                            outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status,
+                                     *voice_outputs],
                         )
 
                     # Load panel callbacks after the app package has initialized its controller.
@@ -416,21 +419,33 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             return (answer.answer_text, rgb_annotated, answer, "")
 
         def _on_voice_ask(question: str, audio_filepath: str | None) -> tuple:
-            """Make one spoken lookup and keep textual results available if synthesis fails."""
-            spoken = ""
+            """Make one spoken lookup and keep textual results available if synthesis fails.
+
+            Returns the four text-query outputs (answer, RGB image, answer state, handoff status) followed by
+            the three voice outputs (transcript, ``(rate, int16 samples)`` audio or None, voice status).
+            Failures are logged by exception class only: no transcript, room name or file path (PR #3 review).
+            """
+            spoken = ""  # Recognized text; stays "" for typed questions.
+            # Stage 1: speech recognition, only when the text box is empty and a recording exists.
             if not (question or "").strip() and audio_filepath:
                 try:
                     spoken = active_controller.backend.transcribe_audio(audio_filepath).text
-                except (OSError, ImportError, RuntimeError, ValueError):
+                except (OSError, ImportError, RuntimeError, ValueError) as exc:
+                    _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
+                    # "Speech recognition failed. Check the local Whisper model or type the question."
                     return "", None, None, "", "", None, "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\u3002\u8acb\u6aa2\u67e5\u672c\u6a5f Whisper \u6a21\u578b\u6216\u6539\u7528\u6587\u5b57\u67e5\u8a62\u3002"
                 if not spoken:
+                    # "No speech recognized, please record again."
                     return "", None, None, "", "", None, "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
 
-            # Use the same result state as text queries so the boxed image still opens in Mode 2.
+            # Stage 2: lookup. Same result state as text queries so the boxed image still opens in Mode 2.
             response = _on_ask_mode1(spoken or question, None)
+            # Stage 3: speech synthesis of the answer text; the text and photo stay if it fails.
             try:
                 audio = synthesize_audio(response[0])
-            except (OSError, RuntimeError, ValueError, wave.Error, EOFError):
+            except (OSError, RuntimeError, ValueError, wave.Error, EOFError) as exc:
+                _LOGGER.warning("Voice answer synthesis failed (%s)", type(exc).__name__)
+                # "Spoken playback unavailable, check the local speech engine."
                 return (*response, spoken, None, "\u8a9e\u97f3\u64ad\u653e\u4e0d\u53ef\u7528\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
             return (*response, spoken, audio, "")
 

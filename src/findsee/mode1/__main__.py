@@ -60,6 +60,15 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--interval-seconds requires --camera and a positive number of seconds")
     if not args.voice and (args.whisper_model is not None or args.vision_model is not None):
         parser.error("--whisper-model and --vision-model require --voice")
+    if args.vision_model is not None:
+        # Reject cloud, namespace or @ tags before opening storage or the camera (PR #3 review, finding 4).
+        # The import is local so the text-only path never loads the optional voice package.
+        from findsee.voice.describe import check_vision_model
+
+        try:
+            args.vision_model = check_vision_model(args.vision_model)  # Stripped tag used for every request.
+        except ValueError as exc:
+            parser.error(f"--vision-model: {exc}")
 
     # Preflight camera mode before the first read. Browser-only mode loads weights on demand.
     detector = Detector() if args.camera is not None else None
