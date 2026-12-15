@@ -158,3 +158,11 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   finished by the next prune); fixed-camera captures still only expire. `MemoryStore.uploads/delete`,
   `LocalBackend.uploaded_captures/delete_uploads`. 1579 passed, 1 skipped (E0, conda findsee, Windows 10).
   `change_log/2026-12-15_18-50_part-a-delete-uploads.md`.
+
+## 2026-12-15T20:30Z - Editable quick search; Mode 2 controls beside the preset; phone layout (Claude MAIN, D)
+- (claude) User requests: 「編輯快速查詢」 edits the quick-search buttons (1-12 of the 7 targets, saved in
+  data/runtime on the local backend, session-only in the demo); Mode 2: 載入示範藥袋 in its own row, preset +
+  增強影像 / 辨識文字 (OCR) beside the six tuning controls, enhanced image + OCR + status in one result block
+  (`scroll_to_output`); one responsive layout (min_width wrapping, `@media (max-width: 700px)` stacking);
+  voice transcript label 「語音辨識結果（你說的話）」. 1595 passed, 1 skipped; demo serve check ok. Not visually
+  verified. `change_log/2026-12-15_19-30_part-d-quick-list-and-mode2-layout.md`.
