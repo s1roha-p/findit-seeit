@@ -287,8 +287,10 @@ def main(argv: list[str] | None = None) -> int:
                            "include model loading. Answers come from a fresh store seeded with the committed "
                            "fixture sightings, not a home history. Description includes metadata and optional "
                            "VLM. CER compares scripts as recorded.",
+            # The vision tag itself is in config; the command shows that the flag was used.
             "command": "python -m eval.eval_voice --manifest <private manifest> "
-                       f"--split {args.split} --model-dir <local weights> --write-record",
+                       f"--split {args.split} --model-dir <local weights>"
+                       + (" --vision-model <local tag>" if args.vision_model else "") + " --write-record",
         })
         print(path.name, file=sys.stderr)
     print(json.dumps(metrics, ensure_ascii=True, allow_nan=False, indent=2))

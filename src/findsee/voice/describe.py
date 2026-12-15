@@ -2,6 +2,7 @@
 
 import base64
 import json
+from http.client import HTTPException  # Truncated or malformed HTTP replies (e.g. IncompleteRead).
 import logging  # Sanitized record of a failed optional vision request (class name only).
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -126,7 +127,7 @@ def describe_location(sighting: Sighting, *, model: str | None = None) -> str:
     tag = check_vision_model(model)  # Normally validated at startup already; direct callers are checked here.
     try:
         detail = _relative_location(sighting, tag)
-    except (URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (URLError, HTTPException, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # Class name only: no path, room, transcript or model reply in the log.
         _LOGGER.warning("Optional vision description failed (%s); using recorded metadata", type(exc).__name__)
         # "The relative position in the photo cannot be described right now."

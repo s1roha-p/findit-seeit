@@ -81,3 +81,23 @@ def test_service_failure_keeps_metadata_answer(monkeypatch, caplog):
     # The log names the exception class only: no path, room or address.
     assert "ConnectionRefusedError" in caplog.text
     assert "private-room" not in caplog.text and "\u5ba2\u5ef3" not in caplog.text
+
+
+def test_truncated_service_reply_keeps_metadata_answer(monkeypatch, caplog):
+    """An IncompleteRead from the local server falls back like any other failure (Codex re-review finding 3)."""
+    from http.client import IncompleteRead
+
+    sighting = Sighting(
+        Snapshot(Path("x.jpg"), datetime(2026, 12, 12, tzinfo=timezone.utc), "\u5ba2\u5ef3", "web"),
+        Detection("\u624b\u6a5f", 0.9, (1, 1, 30, 30)),
+    )
+
+    def truncated(*args):
+        """Simulate the server closing the connection in the middle of its JSON reply."""
+        raise IncompleteRead(b'{"message": {"con')
+
+    monkeypatch.setattr(describe, "_relative_location", truncated)
+    with caplog.at_level("WARNING", logger="findsee.voice.describe"):
+        answer = describe.describe_location(sighting, model="llava:7b")
+    assert answer.startswith(describe.describe_location(sighting))
+    assert "IncompleteRead" in caplog.text

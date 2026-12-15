@@ -69,3 +69,38 @@ def test_indexing_actions_clear_the_previous_voice_answer(monkeypatch, tmp_path)
         assert len(result) == len(event.outputs), name
         for component in voice:
             assert result[event.outputs.index(component)] is None, name
+
+
+def test_history_browsing_clears_the_previous_voice_answer(monkeypatch, tmp_path):
+    """After a spoken answer, older/newer photo selection clears transcript, audio and voice status.
+
+    Codex re-review finding 5: the history path is wired separately from the indexing panel in app/main.py.
+    """
+    from unittest.mock import Mock
+
+    from findsee.config import TARGET_ITEMS
+    from findsee.types import Detection
+
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GRADIO_TEMP_DIR", str(tmp_path / "cache"))
+    detector = Mock()  # Fake detector: every photo shows the remote control at one box.
+    backend = VoiceBackend(MemoryStore(), detector=detector)
+    remote = TARGET_ITEMS[2]  # Canonical "remote control" label.
+    detector.detect.return_value = [Detection(remote, 0.9, (8, 8, 32, 32))]
+    for room in ("a", "b"):
+        # Two distinct 80x80 BGR photos give the remote a two-photo history.
+        backend.index_photo(np.full((80, 80, 3), 40 if room == "a" else 200, np.uint8), room)
+    monkeypatch.setattr(backend, "transcribe_audio", lambda source: Transcript("remote"))
+    monkeypatch.setattr(backend, "synthesize_audio", lambda text: (16000, np.zeros(4, np.int16)))
+    app = build_app(AppController(backend=backend))
+    events = {event.api_name: event for event in app.fns.values() if event.api_name}
+    ask = next(event for event in app.fns.values() if getattr(event.fn, "__name__", "") == "_on_voice_ask")
+
+    # A spoken lookup fills all seven outputs, including playable audio.
+    answer = ask.fn("", "fixture.wav")
+    assert answer[2].sighting.snapshot.location == "b" and answer[5] is not None
+    older = events["older_sighting"]
+    result = older.fn(answer[2])
+    assert len(result) == len(older.outputs) == 7
+    assert result[2].sighting.snapshot.location == "a"
+    assert result[4:] == (None, None, None)

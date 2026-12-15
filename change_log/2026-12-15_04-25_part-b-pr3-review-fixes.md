@@ -49,7 +49,9 @@ Part A UI wording.
 
 - Full suite: 1552 passed, 1 skipped (local YOLO-World/CLIP test), 6 subtests.
 - Slim CI simulation (torch, ultralytics, clip, paddle hidden): 1551 passed, 2 skipped.
-- `ruff check --select E9,F63,F7,F82 .` clean; CI unit tests OK; `git diff --check` clean.
+- `ruff check --select E9,F63,F7,F82 .` clean; CI unit tests OK; `git diff --check` clean for this session's
+  edits (against `main`, the inherited Part A record `work/codex-main/CI-20261214T1659Z-codex-inf/RESULTS.md`
+  ends with a blank line; left as is).
 - Real HTTP start: `ci/serve_check.py -- python -m findsee.mode1 --voice --port 8871` ok (122 components, 5.2 s);
   offline demo ok (55 components).
 
@@ -62,6 +64,16 @@ Part A UI wording.
   microsecond for two best frames of one video, so `index_video` raised `FileExistsError` (first time Part A ran on
   hosted Windows). A taken name now moves the capture 1 us later (at most 1000 tries; never overwrites; stored time
   equals the name). Test: `tests/mode1/test_capture_names.py`. Local suite: 1554 passed, 1 skipped.
+
+## Codex re-review (work/codex-main/B-20261215T0430Z-codex-review/REVIEW.md)
+
+- Blocking 1-2 = the two Windows failures above (fixed in `c995f7b`).
+- 3: `http.client.HTTPException` (e.g. `IncompleteRead`) from the local vision server now falls back to the
+  metadata answer too; test added.
+- 4: the record's command shows `--vision-model <local tag>` when one was used (the tag itself is in `config`).
+  Aggregate counts of vision fallbacks are not recorded (deferred; the vision path is opt-in and unmeasured).
+- 5: verification wording above qualified; new test: a voice answer followed by older-photo selection clears the
+  voice outputs. Local suite: 1556 passed, 1 skipped.
 
 ## Not verified / rollback
 
