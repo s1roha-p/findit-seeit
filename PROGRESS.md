@@ -166,3 +166,12 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   (`scroll_to_output`); one responsive layout (min_width wrapping, `@media (max-width: 700px)` stacking);
   voice transcript label 「語音辨識結果（你說的話）」. 1595 passed, 1 skipped; demo serve check ok. Not visually
   verified. `change_log/2026-12-15_19-30_part-d-quick-list-and-mode2-layout.md`.
+
+## 2026-12-15T19:17Z - Part B magnifier voice controls
+- (codex) Private Mode 2 command listener under the preset buttons with `--voice`. Speech is limited to
+  control confirmations and prompts. No OCR or medicine text is read aloud. Windows 10 i7-11370H CPU,
+  conda findsee. E0 B-magnifier-upload at a2c05dc passed four synthetic dev WAVs at desktop and phone widths.
+  E1 synthetic dev, same 25 cases tuned across runs, 23/25, 24/25, 25/25. Records and commits in
+  `change_log/2026-12-15_18-48_part-b-magnifier-voice.md`. No human audio, physical phone or E2.
+  After merging PR #10, 1685 tests passed and one gated detector test skipped. Demo and voice HTTP checks
+  passed. Lead owns review and merge.
