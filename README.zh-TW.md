@@ -19,10 +19,10 @@
 
 ---
 
-## 目前開發進度（2026-12-14，`part-a/mode1` 分支）
+## 目前開發進度（2026-12-15，`main`）
 
-- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`），以及評估與資料蒐集工具（`eval/`、`scripts/`）。
-- **待完成：** Part B 語音模組（`src/findsee/voice/`）、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](PROGRESS.md) 與 [work/BACKLOG.md](work/BACKLOG.md)）。
+- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，已完成程式測試，實際語音引擎尚未在組員電腦驗證）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`），以及評估與資料蒐集工具（`eval/`、`scripts/`）。
+- **待完成：** Part B 實際語音引擎驗證與錄音資料、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](PROGRESS.md) 與 [work/BACKLOG.md](work/BACKLOG.md)）。
 
 ---
 

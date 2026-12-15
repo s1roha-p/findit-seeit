@@ -96,3 +96,26 @@
 - **Reproducer probe (read-only) for Finding 2:**
   Invoked `tts._run([sys.executable, "-c", ...])` writing CP950 bytes (`b"\xb5L\xaak\n"`) to stderr -> reproduced `Exception in thread Thread-2 (_readerthread): UnicodeDecodeError: 'utf-8' codec can't decode byte 0xb5 in position 0: invalid start byte`.
 - **Not exercised live:** `faster-whisper` (not installed in `findsee`), microphone capture, live SAPI/eSpeak synthesis, live Ollama, and browser playback timing.
+
+---
+
+## Follow-up at `40fc8ca`
+
+- **Reviewed head:** `40fc8ca` (`origin/part-b/voice`, clean read-only `work/tmp/pb-wt`)
+- **Updated verdict:** **MERGE** — both blocking findings and four non-blocking items are cleanly resolved with unit tests and no regressions observed.
+
+### Disposition of fixed items
+- **Blocking 1 — Resolved** (`src/findsee/voice/tts.py:74-76`, test `tests/voice/test_voice_startup.py:106-124`): PowerShell runs with `"-ExecutionPolicy", "Bypass"` before `"-File"` (scoped to the child process, fixed ASCII script); unit test pins both argument order and value.
+- **Blocking 2 — Resolved** (`src/findsee/voice/tts.py:37-44`, test `tests/voice/test_voice_startup.py:127-136`): `_run()` sends `text.encode("utf-8")` when given and routes `stdout`/`stderr` to `subprocess.DEVNULL` unread. Re-ran the CP950 stderr reproducer probe -> `CP950_PROBE_RETURNED: False` with zero `UnicodeDecodeError` or reader-thread traceback.
+- **Finding 3 — Resolved** (`eval/eval_voice.py:218-220,293-297`, test `tests/eval/test_eval_voice.py:177-190`): `location_accuracy` now requires `item_ok and room_ok` (matching Part A's last-seen accuracy), and record `limitations` explicitly notes 4 of 7 fixture items.
+- **Finding 4 — Resolved** (`src/findsee/voice/asr.py:43-52`, test `tests/voice/test_voice_startup.py:139-154`): non-standard decoder exceptions (such as PyAV `InvalidDataError`) are re-raised as `RuntimeError` naming only `type(exc).__name__`, keeping paths/details out of logs and allowing `_on_voice_ask`'s sanitized fallback to catch them.
+- **Finding 5 — Resolved** (`eval/eval_voice.py:108-118`, test `tests/eval/test_eval_voice.py:160-174`): `_manifest()` rejects surplus CSV cells (`None in row`), blank / `.` / `..` paths, and non-file targets as `ValueError`.
+- **Finding 6c — Resolved** (`src/findsee/voice/describe.py:135-139`, test `tests/voice/test_voice_startup.py:157-164`): trailing sentence punctuation is stripped before testing truthiness, so punctuation-only replies add no empty clause.
+- **Deferred (acceptable, non-blocking):** 6a (Simplified aliases for newer Taiwan synonyms), 6b (low-confidence hedging in voice wording), 7 (WSL `powershell.exe` interop, macOS `say`, extra UI fallback tests).
+
+### Verification at `40fc8ca` (conda `findsee`, Python 3.11.18, Windows 10)
+- `PYTHONPATH="src;." conda run -n findsee --no-capture-output python -B -m pytest -q -p no:cacheprovider tests/voice tests/eval/test_eval_voice.py tests/mode1 tests/app`: **233 passed, 1 skipped** (`tests/mode1/test_local.py:184`), **6 subtests passed** (27.40 s).
+- `ruff check --select="E9,F63,F7,F82" src tests eval scripts ci`: All checks passed (exit 0).
+- 7-bit ASCII check on all 7 files touched by `40fc8ca`: 0 non-ASCII bytes.
+- CP950 stderr reproducer against `tts._run`: clean `False`, no exception or traceback.
+- Nothing new broken.

@@ -91,6 +91,24 @@ Part A UI wording.
   WSL `powershell.exe` interop, macOS `say`, extra UI fallback tests.
 - Tests added for each fix. Local suite 1562 passed, 1 skipped; slim CI simulation 1561 passed, 2 skipped.
 
+## Merge verdicts and docs / zh-TW review
+
+- Codex: MERGE at `40fc8ca` (follow-up in its REVIEW.md). Gemini: MERGE at `40fc8ca` (follow-up in REVIEW_PR3.md).
+  Hosted CI on `40fc8ca`: 13/13 checks passed.
+- Docs and Traditional Chinese review by a Gemini 4 Neon subagent
+  (`work/gemini-main/DOCS-20261215T0500Z-gemini-zh/REVIEW.md`, 27 findings): 26 applied, #21 deferred (rewriting
+  the Whisper `initial_prompt` changes recognition and needs a measurement first).
+  - Spoken answers: no leading zeros and 整 on the hour ("4月5日8點整"); camera answers say "最後一次看到手機，
+    是…在客廳。"; the vision clause says 照片裡看起來…; the vision prompt asks for a short position without
+    mentioning the red box and says 畫面外 instead of the contradictory 框外. Voice status 無法播放語音.
+  - Simplified ASR spellings of the newer Taiwan synonyms (锁匙, 皮夹, 长夹, 短夹, 电话, 马克杯, 保温杯).
+  - Docs: 普通話 → 華語（`cmn`）, 依賴 → 相依套件, unverified-engine note in the zh-TW guide, metric names and the
+    4-of-7 fixture scope, the seven `expected_item` labels, demo step back to the Mode 1 tab, `voice/` package
+    tree and `transcribe` signature in both ARCHITECTURE files, README status banners (the reviewer marked the
+    banners and the spoken wording "Decision: USER"; applied under the user's instruction to finish and merge
+    without waiting).
+- Local suite after the docs commit: 1562 passed, 1 skipped.
+
 ## Not verified / rollback
 
 - Live faster-whisper, SAPI/eSpeak output, Ollama and the browser microphone; no consented recordings exist yet.

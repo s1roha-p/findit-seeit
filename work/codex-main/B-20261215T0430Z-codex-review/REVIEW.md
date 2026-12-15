@@ -47,3 +47,11 @@ Reviewed c995f7b and e97a812 against e8c6fca. No new regression found.
 Windows, conda findsee, Python 3.11. Focused voice, evaluator, snapshot, video and UI tests passed (48 tests plus six subtests). The two-commit whitespace check passed and the worktree stayed clean. No live services or personal data used.
 
 **MERGE e97a812.** This supersedes the earlier verdict. The [Windows job](https://github.com/s1roha-p/findit-seeit/actions/runs/49464619961/job/152269891847) passed, as did Linux and macOS Python, lint and the amd64 container. No outstanding code blocker.
+
+## Follow-up at 40fc8ca
+
+**MERGE on code review.** Reviewed only 40fc8ca. Both TTS blockers are resolved. src/findsee/voice/tts.py:70–77 passes the policy option before -File for the fixed child script. Lines 38–45 send UTF-8 bytes and discard both output streams without decoding. tests/voice/test_voice_startup.py:106–136 checks the arguments and exercises non-UTF-8 child output.
+
+eval/eval_voice.py:108–119 rejects surplus cells, blank paths and non-files. Lines 217–221 require both item and room agreement. src/findsee/voice/asr.py:43–52 wraps unexpected decoder and lazy iteration errors. The UI receives a sanitized message, though an uncaught CLI traceback can still show the chained cause. src/findsee/voice/describe.py:135–139 suppresses replies consisting of 。！？. The comment is broader than the implementation, since ASCII punctuation and ellipses can still add a clause. Neither caveat blocks this change.
+
+Windows, conda findsee, 30 focused tests and six subtests passed. Commit whitespace check passed and the worktree stayed clean. PowerShell invocation was mocked. No live speech engines or Ollama exercised. Hosted Windows was still running at review time.

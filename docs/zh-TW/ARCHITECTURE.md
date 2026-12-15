@@ -53,10 +53,12 @@ src/findsee/
     scene.py           # index_demo_scene() for "載入示範場景"
     ui.py              # Mode 1 local photo/video/history Gradio panel
     weights.py         # SHA-256 verified Mode 1 weight list and download helper
-  voice/               # Part B
+  voice/               # Part B (opt-in: python -m findsee.mode1 --voice)
+    __init__.py        # package marker
     asr.py             # transcribe()
+    backend.py         # VoiceBackend (LocalBackend subclass with ASR, TTS, optional local VLM)
+    describe.py        # describe_location(), check_vision_model() (metadata + optional local Ollama)
     intent.py          # parse_query()
-    describe.py        # describe_location()  (VLM)
     tts.py             # speak()
   mode2/               # Part C
     __init__.py        # public enhancement, region-of-interest, preset, and medication disclaimer exports
@@ -91,7 +93,7 @@ eval/                  # Part D (harness) + each part's evaluation script
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
   eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01); --verify clip
   eval_mode1_lastseen.py # Mode 1 last-seen accuracy on a scripted capture/question sequence (demo script)
-  eval_voice.py        # Part B 開發集 CER、意圖正確率和 WAV 產生時間
+  eval_voice.py        # Part B 開發集 CER、意圖／地點正確率與 WAV 產生各階段耗時
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -123,10 +125,10 @@ tests/                 # pytest; fixtures are small, consented, committed images
 | A | `Detector(items).detect(image, *, score_threshold=None, detailed=False) -> list[Detection]` | BGR `uint8` HxWx3 → `score >= score_threshold` 的偵測清單 | 物品清單以文字傳入（開放詞彙偵測）；`None` 使用 `config.DEFAULT_DETECTION_SCORE_THRESHOLD`（0.30）；其他值須為 (0, 1] 內的有限數（否則 `ValueError`）；評估程式以較低下限執行一次，再依各門檻篩選；`detailed=True`（「精細偵測並儲存」）改用較細的輸入網格偵測小物品 |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | 以最新一次目擊為準；保留期限依 `DATA_POLICY.md` 執行 |
 | A | `LocalBackend.index_photo(frame, location, *, detailed=False)`；`.index_video(path, location) -> VideoIndexResult` | 上傳的照片或短片 | 影片：每秒一張、前 60 秒、畫面縮至 1280 px，每種物品存最佳一張；可選 `Detector(..., verifier=ClipVerifier(items))`，CLIP 機率 >= 0.9 時改標（預設關閉） |
-| B | `transcribe(audio_path, language="zh") -> Transcript` | 本機錄音 → 文字與耗時 | 本機 CTranslate2 Whisper 模型，CPU int8 |
+| B | `transcribe(audio_path, language="zh", *, model_dir=DEFAULT_MODEL) -> Transcript` | 本機錄音 → 文字與耗時 | 本機 CTranslate2 Whisper 模型（`local_files_only=True`），CPU int8；僅接受 `language="zh"` |
 | B | `parse_query(text) -> Query` | 文字 → 物品 | 沿用共用別名並支援簡體轉錄，提及多種不同物品時回傳 `None` |
-| B | `describe_location(sighting, *, model=None) -> str` | 目擊紀錄及選用的帶框裁圖 → 繁體中文回答 | 一次有效查詢最多呼叫一次本機 Ollama |
-| B | `speak(text, out_path) -> Path` | 文字 → WAV | 原則上使用較慢的 Windows zh-TW 語音，可由 eSpeak NG 普通話語音備援 |
+| B | `describe_location(sighting, *, model=None) -> str` | 目擊紀錄及選用的帶框裁圖 → 簡短繁體中文回答 | 每次查到紀錄的提問最多呼叫一次本機 Ollama |
+| B | `speak(text, out_path) -> Path` | 文字 → WAV 檔 | 優先使用語速較慢的 Windows zh-TW 語音，無法使用時改由 eSpeak NG 華語（`cmn`）離線備援 |
 | C | `enhance(image, preset) -> image` | BGR `uint8` HxWx3（H, W >= 8）→ 同形狀之 BGR `uint8`；`preset` 可為 `Preset` 或名稱字串 | 純函式、無 I/O；相同輸入與預設組具決定性；無效影像拋出 `ValueError`，未知預設組名稱拋出 `KeyError` |
 | C | `crop_box(image, box)`; `enhance_roi(image, box, preset)` | BGR `uint8` 影格 + 偵測框 → BGR `uint8` 裁切圖或增強後裁切圖，附來源邊界 | 邊界框為半開區間 `(x1, y1, x2, y2)`。裁切會外擴邊距並夾限於影像範圍內。增強函式接受選填之縮放倍率與輸出尺寸覆寫。 |
 | D | `AppController.ask_mode1(question_text="", *, audio_path=None) -> Mode1Answer` | 文字提問或離線音訊備案 → 解析後查詢與回答 | 找到物品時包含目擊紀錄、框選圖與獨立的原始 BGR 影像；未比對到或未曾目擊時回傳文字備案。 |

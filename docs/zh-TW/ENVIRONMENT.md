@@ -26,7 +26,7 @@ python -m pip install --no-deps ultralytics==8.4.235
 |---|---|---|
 | 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 使用 CPU 與 int8，第一次語音提問時才載入 |
 | Whisper 模型 | `Systran/faster-whisper-small`（已是 CTranslate2 格式），放在 `models/faster-whisper-small/` | 須含 `model.bin` 與 `tokenizer.json`；以 `local_files_only=True` 載入，執行時不連線查詢模型庫；其他資料夾用 `--whisper-model` 指定 |
-| 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其普通話（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
+| 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其華語（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
 | 相對位置描述 | 選用：本機 Ollama 加上支援圖片的模型，並以停用雲端功能的方式啟動 | `--vision-model <本機模型名稱>`，詳見下文 |
 
 ```powershell
@@ -38,7 +38,7 @@ python -m findsee.mode1 --voice --port 8860
 
 參數：`--voice` 開啟功能；`--whisper-model <資料夾>` 與 `--vision-model <模型名稱>` 都必須搭配 `--voice`。模型名稱會在啟動時、開啟紀錄或攝影機之前檢查，含 `cloud`、`/` 或 `@` 的名稱一律拒絕。這項檢查無法確認伺服器本身已離線。使用真實照片前，請以僅限本機的方式啟動 Ollama：設定 `OLLAMA_NO_CLOUD=1`（或在 `~/.ollama/server.json` 設定 `"disable_ollama_cloud": true`），重新啟動 Ollama，並確認伺服器紀錄顯示已停用雲端（[Ollama 常見問題](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)）。設定模型後，每次有找到紀錄的提問最多送出一張帶框裁圖到 `127.0.0.1:11434`（不經代理伺服器、不跟隨轉址），錄音一律不會送出。請求失敗時，回答會改用紀錄的時間與地點。
 
-評估程式 `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` 會輸出字元錯誤率（CER）、意圖與地點正確率、查到與查不到的次數，以及 **WAV 檔產生完成**的延遲（答案檔寫好，不是實際開始播放）。它只用 Part A 已提交的固定照片建立全新紀錄來回答，不會讀取家中的歷史紀錄；在具備播放計時的 E2 正式流程完成前，會拒絕 `--split test`。
+評估程式 `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` 會輸出字元錯誤率（CER）、意圖與地點正確率、查到與查不到的次數，以及 **WAV 檔產生完成**的延遲（答案檔寫好，不是實際開始播放）。它只用 Part A 已提交的固定示範照片建立全新紀錄來回答，不會讀取家中的歷史紀錄；在具備播放計時的 E2 正式流程完成前，會拒絕 `--split test`。
 
 ## 專案環境（關鍵指示 3）
 

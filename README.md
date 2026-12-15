@@ -14,11 +14,12 @@ Final project of *Introduction to Multimedia Technology* (多媒體技術概論)
 
 Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/WORK_SPLIT.md`, owners to be confirmed).
 
-> **Status (2026-12-14, branch `part-a/mode1`):** Mode 1 local photo/video detection, last-seen memory and
-> **我的物品** search (`src/findsee/mode1/`), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app
-> (`src/findsee/app/`) and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. Remaining: Part B
-> voice (`src/findsee/voice/`), team photos for evaluation (`B-01`, `B-12`), reader tests (`B-14`) and the final
-> slides. See [`PROGRESS.md`](PROGRESS.md) and [`work/BACKLOG.md`](work/BACKLOG.md).
+> **Status (2026-12-15, `main`):** Mode 1 local photo/video detection, last-seen memory and
+> **我的物品** search (`src/findsee/mode1/`), opt-in Part B voice search (`src/findsee/voice/`, contract-tested; live
+> engines not yet verified on a team machine), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app
+> (`src/findsee/app/`) and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. Remaining: live
+> Part B engine checks and voice recordings, team photos for evaluation (`B-01`, `B-12`), reader tests (`B-14`) and
+> the final slides. See [`PROGRESS.md`](PROGRESS.md) and [`work/BACKLOG.md`](work/BACKLOG.md).
 
 ## Repository map
 
@@ -40,7 +41,7 @@ Team: 賴聲愷 · 潘仲奇 · 廖彥翔 · 邱廷軒 (parts in `docs/project/W
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
 | `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
 | `src/findsee/` | package: `mode1/` (A), `mode2/` (C), `app/` (D), opt-in `voice/` (B), shared `types.py` and `config.py` |
-| `eval/`, `tests/`, `scripts/` | Mode 1 and Mode 2 evaluation scripts, the pytest suite, collection and weight helpers (`annotate_mode1.py`, `fetch_mode1_weights.py`, `build_manifest.py`, `prepare_legibility_kit.py`) |
+| `eval/`, `tests/`, `scripts/` | Mode 1, voice (`eval_voice.py`) and Mode 2 evaluation scripts, the pytest suite, collection and weight helpers (`annotate_mode1.py`, `fetch_mode1_weights.py`, `build_manifest.py`, `prepare_legibility_kit.py`) |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `AGENT_ADVISOR.md` | canonical rules for coding agents (Claude Code, Codex, Gemini) |
 | `advisor/` | review ledgers and technical reports of advisor sessions |

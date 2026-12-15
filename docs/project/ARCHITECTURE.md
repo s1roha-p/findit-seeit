@@ -76,10 +76,12 @@ src/findsee/
     scene.py           # index_demo_scene() for "載入示範場景"
     ui.py              # Mode 1 local photo/video/history Gradio panel
     weights.py         # SHA-256 verified Mode 1 weight list and download helper
-  voice/               # Part B
+  voice/               # Part B (opt-in: python -m findsee.mode1 --voice)
+    __init__.py        # package marker
     asr.py             # transcribe()
+    backend.py         # VoiceBackend (LocalBackend subclass with ASR, TTS, optional local VLM)
+    describe.py        # describe_location(), check_vision_model() (metadata + optional local Ollama)
     intent.py          # parse_query()
-    describe.py        # describe_location()  (VLM)
     tts.py             # speak()
   mode2/               # Part C
     __init__.py        # public enhancement, region-of-interest, preset, and medication disclaimer exports
@@ -114,7 +116,7 @@ eval/                  # Part D (harness) + each part's evaluation script
   simulate.py          # cataract / AMD simulation filters (versioned parameters)
   eval_mode1_detect.py # Mode 1 per-item detection recall/precision at IoU 0.5 (B-01); --verify clip
   eval_mode1_lastseen.py # Mode 1 last-seen accuracy on a scripted capture/question sequence (demo script)
-  eval_voice.py        # Part B dev-split CER, intent accuracy and WAV-ready stage timing
+  eval_voice.py        # Part B dev-split CER, intent/location accuracy and WAV-ready stage timing
 tests/                 # pytest; fixtures are small, consented, committed images/audio under tests/fixtures/
 ```
 
@@ -151,7 +153,7 @@ The records are frozen. Construction of the five Mode 1 and voice records raises
 | A | `Detector(items).detect(image, *, score_threshold=None, detailed=False) -> list[Detection]` | BGR `uint8` HxWx3 → detections with `score >= score_threshold` | the item list is text (open-vocabulary); `None` uses `config.DEFAULT_DETECTION_SCORE_THRESHOLD` (0.30); other values must be finite in (0, 1] (`ValueError`); the evaluation passes a lower floor once and filters per threshold; `detailed=True` (**精細偵測並儲存**) uses a finer input grid for small items |
 | A | `MemoryStore.record(snapshot, detections)`; `.last_seen(item) -> Sighting \| None`; `.prune(older_than)` | | newest sighting wins; retention per `DATA_POLICY.md` |
 | A | `LocalBackend.index_photo(frame, location, *, detailed=False)`; `.index_video(path, location) -> VideoIndexResult` | uploaded photo or short video | video: 1 frame/s, first 60 s, frames scaled to 1280 px, best frame per item stored; optional `Detector(..., verifier=ClipVerifier(items))` relabels at CLIP p >= 0.9 (off by default) |
-| B | `transcribe(audio_path, language="zh") -> Transcript` | local recording → text and timing | local CTranslate2 Whisper weights, CPU int8 |
+| B | `transcribe(audio_path, language="zh", *, model_dir=DEFAULT_MODEL) -> Transcript` | local recording → text and timing | local CTranslate2 Whisper weights (`local_files_only=True`), CPU int8; only `language="zh"` |
 | B | `parse_query(text) -> Query` | text → item | Uses shared aliases with Simplified Chinese ASR variants. Multiple different items yield `None`. |
 | B | `describe_location(sighting, *, model=None) -> str` | sighting metadata and optional marked crop → short zh-TW answer | at most one local Ollama inference per matched question |
 | B | `speak(text, out_path) -> Path` | text → WAV file | slower Windows zh-TW voice, with eSpeak NG Mandarin as the offline fallback |

@@ -128,3 +128,7 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   fresh store seeded with the committed Part A fixture (location accuracy and hit/miss counts added), stale voice
   output cleared after every indexing action, vision tag checked at startup, setup docs in `ENVIRONMENT.md`.
   1552 passed, 1 skipped; live engines not exercised. `change_log/2026-12-15_04-25_part-b-pr3-review-fixes.md`.
+- (claude) Hosted Windows CI found two real bugs (locale-dependent Chinese `strftime`; Part A snapshot names
+  colliding within one Windows clock tick during video upload), both fixed. Codex and Gemini reviews: MERGE at
+  `40fc8ca` after Gemini's PowerShell execution-policy and CP950 output fixes. Gemini docs/zh-TW review: 26 of 27
+  applied (Whisper prompt rewrite deferred). 1562 passed, 1 skipped.

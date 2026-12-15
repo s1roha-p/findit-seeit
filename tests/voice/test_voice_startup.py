@@ -54,8 +54,9 @@ def test_answer_time_does_not_depend_on_the_c_locale():
     taken = datetime(2026, 12, 12, 8, 30, tzinfo=timezone.utc)
     local = taken.astimezone()  # Expected fields in the test machine's local time zone.
     sighting = Sighting(Snapshot(Path("x.jpg"), taken, "\u5ba2\u5ef3", "0"), Detection("\u624b\u6a5f", 0.9, (1, 1, 5, 5)))
-    # "MM month DD day HH hour MM minute", zero-padded like the former %m/%d/%H/%M fields.
-    expected = f"{local.month:02d}\u6708{local.day:02d}\u65e5 {local.hour:02d}\u9ede{local.minute:02d}\u5206"
+    # Spoken form: month, day and hour without leading zeros; two-digit minutes, or "o'clock" on the hour.
+    minute = f"{local.minute:02d}\u5206" if local.minute else "\u6574"
+    expected = f"{local.month}\u6708{local.day}\u65e5{local.hour}\u9ede{minute}"
     assert expected in describe.describe_location(sighting)
     # The locale-dependent call must not come back.
     assert ".strftime(" not in inspect.getsource(describe.describe_location)

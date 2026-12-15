@@ -53,7 +53,7 @@ is checked at startup, before the store or camera opens: tags containing `cloud`
 cannot show that the server is offline. Before using real photos, start Ollama in local-only mode: set
 `OLLAMA_NO_CLOUD=1` (or `"disable_ollama_cloud": true` in `~/.ollama/server.json`), restart Ollama, and confirm the
 server log reports that cloud is disabled ([Ollama FAQ](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)).
-With a model set, each answered question sends at most one marked crop to `127.0.0.1:11434` (no proxy, no
+With a model set, each question with a found sighting sends at most one marked crop to `127.0.0.1:11434` (no proxy, no
 redirects); the audio is never sent. If the request fails, the answer falls back to the recorded time and room.
 
 The evaluator `python -m eval.eval_voice --manifest data/private/voice.csv --split dev` reports CER, intent and

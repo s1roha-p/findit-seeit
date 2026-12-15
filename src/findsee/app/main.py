@@ -445,8 +445,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 audio = synthesize_audio(response[0])
             except (OSError, RuntimeError, ValueError, wave.Error, EOFError) as exc:
                 _LOGGER.warning("Voice answer synthesis failed (%s)", type(exc).__name__)
-                # "Spoken playback unavailable, check the local speech engine."
-                return (*response, spoken, None, "\u8a9e\u97f3\u64ad\u653e\u4e0d\u53ef\u7528\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
+                # "Cannot play the spoken answer, check the local speech engine."
+                return (*response, spoken, None, "\u7121\u6cd5\u64ad\u653e\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u672c\u6a5f\u8a9e\u97f3\u5f15\u64ce\u3002")
             return (*response, spoken, audio, "")
 
         def _make_quick_handler(item_name: str):
