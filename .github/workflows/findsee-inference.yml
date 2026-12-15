@@ -1,0 +1,165 @@
+name: FindSee Mode 1 CPU (E0)
+
+# Manual only. GitHub has no free hosted GPU runners for this public repository.
+"on":
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Standard hosted CPU runner
+        type: choice
+        required: true
+        default: ubuntu-24.04
+        options: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-26]
+      model:
+        description: YOLO-World checkpoint
+        type: choice
+        required: true
+        default: small
+        options: [small, medium]
+      cycles:
+        description: Timed passes per panel after warm-up
+        type: choice
+        required: true
+        default: '3'
+        options: ['1', '2', '3', '4', '5']
+
+permissions:
+  contents: read
+
+jobs:
+  inference:
+    # Reject arbitrary labels even if a dispatch bypasses the choice UI.
+    if: ${{ contains(fromJSON('["ubuntu-24.04","ubuntu-24.04-arm","windows-2025","macos-26"]'), inputs.os) }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Keep user input out of shell source and label reports with the checked-out revision.
+      MODEL: ${{ inputs.model }}
+      CYCLES: ${{ inputs.cycles }}
+      FINDSEE_REVISION: ${{ github.sha }}
+      YOLO_AUTOINSTALL: 'False'
+      YOLO_OFFLINE: 'True'
+      CUDA_VISIBLE_DEVICES: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check for Part A before installing anything
+        id: detector
+        run: |
+          # Every Part A file this job uses must exist; a partial Mode 1 tree (e.g. an older branch that
+          # has detect.py but not the weight helpers or AP harness) is reported, not half-installed.
+          missing=()
+          for f in src/findsee/mode1/detect.py src/findsee/mode1/weights.py scripts/fetch_mode1_weights.py \
+                   eval/eval_mode1_detect.py eval/mode1_ap.py ci/mode1_cpu.py; do
+            [[ -f "$f" ]] || missing+=("$f")
+          done
+          if (( ${#missing[@]} )); then
+            echo "Part A prerequisites absent (${missing[*]}); nothing measured" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Validate API dispatch values before spending time on the model stack.
+          [[ "$MODEL" =~ ^(small|medium)$ && "$CYCLES" =~ ^[1-5]$ ]] || exit 2
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+          echo "PYTHONPATH=src${{ runner.os == 'Windows' && ';' || ':' }}." >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.detector.outputs.present == 'true'
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            ci/runtime.txt
+            ci/tests.txt
+
+      - name: Install the test stack and CPU detector
+        if: steps.detector.outputs.present == 'true'
+        run: |
+          python -m pip install -r ci/tests.txt
+          # Only provision Linux GL if the installed OpenCV wheel needs it.
+          if [[ "$RUNNER_OS" == Linux ]] && ! python -c "import cv2"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64
+          fi
+          python -c "import cv2"
+          # Separate pip calls isolate the CPU index and avoid a second cv2 provider.
+          python -m pip install -r ci/torch-cpu.txt
+          python -m pip install -r ci/inference.txt
+          python -m pip install --no-deps ultralytics==8.4.235
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.detector.outputs.present == 'true'
+        with:
+          # Cache only checkpoints. Medium needs an additional file beyond the default set.
+          path: models/
+          key: mode1-${{ runner.os }}-${{ inputs.model }}-${{ hashFiles('src/findsee/mode1/weights.py') }}
+
+      - name: Fetch missing files and verify even on cache hits
+        if: steps.detector.outputs.present == 'true'
+        run: |
+          python scripts/fetch_mode1_weights.py
+          # The setup script covers small and CLIP only. Verify optional medium before use.
+          if [[ "$MODEL" == medium ]]; then
+            python - <<'PY'
+          from ci.mode1_cpu import verify
+          from findsee.config import MODELS_DIR
+          from findsee.mode1.weights import MEDIUM_WORLD, download
+
+          # Never overwrite an existing checkpoint, including a mismatched cache entry.
+          if not (MODELS_DIR / MEDIUM_WORLD.relative).exists():
+              download(MEDIUM_WORLD, MODELS_DIR)
+          verify(MODELS_DIR, (MEDIUM_WORLD,))
+          PY
+          fi
+
+      - name: Exercise real weights
+        if: steps.detector.outputs.present == 'true'
+        run: FINDSEE_TEST_WORLD=1 python -m pytest -q tests/mode1
+
+      - name: Measure each E0 panel and score both scan modes
+        if: steps.detector.outputs.present == 'true'
+        run: |
+          mkdir -p inference-reports
+          for split in synthetic web; do
+            python ci/mode1_cpu.py --model "$MODEL" --cycles "$CYCLES" --split "$split" --output "inference-reports/$split.json"
+          done
+          # The AP harness prints one JSON line per panel and scan mode, with no record writes.
+          python -m eval.mode1_ap --model "$MODEL" --ranking fused --prompts synonyms > inference-reports/ap.jsonl
+
+      - name: Summarize normal scans at the application threshold
+        if: steps.detector.outputs.present == 'true'
+        shell: python {0}
+        run: |
+          import json
+          import os
+          from pathlib import Path
+
+          # Match the timed single-scale path only. Detailed AP stays in the artifact.
+          reports = Path("inference-reports")
+          rows = (json.loads(line) for line in (reports / "ap.jsonl").read_text(encoding="utf-8").splitlines())
+          scores = {row["split"]: row for row in rows if not row["detailed"]}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8", newline="") as summary:
+              print("### E0 CPU", os.environ["MODEL"], "(fused, synonyms)\n", file=summary)
+              print("| Panel | Images | p50 ms | p90 ms | Micro AP50 | TP | FP | FN |", file=summary)
+              print("|---|---:|---:|---:|---:|---:|---:|---:|", file=summary)
+              for split in ("synthetic", "web"):
+                  # FN equals ground-truth boxes minus matched true positives across all items.
+                  timing = json.loads((reports / f"{split}.json").read_text(encoding="utf-8"))
+                  score = scores[split]
+                  missed = sum(item["gt"] for item in score["items"].values()) - score["tp"]
+                  print(f"| {split} | {timing['images']} | {timing['p50_ms']:.1f} | {timing['p90_ms']:.1f} "
+                        f"| {score['micro_ap50']:.3f} | {score['tp']} | {score['fp']} | {missed} |", file=summary)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.detector.outputs.present == 'true'
+        with:
+          # Upload only numeric E0 reports, never the models or images.
+          name: mode1-${{ inputs.os }}-${{ inputs.model }}
+          path: inference-reports/
+          if-no-files-found: error
+          retention-days: 14

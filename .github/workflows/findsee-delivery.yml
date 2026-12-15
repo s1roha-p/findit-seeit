@@ -1,0 +1,189 @@
+# FindSee delivery: verified merges and manual runs get the full native matrix, CPU evidence and both images.
+#
+# What runs when (decided by the `plan` job):
+# - PR merged into main         -> verify the merge commit on 5 native targets, then synthetic Mode 2 CPU A/B
+#                                   on the same 5 targets and native amd64 + arm64 container checks.
+# - workflow_dispatch           -> the same for the selected branch tip ("Use workflow from"), with a chosen
+#                                   profile and optional baseline ref. (GitHub shows the Run button only once
+#                                   this file is on the default branch.)
+# - PR opened/updated that changes ci/ or a findsee-* workflow -> the same, as a pre-merge REHEARSAL on the
+#                                   PR's merge commit, so CI changes are proven before they land.
+# - PR closed without merging, or any other PR update -> nothing (the plan job only, ~10 s).
+# Direct pushes never trigger delivery. Nothing is published; publication is a separate disabled workflow.
+# Cost: standard GitHub-hosted runners only (free for this public repository); artifacts expire in 14 days.
+name: FindSee delivery
+"on":
+  pull_request:
+    branches: [main]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Synthetic CPU timing profile (quick = 10 frames, standard = 100 frames per preset)
+        type: choice
+        options: [quick, standard]
+        default: quick
+      baseline:
+        description: Baseline branch, tag or SHA for the CPU A/B (empty = parent of the tested commit)
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# PR updates share one group per PR (a new push cancels the superseded rehearsal); merge and dispatch runs
+# get a group unique to the run, so a queued manual run is never displaced by another.
+concurrency:
+  group: findsee-delivery-${{ github.event_name == 'pull_request' && github.event.action != 'closed' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
+
+jobs:
+  plan:
+    name: Plan delivery
+    # A PR closed without merging starts no runner (the workflow run is recorded as skipped).
+    if: ${{ github.event_name != 'pull_request' || github.event.action != 'closed' || github.event.pull_request.merged }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read  # List the PR's changed files (rehearsal decision).
+    outputs:
+      run: ${{ steps.plan.outputs.run }}            # "true" to run the delivery jobs.
+      mode: ${{ steps.plan.outputs.mode }}          # merged | dispatch | rehearsal | skip
+      revision: ${{ steps.plan.outputs.revision }}  # Full SHA under test.
+      baseline: ${{ steps.plan.outputs.baseline }}  # Full SHA for the CPU A/B ("" if none).
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+          SHA: ${{ github.sha }}
+          BASELINE_INPUT: ${{ inputs.baseline }}
+        run: |
+          set -euo pipefail
+          run=false; mode=skip; revision=""; baseline=""
+          if [ "$EVENT" = workflow_dispatch ]; then
+            run=true; mode=dispatch; revision="$SHA"
+          elif [ "$ACTION" = closed ]; then
+            # Closed without merging: no delivery. Merged: test the commit that actually landed on main.
+            if [ "$MERGED" = true ]; then run=true; mode=merged; revision="$MERGE_SHA"; fi
+          else
+            # Open PR: rehearse only if it changes CI definitions (ci/ or a findsee-* workflow), counting both
+            # the new and the previous name of renamed files. The API lists at most 3000 files, so a larger
+            # PR is rehearsed conservatively.
+            files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+            hits=$(printf '%s\n' "$files" | grep -Ec '^(ci/|\.github/workflows/findsee-)' || true)
+            if [ "$hits" -gt 0 ] || [ "${CHANGED:-0}" -ge 3000 ]; then run=true; mode=rehearsal; revision="$SHA"; fi
+          fi
+          if [ "$run" = true ]; then
+            # Baseline for the CPU A/B: an explicit dispatch ref, else the first parent of the tested commit
+            # (previous main for merge and squash merges; the base tip for a PR merge commit).
+            if [ -n "$BASELINE_INPUT" ]; then
+              ref=$(jq -rn --arg ref "$BASELINE_INPUT" '$ref | @uri')  # e.g. perf#1 -> perf%231
+              baseline=$(gh api "repos/$REPO/commits/$ref" --jq .sha)
+            else
+              baseline=$(gh api "repos/$REPO/commits/$revision" --jq '.parents[0].sha // ""')
+            fi
+          fi
+          # Refuse anything but full hexadecimal SHAs before they reach checkout steps.
+          for value in "$revision" "$baseline"; do
+            if [ -n "$value" ] && ! [[ "$value" =~ ^[0-9a-f]{40}$ ]]; then echo "Bad SHA: $value" >&2; exit 1; fi
+          done
+          {
+            echo "run=$run"; echo "mode=$mode"; echo "revision=$revision"; echo "baseline=$baseline"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### FindSee delivery plan"
+            echo "mode \`$mode\`, revision \`${revision:-none}\`, CPU baseline \`${baseline:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: plan
+    if: ${{ needs.plan.outputs.run == 'true' }}
+    uses: ./.github/workflows/findsee-checks.yml
+    with:
+      revision: ${{ needs.plan.outputs.revision }}
+
+  native-cpu:
+    name: Mode 2 CPU on ${{ matrix.os }}
+    needs: [plan, verify]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      FINDSEE_REVISION: ${{ needs.plan.outputs.revision }}
+      FINDSEE_BASELINE_REVISION: ${{ needs.plan.outputs.baseline }}
+      FINDSEE_RUNNER: ${{ matrix.os }}
+      PROFILE: ${{ inputs.profile || 'quick' }}  # Single-run profile when no baseline exists.
+      # A/B regression threshold, percent: hosted macOS VMs showed up to ~32 % single-round noise with
+      # identical code at 10 frames, so they get a wider band.
+      THRESHOLD: ${{ startsWith(matrix.os, 'macos') && '15' || '10' }}
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.FINDSEE_REVISION }}
+          persist-credentials: false
+      # Baseline sources in a sub-folder; timed by the CANDIDATE's harness and interpreter (code-only A/B).
+      - name: Check out the CPU baseline
+        if: ${{ needs.plan.outputs.baseline != '' }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.FINDSEE_BASELINE_REVISION }}
+          path: baseline-tree
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            ci/runtime.txt
+            ci/tests.txt
+      - run: python -m pip install -r ci/runtime.txt
+      - name: OpenCV system libraries (Linux, only if missing)
+        if: runner.os == 'Linux'
+        run: |
+          python -c "import cv2" 2>/dev/null || {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0t64
+            python -c "import cv2"
+          }
+      # Four alternating rounds (candidate/baseline, then baseline/candidate ...). Regressions are reported
+      # as warnings only: hosted runners are shared VMs, so this is E0 evidence, never a merge gate.
+      - name: Synthetic Mode 2 CPU timing and A/B (E0)
+        shell: bash
+        run: |
+          if [ -d baseline-tree ]; then
+            # Always the standard profile (100 frames per preset) and 4 alternating rounds for the A/B:
+            # the 10-frame quick profile was too short and gave false positives on macOS.
+            python ci/cpu.py --profile standard --baseline-tree baseline-tree --rounds 4 --threshold "$THRESHOLD" --output mode2.json
+          else
+            python ci/cpu.py --profile "$PROFILE" --output mode2.json
+          fi
+          python ci/cpu.py --summarize mode2.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mode2-${{ matrix.os }}-${{ github.run_attempt }}
+          path: mode2.json
+          if-no-files-found: error
+          retention-days: 14
+
+  containers:
+    needs: [plan, verify]
+    uses: ./.github/workflows/findsee-images.yml
+    with:
+      revision: ${{ needs.plan.outputs.revision }}
+      profile: ${{ inputs.profile || 'quick' }}

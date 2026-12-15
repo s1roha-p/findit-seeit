@@ -1,0 +1,144 @@
+# FindSee checks: lint, the full pytest suite and an offline web-server check on native hosted runners.
+#
+# Triggers
+# - pull_request to main (opened, synchronize, reopened): tests GitHub's proposed merge
+#   commit on Ubuntu x64, Windows x64 and macOS Apple Silicon.
+# - workflow_call from findsee-delivery.yml with an explicit `revision` SHA: the same jobs on five native
+#   targets (adds Ubuntu arm64 and macOS Intel).
+# Cost: standard GitHub-hosted runners only, free for this public repository. Read-only token; no secrets.
+# Required-check name for branch protection (set by the repository owner once observed passing):
+# "FindSee verification". Companion documentation: ci/README.md.
+name: FindSee checks
+"on":
+  pull_request:
+    branches: [main]
+    # No ready_for_review: marking a draft ready would re-run every job on an unchanged commit.
+    types: [opened, synchronize, reopened]
+  workflow_call:
+    inputs:
+      revision:
+        description: Full commit SHA to verify
+        type: string
+        required: true
+
+# Least privilege: the token can only read repository contents.
+permissions:
+  contents: read
+
+# One run per PR; a new push cancels the superseded PR run. Called runs (delivery) get a group unique to
+# the calling run (github.run_id), so they never cancel or displace each other.
+concurrency:
+  group: findsee-checks-${{ inputs.revision && format('call-{0}', github.run_id) || github.event.pull_request.number || github.sha }}
+  # Boolean on both sides (actionlint types `!inputs.revision && ...` as a string): true only for a PR run,
+  # never for a call (a called run has a non-empty revision even when the caller's event is pull_request).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.revision == '' }}
+
+env:
+  PYTHONUTF8: "1"                     # UTF-8 file and console I/O on every OS (Windows defaults to cp1252).
+  GRADIO_ANALYTICS_ENABLED: "False"   # No Gradio telemetry from CI.
+  HF_HUB_OFFLINE: "1"                 # Never fetch Hugging Face assets.
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"  # Quieter, faster pip.
+
+jobs:
+  lint:
+    name: Lint and CI unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      # Pinned linters: ruff for Python, actionlint (with the runner's preinstalled shellcheck) for workflows.
+      # actionlint 1.7.12 knows the 2026 runner labels (macos-26, macos-26-intel, windows-2025, *-arm).
+      - run: python -m pip install ruff==0.11.12 actionlint-py==1.7.12.25
+      # Blocking: syntax errors (E9), invalid comparisons/prints (F63), statement misuse (F7), undefined
+      # names (F82). Output format annotates the PR diff.
+      - run: python -m ruff check --output-format=github --select E9,F63,F7,F82 src tests eval scripts ci
+      # Informational only: how many files the formatter would change (existing debt, not a gate).
+      - name: Measure existing formatting debt
+        continue-on-error: true
+        run: python -m ruff format --check src tests eval scripts ci | tail -n 1
+      # Blocking: workflow syntax, expressions, job graph, action inputs and runner labels; plus Bash syntax
+      # of the container smoke script.
+      - name: Lint workflows and shell scripts
+        run: |
+          actionlint -color -shellcheck=
+          bash -n ci/docker/smoke.sh
+      # Informational: shellcheck style findings inside workflow `run:` blocks and the smoke script.
+      - name: Shellcheck findings (informational)
+        continue-on-error: true
+        run: |
+          actionlint -color
+          shellcheck ci/docker/smoke.sh
+      # Unit tests of the CI helpers (comparison and A/B logic); standard library only.
+      - run: python -m unittest discover -s ci -t . -p "test_*.py"
+
+  test:
+    name: Python 3.11 on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Called with a revision (delivery): five native targets. Pull request: three.
+        os: ${{ fromJSON(inputs.revision && '["ubuntu-24.04","windows-2025","macos-26","ubuntu-24.04-arm","macos-26-intel"]' || '["ubuntu-24.04","windows-2025","macos-26"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+          cache: pip  # Wheel cache keyed on the files below (free Actions cache, 10 GB per repository).
+          cache-dependency-path: |
+            requirements.txt
+            ci/runtime.txt
+            ci/tests.txt
+      - run: python -m pip install -r ci/tests.txt
+      - run: python -m pip check
+      # The team pins the non-headless OpenCV wheel, which links libGL even without a window. Install the
+      # system libraries only if this Linux image lacks them (normally a no-op).
+      - name: OpenCV system libraries (Linux, only if missing)
+        if: runner.os == 'Linux'
+        run: |
+          python -c "import cv2" 2>/dev/null || {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0t64
+            python -c "import cv2"
+          }
+      # Whole configured suite (pyproject.toml puts src/ and the root on sys.path). Tests needing the Part A
+      # ML stack or weights skip with a reason; they are exercised by findsee-inference.yml.
+      - run: python -m pytest -q --tb=short --junitxml=pytest.xml
+      # UI construction with the offline demo backend (no weights, no network).
+      - run: python ci/launch_demo.py --no-launch
+      # Real server on a free loopback port: GET / must serve HTML and /config must list components.
+      - run: python ci/serve_check.py --timeout 180
+      - name: Retain only the test report
+        if: ${{ !cancelled() && hashFiles('pytest.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tests-${{ matrix.os }}-${{ github.run_attempt }}
+          path: pytest.xml
+          retention-days: 7
+
+  gate:
+    # Single stable check name for branch protection, independent of the matrix size.
+    name: FindSee verification
+    if: ${{ always() }}
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require every mandatory job to succeed
+        env:
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "lint=$LINT test=$TEST"
+          test "$LINT" = success
+          test "$TEST" = success

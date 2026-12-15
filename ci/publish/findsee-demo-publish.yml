@@ -1,0 +1,119 @@
+# DISABLED - kept outside .github/workflows/ so GitHub cannot run it. Optional GHCR demo publication.
+#
+# To enable, the repository OWNER must, in this order: protect main; create the GitHub environment
+# `findsee-demo` with required reviewers and deployments limited to main; restrict the default Actions token;
+# add image scanning, SBOM and provenance; then move this file to .github/workflows/ in a reviewed PR and set
+# the repository variable FINDSEE_ENABLE_DEMO_PUBLISH=true. Each run must also be dispatched from main with
+# `confirm` ticked. It re-verifies the SHA (findsee-checks.yml), builds and smoke-tests both architectures
+# natively (ci/docker/smoke.sh), pushes per-run candidate tags, and only a complete tested amd64+arm64 pair
+# becomes the multi-arch tag `demo-sha-<full SHA>`. It never touches `latest` or a production tag. Record the
+# final immutable digest; roll back by re-tagging an earlier tested digest after approval.
+name: FindSee opt-in demo publication
+"on":
+  workflow_dispatch:
+    inputs:
+      confirm:
+        type: boolean
+        description: Publish this main revision under a demo-only SHA tag
+        default: false
+
+permissions:
+  contents: read
+
+# Only a manually confirmed, protected main run in the original repository may release.
+# Require a reviewed environment named findsee-demo and a repository variable to opt in.
+concurrency:
+  group: findsee-demo-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 's1roha-p/findit-seeit' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      vars.FINDSEE_ENABLE_DEMO_PUBLISH == 'true' && inputs.confirm
+    uses: ./.github/workflows/findsee-checks.yml
+    with:
+      revision: ${{ github.sha }}
+
+  stage:
+    needs: verify
+    environment: findsee-demo
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      IMAGE: ghcr.io/s1roha-p/findit-seeit
+      FINDSEE_REVISION: ${{ github.sha }}
+      FINDSEE_RUNNER: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build and test the actual candidate without registry credentials
+        run: bash ci/docker/smoke.sh "$ARCH" standard
+      - name: Stage by unique run tag and retain registry digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          tag="$IMAGE:demo-candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
+          docker tag "findsee-demo:local-$ARCH" "$tag"
+          docker push "$tag"
+          # Digest of exactly what the registry now holds under the candidate tag.
+          digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$digest" > "$ARCH.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: digest-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  manifest:
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: findsee-demo
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: digest-*-${{ github.run_attempt }}
+          merge-multiple: true
+          path: digests
+      - name: Publish only the tested digest pair and inspect the resulting index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/s1roha-p/findit-seeit
+        run: |
+          set -euo pipefail
+          amd=$(cat digests/amd64.txt)
+          arm=$(cat digests/arm64.txt)
+          [[ "$amd" =~ ^sha256:[a-f0-9]{64}$ && "$arm" =~ ^sha256:[a-f0-9]{64}$ && "$amd" != "$arm" ]]
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Test the index under a candidate tag before promoting it.
+          tag="$IMAGE:demo-index-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker buildx imagetools create -t "$tag" "$IMAGE@$amd" "$IMAGE@$arm"
+          docker buildx imagetools inspect "$tag" --raw > index.json
+          jq -e --arg a "$amd" --arg b "$arm" '
+            [.manifests[] | select(.platform.os=="linux" and
+               ((.platform.architecture=="amd64" and .digest==$a) or
+                (.platform.architecture=="arm64" and .digest==$b))) | .digest]
+             | unique | length == 2' index.json
+          docker buildx imagetools create -t "$IMAGE:demo-sha-$GITHUB_SHA" "$IMAGE@$amd" "$IMAGE@$arm"
+          docker buildx imagetools inspect "$IMAGE:demo-sha-$GITHUB_SHA"
