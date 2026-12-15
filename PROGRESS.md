@@ -145,3 +145,10 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   a microphone. E1 `20261215T184132Z_B_voice` on 30 synthetic dev questions had 30 correct intents and
   locations, WAV-ready median 4.07 s. No human speech, playback latency, VLM or E2. 1567 passed, 1 skipped.
   See `change_log/2026-12-15_18-33_part-b-deploy.md`. Lead to review and merge.
+
+## 2026-12-15T19:40Z - One-command setup `python start.py`; README leads with the full version (Claude MAIN, D)
+- (claude) Root launcher `start.py`: current project env, else conda `findsee` (created from conda-forge), else a
+  `.venv`; installs the full (or `--mode1 demo`, `--voice`) package lists of ENVIRONMENT.md after one prompt,
+  fetches the pinned Whisper model for `--voice`, records `.cache/findsee-setup.json`, then launches
+  `findsee.app`. 30 launcher tests; no real install run here. README pair now leads with it; voice lines updated
+  to PR #6. `change_log/2026-12-15_18-35_root-launcher-start-py.md`.
