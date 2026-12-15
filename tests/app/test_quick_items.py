@@ -1,0 +1,375 @@
+"""Editable quick-search list (Part D, S2): storage rules and the app wiring, with synthetic data only.
+
+Every test points ``FINDSEE_DATA_DIR`` at pytest's ``tmp_path`` so the real ``data/`` folder is never read
+or written. Source is pure ASCII; zh-TW item names are ``\\uXXXX`` escapes.
+"""
+
+from __future__ import annotations
+
+import json  # Write and read the settings file in its on-disk format.
+from pathlib import Path  # Temporary settings paths.
+
+import gradio as gr  # Inspect the constructed Blocks tree and component types.
+import pytest  # Fixtures, parametrization and exception checks.
+
+import findsee.app.main as app_main  # build_app under test.
+from findsee.app.controller import AppController, create_demo_controller  # Demo and local controllers.
+from findsee.app.quick_items import (  # Module under test.
+    MAX_QUICK_ITEMS,
+    QUICK_ITEMS_FILENAME,
+    QuickItems,
+    QuickItemsError,
+    allowed_quick_items,
+    validate_quick_items,
+)
+from findsee.config import TARGET_ITEMS, get_runtime_data_dir  # Canonical targets and runtime folder.
+
+# Canonical zh-TW item names used below: medicine bag, reading glasses, remote control, keys, cup.
+BAG = "\u85e5\u888b"
+GLASSES = "\u8001\u82b1\u773c\u93e1"
+REMOTE = "\u9059\u63a7\u5668"
+KEYS = "\u9470\u5319"
+CUP = "\u676f\u5b50"
+# Offline demo defaults, in DemoBackend order.
+DEMO_DEFAULTS = (BAG, GLASSES, REMOTE)
+
+
+@pytest.fixture(autouse=True)
+def isolated_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Redirect the runtime data root to a temporary folder for every test in this file."""
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path / "data"))
+    return tmp_path / "data"
+
+
+def _store(path: Path | None) -> QuickItems:
+    """Build a list over all seven targets with the demo defaults and the given storage path."""
+    return QuickItems(DEMO_DEFAULTS, TARGET_ITEMS, path)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Pure rules
+# ---------------------------------------------------------------------------------------------------------
+
+
+def test_allowed_items_follow_the_query_parser() -> None:
+    """Only labels the parser resolves to themselves are offered, defaults first, no repeats."""
+    # Parser that understands everything except cup (as if a backend had no alias for it).
+    allowed = allowed_quick_items(DEMO_DEFAULTS, lambda text: None if text == CUP else text)
+    assert allowed[:3] == DEMO_DEFAULTS
+    assert CUP not in allowed and KEYS in allowed
+    assert len(allowed) == len(set(allowed)) == len(TARGET_ITEMS) - 1
+
+
+def test_allowed_items_with_the_demo_controller() -> None:
+    """The demo controller's own parse_query accepts all seven canonical targets."""
+    controller = create_demo_controller()
+    allowed = allowed_quick_items(
+        controller.known_demo_items(), lambda text: controller.backend.parse_query(text).item
+    )
+    assert allowed[:3] == DEMO_DEFAULTS and set(allowed) == set(TARGET_ITEMS)
+
+
+@pytest.mark.parametrize(
+    ("items", "reason"),
+    [
+        (BAG, "type"),  # A bare string is not a list.
+        ([BAG, 3], "type"),
+        ([], "empty"),
+        ([BAG, BAG], "duplicate"),
+        ([BAG, "\u96e8\u5098"], "unknown"),  # Umbrella: not a target.
+        ([BAG] * (MAX_QUICK_ITEMS + 1), "too_many"),
+    ],
+)
+def test_validation_rejects_each_rule(items: object, reason: str) -> None:
+    """Each broken rule raises QuickItemsError with its reason code."""
+    with pytest.raises(QuickItemsError) as err:
+        validate_quick_items(items, TARGET_ITEMS)
+    assert err.value.reason == reason
+
+
+def test_validation_keeps_order() -> None:
+    """Selection order is the button order."""
+    assert validate_quick_items([KEYS, BAG], TARGET_ITEMS) == (KEYS, BAG)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Storage
+# ---------------------------------------------------------------------------------------------------------
+
+
+def test_missing_file_gives_defaults_and_save_round_trips(tmp_path: Path) -> None:
+    """First start uses the defaults; a save writes a UTF-8 JSON list that the next load returns."""
+    path = tmp_path / "rt" / QUICK_ITEMS_FILENAME
+    store = _store(path)
+    assert store.persistent and store.load() == DEMO_DEFAULTS
+    assert not path.parent.exists()  # Loading never creates folders.
+    assert store.save([CUP, BAG]) == (CUP, BAG)
+    assert json.loads(path.read_text(encoding="utf-8")) == [CUP, BAG]
+    assert _store(path).load() == (CUP, BAG)  # A fresh instance (new app start) sees the saved list.
+    assert [p.name for p in path.parent.iterdir()] == [QUICK_ITEMS_FILENAME]  # No temp file left.
+
+
+def test_invalid_save_writes_nothing(tmp_path: Path) -> None:
+    """A rejected list leaves the previous file untouched."""
+    path = tmp_path / QUICK_ITEMS_FILENAME
+    store = _store(path)
+    store.save([KEYS])
+    with pytest.raises(QuickItemsError):
+        store.save([])
+    assert store.load() == (KEYS,)
+
+
+def test_reset_removes_the_file(tmp_path: Path) -> None:
+    """Reset returns the defaults and deletes the saved file (twice is fine)."""
+    path = tmp_path / QUICK_ITEMS_FILENAME
+    store = _store(path)
+    store.save([KEYS])
+    assert store.reset() == DEMO_DEFAULTS and not path.exists()
+    assert store.reset() == DEMO_DEFAULTS
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"{not json", b'{"a": 1}', b"\xff\xfe\x00broken", b"[]", b'["\\u96e8\\u5098", 5]'],
+)
+def test_broken_or_empty_file_falls_back_to_defaults(tmp_path: Path, content: bytes) -> None:
+    """Corrupt, non-list, undecodable, empty or all-invalid files give the defaults, never a crash."""
+    path = tmp_path / QUICK_ITEMS_FILENAME
+    path.write_bytes(content)
+    assert _store(path).load() == DEMO_DEFAULTS
+
+
+def test_entries_no_longer_allowed_are_dropped(tmp_path: Path) -> None:
+    """Unknown, non-string and repeated entries are dropped on load; the rest keep their order."""
+    path = tmp_path / QUICK_ITEMS_FILENAME
+    path.write_text(json.dumps([KEYS, "\u96e8\u5098", 7, KEYS, BAG]), encoding="utf-8")
+    assert _store(path).load() == (KEYS, BAG)
+
+
+def test_session_only_store_never_touches_disk(isolated_data: Path) -> None:
+    """Without a path (offline demo) save and reset write nothing anywhere."""
+    store = _store(None)
+    assert not store.persistent
+    assert store.save([CUP]) == (CUP,)
+    assert store.load() == DEMO_DEFAULTS  # Session state is the caller's job; nothing was stored.
+    assert store.reset() == DEMO_DEFAULTS
+    assert not isolated_data.exists()
+
+
+def test_defaults_must_be_answerable() -> None:
+    """A default list with no allowed label is a programming error, raised at construction."""
+    with pytest.raises(ValueError):
+        QuickItems(("\u96e8\u5098",), TARGET_ITEMS)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# App wiring
+# ---------------------------------------------------------------------------------------------------------
+
+
+def _fn(demo: gr.Blocks, name: str):
+    """Return every registered event whose Python callback is called ``name``, in registration order."""
+    matches = [event for event in demo.fns.values() if getattr(event.fn, "__name__", "") == name]
+    assert len(matches) >= 1, name
+    return matches
+
+
+def _buttons(demo: gr.Blocks) -> list[gr.Button]:
+    """Return the quick-search pool buttons (the outputs of the save event after the state)."""
+    save = _fn(demo, "_on_quick_save")[0]
+    return [comp for comp in save.outputs if isinstance(comp, gr.Button)]
+
+
+def test_demo_app_has_editor_and_pool(isolated_data: Path) -> None:
+    """Demo build: accordion editor, multiselect, save/reset, and a pool showing the 3 defaults."""
+    demo = app_main.build_app(controller=create_demo_controller())
+    blocks = list(demo.blocks.values())
+    labels = [getattr(block, "label", None) for block in blocks]
+    assert any(isinstance(b, gr.Accordion) and b.label == "\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62" for b in blocks)
+    editor = next(b for b in blocks if isinstance(b, gr.Dropdown) and b.multiselect)
+    assert editor.value == list(DEMO_DEFAULTS) and editor.max_choices == MAX_QUICK_ITEMS
+    assert {value for _label, value in editor.choices} == set(TARGET_ITEMS)
+    assert "\u5feb\u901f\u67e5\u8a62\u72c0\u614b" in labels
+    pool = _buttons(demo)
+    assert len(pool) == MAX_QUICK_ITEMS
+    shown = [b.value for b in pool if b.visible]
+    assert shown == [f"\u5feb\u901f\u67e5\u8a62\uff1a{item}" for item in DEMO_DEFAULTS]
+    # Pool and editor events stay out of the public API (no duplicate endpoint names).
+    for name in ("_on_quick_click", "_on_quick_save", "_on_quick_reset"):
+        assert all(event.api_visibility == "private" for event in _fn(demo, name))
+    # The demo never registers a per-load file read.
+    assert not [e for e in demo.fns.values() if getattr(e.fn, "__name__", "") == "_on_quick_page_load"]
+
+
+def test_demo_save_changes_buttons_and_queries_the_new_item(isolated_data: Path) -> None:
+    """Saving a new order relabels the pool; the first slot then asks for the new first item."""
+    demo = app_main.build_app(controller=create_demo_controller())
+    save = _fn(demo, "_on_quick_save")[0].fn
+    result = save([REMOTE, KEYS], list(DEMO_DEFAULTS))
+    # Outputs: state, MAX_QUICK_ITEMS button updates, editor update, status.
+    state, buttons, editor, status = result[0], result[1:-2], result[-2], result[-1]
+    assert state == [REMOTE, KEYS] and editor["value"] == [REMOTE, KEYS]
+    assert [b["visible"] for b in buttons] == [True, True] + [False] * (MAX_QUICK_ITEMS - 2)
+    assert buttons[0]["value"] == f"\u5feb\u901f\u67e5\u8a62\uff1a{REMOTE}"
+    assert "\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548" in status  # Session-only notice.
+    assert not isolated_data.exists()  # Demo edits never write a file.
+    # Slot 0's handler (registered first) reads the session list: it now asks for the remote control.
+    slot0 = _fn(demo, "_on_quick_click")[0]
+    question, _answer_text, _image, answer, handoff = slot0.fn(state)[:5]
+    assert question == REMOTE and answer.query.item == REMOTE and handoff == ""
+    # A rejected list keeps everything and explains why.
+    rejected = save([], state)
+    assert rejected[0] == state and rejected[-1] == "\u8acb\u81f3\u5c11\u9078\u64c7\u4e00\u9805\u7269\u54c1\u3002"
+    # Reset brings back the defaults.
+    reset = _fn(demo, "_on_quick_reset")[0].fn(state)
+    assert reset[0] == list(DEMO_DEFAULTS)
+
+
+def test_hidden_slot_click_is_a_plain_error(isolated_data: Path) -> None:
+    """A slot past the end of the list (stale page) raises a gr.Error instead of a traceback."""
+    demo = app_main.build_app(controller=create_demo_controller())
+    handlers = _fn(demo, "_on_quick_click")
+    assert len(handlers) == MAX_QUICK_ITEMS
+    with pytest.raises(gr.Error):
+        handlers[-1].fn([BAG])
+
+
+def test_local_backend_persists_and_reloads(isolated_data: Path) -> None:
+    """Local build: a save writes quick_items.json; a new build and the page-load hook read it back."""
+    from findsee.mode1.backend import LocalBackend
+    from findsee.mode1.memory import MemoryStore
+
+    controller = AppController(backend=LocalBackend(MemoryStore()))
+    demo = app_main.build_app(controller=controller)
+    assert len([b for b in _buttons(demo) if b.visible]) == len(TARGET_ITEMS)  # Local default: 7 targets.
+    status = _fn(demo, "_on_quick_save")[0].fn([KEYS, BAG], list(TARGET_ITEMS))[-1]
+    assert status.startswith("\u5df2\u5132\u5b58")
+    path = get_runtime_data_dir() / QUICK_ITEMS_FILENAME
+    assert json.loads(path.read_text(encoding="utf-8")) == [KEYS, BAG]
+    rebuilt = app_main.build_app(controller=controller)
+    assert [b.value for b in _buttons(rebuilt) if b.visible] == [
+        f"\u5feb\u901f\u67e5\u8a62\uff1a{KEYS}", f"\u5feb\u901f\u67e5\u8a62\uff1a{BAG}"]
+    assert _fn(rebuilt, "_on_quick_page_load")[0].fn()[0] == [KEYS, BAG]
+
+
+def _ancestors(block: gr.blocks.Block) -> list[gr.blocks.Block]:
+    """Return the chain of parent layout blocks of ``block``, nearest first."""
+    chain = []
+    parent = block.parent
+    while parent is not None:
+        chain.append(parent)
+        parent = parent.parent
+    return chain
+
+
+def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) -> None:
+    """Mode 2 layout: sample button alone on top; then one row with the preset radio and the enhance/OCR
+    buttons in the left column and the six tuning controls on the right, above the image viewers."""
+    demo = app_main.build_app(controller=create_demo_controller())
+    blocks = list(demo.blocks.values())
+    radio = next(b for b in blocks if isinstance(b, gr.Radio) and "Preset" in str(b.label))
+    # The six tuning labels (zoom, contrast, sharpen, display, denoise, yellow offset), unchanged.
+    tuning_labels = (
+        "\u653e\u5927\u500d\u7387", "\u5c0d\u6bd4\u5ea6", "\u5b57\u9ad4\u92b3\u5229\u5316",
+        "\u986f\u793a\u6a21\u5f0f", "\u53bb\u9664\u96dc\u8a0a",
+        "\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
+    )
+    tuning = [next(b for b in blocks if getattr(b, "label", None) == label) for label in tuning_labels]
+    settings_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row))
+    assert settings_row.elem_id == "mode2-settings"
+    for control in tuning:
+        assert settings_row in _ancestors(control)
+    # Both columns can stack on a narrow window.
+    columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is settings_row]
+    assert len(columns) == 2 and all(column.min_width for column in columns)
+    # The image viewers are not inside the settings row.
+    source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
+    assert settings_row not in _ancestors(source)
+
+    # Left column: preset radio plus the enhance and OCR buttons; no tuning control there.
+    preset_column = next(a for a in _ancestors(radio) if isinstance(a, gr.Column))
+    assert preset_column.parent is settings_row and preset_column.elem_id == "mode2-preset-column"
+    enhance = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u589e\u5f37\u5f71\u50cf")
+    ocr = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)")
+    assert preset_column in _ancestors(enhance) and preset_column in _ancestors(ocr)
+    assert enhance.parent is ocr.parent  # One row of two buttons.
+    assert all(preset_column not in _ancestors(control) for control in tuning)
+    # Both action events scroll to their result.
+    for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
+        assert all(event.scroll_to_output for event in _fn(demo, name))
+
+    # The sample loader sits alone in its own row, above the settings row in the same tab.
+    sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
+    sample_row = sample.parent
+    assert isinstance(sample_row, gr.Row) and sample_row.children == [sample]
+    assert sample_row.parent is settings_row.parent
+    siblings = settings_row.parent.children
+    assert siblings.index(sample_row) < siblings.index(settings_row)
+
+
+def test_voice_transcript_label_is_distinct_from_ocr(isolated_data: Path) -> None:
+    """With speech output, the transcript box reads 'speech recognition result (what you said)' (user request
+    2026-12-15), while the Mode 2 OCR button keeps its own wording."""
+    from findsee.app.controller import DemoBackend
+
+    backend = DemoBackend()
+    # Any callable synthesize_audio makes build_app add the three voice outputs (never called here).
+    backend.synthesize_audio = lambda text: None  # type: ignore[attr-defined]
+    demo = app_main.build_app(controller=AppController(backend=backend))
+    labels = [getattr(block, "label", None) for block in demo.blocks.values()]
+    assert "\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09" in labels
+    assert "\u8fa8\u8b58\u6587\u5b57" not in labels
+    ocr = [b for b in demo.blocks.values() if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)"]
+    assert len(ocr) == 1
+
+
+def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> None:
+    """Enhanced image, OCR text and status share one result column; both buttons scroll to its top."""
+    demo = app_main.build_app(controller=create_demo_controller())
+    blocks = list(demo.blocks.values())
+    result = next(b for b in blocks if isinstance(b, gr.Column) and b.elem_id == "mode2-result")
+    enhanced = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-enhanced")
+    ocr_text = next(b for b in blocks if getattr(b, "label", None) == "\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)")
+    status = next(b for b in blocks if isinstance(b, gr.Textbox) and b.label == "\u72c0\u614b")
+    for block in (enhanced, ocr_text, status):
+        assert result in _ancestors(block)
+    # Reading order inside the block: image (with zoom tools) first, then OCR text, then status.
+    # Gradio may wrap consecutive form fields in an automatic gr.Form, so compare by the result block's
+    # direct child that contains each component (the component itself or its wrapper).
+    def slot(block: gr.blocks.Block) -> int:
+        """Index of the direct child of ``result`` that is ``block`` or one of its ancestors."""
+        chain = [block, *_ancestors(block)]
+        return next(i for i, child in enumerate(result.children) if any(child is node for node in chain))
+
+    assert slot(enhanced) == 0 and slot(enhanced) < slot(ocr_text) <= slot(status)
+    if slot(ocr_text) == slot(status):
+        # Shared wrapper: the OCR box must still come before the status line inside it.
+        wrapper = result.children[slot(ocr_text)].children
+        assert wrapper.index(ocr_text) < wrapper.index(status)
+    assert result.children[0].elem_id == "mode2-viewer" and enhanced.parent is result.children[0]
+    # The source image stays outside the result block, in the same images row.
+    source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
+    assert result not in _ancestors(source)
+    assert result.parent is next(a for a in _ancestors(source) if isinstance(a, gr.Row))
+    # The first output of both action events is the top of the result block (scroll target).
+    for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
+        for event in _fn(demo, name):
+            assert event.scroll_to_output and event.outputs[0] is enhanced
+
+
+def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
+    """One responsive layout: a phone media query in the launch CSS, and min_width on the key columns."""
+    css = app_main.RESPONSIVE_CSS
+    assert "@media (max-width: 700px)" in css
+    assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: wrap" in css
+    demo = app_main.build_app(controller=create_demo_controller())
+    blocks = list(demo.blocks.values())
+    by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}
+    # Mode 2 settings columns and the result column wrap instead of squeezing.
+    assert by_id["mode2-preset-column"].min_width and by_id["mode2-result"].min_width
+    settings_columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is by_id["mode2-settings"]]
+    assert all(column.min_width >= 240 for column in settings_columns)
+    # Mode 1 question box and voice input wrap too.
+    question_row = by_id["mode1-question-row"]
+    assert all(child.min_width >= 280 for child in question_row.children)
+    assert "mode1-quick-row" in by_id
