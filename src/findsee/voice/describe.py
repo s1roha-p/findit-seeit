@@ -109,7 +109,10 @@ def describe_location(sighting: Sighting, *, model: str | None = None) -> str:
     """
     snapshot = sighting.snapshot
     # Local wall-clock time, e.g. "12\u670812\u65e5 08\u9ede30\u5206" (month, day, hour, minute).
-    time = snapshot.taken_at.astimezone().strftime("%m\u6708%d\u65e5 %H\u9ede%M\u5206")
+    # Built from the numeric fields, not strftime: on Windows strftime encodes its format with the C locale and
+    # raises UnicodeEncodeError for Chinese characters on machines without a Chinese locale (seen on CI).
+    local = snapshot.taken_at.astimezone()
+    time = f"{local.month:02d}\u6708{local.day:02d}\u65e5 {local.hour:02d}\u9ede{local.minute:02d}\u5206"
     label = sighting.detection.label  # Canonical zh-TW item name.
     if snapshot.camera_id == "web":
         # Uploaded photo: "the <room> photo uploaded at <time> shows <item>" (same verb as the Mode 1 UI).

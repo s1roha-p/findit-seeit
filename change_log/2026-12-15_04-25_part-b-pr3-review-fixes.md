@@ -53,6 +53,16 @@ Part A UI wording.
 - Real HTTP start: `ci/serve_check.py -- python -m findsee.mode1 --voice --port 8871` ok (122 components, 5.2 s);
   offline demo ok (55 components).
 
+## Hosted CI round 1 (e8c6fca): two Windows-only failures, fixed
+
+- `describe_location` built its time with `strftime("%m月...")`; on the Windows runner (non-Chinese C locale) that
+  raises `UnicodeEncodeError`. Pre-existing in `4b7f2a6`. The time is now formatted from the numeric fields.
+  Test: `tests/voice/test_voice_startup.py::test_answer_time_does_not_depend_on_the_c_locale`.
+- Part A `capture._save_frame` names snapshots by microsecond; the Windows runner's clock returned the same
+  microsecond for two best frames of one video, so `index_video` raised `FileExistsError` (first time Part A ran on
+  hosted Windows). A taken name now moves the capture 1 us later (at most 1000 tries; never overwrites; stored time
+  equals the name). Test: `tests/mode1/test_capture_names.py`. Local suite: 1554 passed, 1 skipped.
+
 ## Not verified / rollback
 
 - Live faster-whisper, SAPI/eSpeak output, Ollama and the browser microphone; no consented recordings exist yet.

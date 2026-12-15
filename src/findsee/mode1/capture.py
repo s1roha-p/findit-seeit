@@ -1,6 +1,6 @@
 """Capture a single local camera frame as an exclusively created snapshot."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
@@ -8,6 +8,11 @@ import numpy as np
 from findsee.config import get_snapshots_dir
 from findsee.mode2.pipeline import _validate_image
 from findsee.types import Snapshot
+
+# Name-collision handling in _save_frame: each retry moves the capture time by one microsecond (the finest unit
+# in the file name). 1000 tries cover 1 ms, far more than a burst of frames saved in one coarse clock tick.
+_NAME_STEP = timedelta(microseconds=1)
+_MAX_NAME_RETRIES = 1000
 
 
 def take_snapshot(camera_id: str | int, location: str) -> Snapshot:
@@ -51,17 +56,27 @@ def _save_frame(frame: np.ndarray, location: str, camera: str, taken_at: datetim
         raise RuntimeError("snapshot JPEG encoding failed")
     directory = get_snapshots_dir().resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{taken_at:%Y%m%dT%H%M%S%fZ}_{camera}.jpg"
-    with path.open("xb") as stream:
+    # Windows clocks can return the same microsecond for frames saved back to back (a video upload stores
+    # several best frames in one loop), so an existing name moves this capture 1 us later instead of failing.
+    # Exclusive creation still never overwrites; the stored time stays equal to the time in the file name.
+    for _ in range(_MAX_NAME_RETRIES):
+        path = directory / f"{taken_at:%Y%m%dT%H%M%S%fZ}_{camera}.jpg"
         try:
-            stream.write(encoded.tobytes())
-            stream.flush()
-        except OSError:
-            # Windows requires closing the newly created file before unlinking it.
-            stream.close()
-            path.unlink(missing_ok=True)
-            raise
-    return Snapshot(path, taken_at, location.strip(), camera)
+            stream = path.open("xb")
+        except FileExistsError:
+            taken_at += _NAME_STEP
+            continue
+        with stream:
+            try:
+                stream.write(encoded.tobytes())
+                stream.flush()
+            except OSError:
+                # Windows requires closing the newly created file before unlinking it.
+                stream.close()
+                path.unlink(missing_ok=True)
+                raise
+        return Snapshot(path, taken_at, location.strip(), camera)
+    raise FileExistsError(f"no free snapshot name after {_MAX_NAME_RETRIES} attempts")
 
 
 def read_snapshot(snapshot: Snapshot) -> np.ndarray:
