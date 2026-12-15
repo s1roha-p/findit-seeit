@@ -253,12 +253,38 @@ def test_yes_installs_verifies_records_and_launches(isolated, monkeypatch):
     assert env["PYTHONPATH"].split(os.pathsep)[:2] == [str(start.ROOT / "src"), str(start.ROOT)]
 
 
-def test_launcher_flags_are_forwarded(isolated, monkeypatch):
-    """--demo becomes --mode1 demo and --voice is passed on, since the launcher consumed both."""
+def test_demo_flag_is_forwarded(isolated, monkeypatch):
+    """--demo becomes --mode1 demo for the app, since the launcher consumed it."""
     monkeypatch.setattr(start, "write_record", lambda *args, **kwargs: None)
-    assert start.main(["--yes", "--demo", "--voice", "--port", "8860"]) == 0
-    launched = isolated[-1][0]
-    assert launched[3:] == ["--port", "8860", "--mode1", "demo", "--voice"]
+    assert start.main(["--yes", "--demo", "--port", "8860"]) == 0
+    assert isolated[-1][0][3:] == ["--port", "8860", "--mode1", "demo"]
+
+
+def test_voice_installs_fetches_model_and_is_forwarded(isolated, monkeypatch, tmp_path):
+    """--voice: full + voice packages, the pinned Whisper download with HF_HOME in .cache/, then --voice to the app."""
+    monkeypatch.setattr(start, "write_record", lambda *args, **kwargs: None)
+    monkeypatch.setattr(start, "WHISPER_DIR", tmp_path / "faster-whisper-small")  # empty: download needed
+    assert start.main(["--yes", "--voice", "--port", "8860"]) == 0
+    commands = [cmd for cmd, _ in isolated]
+    assert any(cmd[-1].endswith("requirements-voice.txt") for cmd in commands)
+    fetch = [(cmd, kw) for cmd, kw in isolated if cmd[1] == "-c" and "snapshot_download" in cmd[2]]
+    assert len(fetch) == 1 and start.WHISPER_REVISION in fetch[0][0][2] and "token=False" in fetch[0][0][2]
+    assert fetch[0][1]["env"]["HF_HOME"].endswith("huggingface")
+    assert isolated[-1][0][3:] == ["--port", "8860", "--voice"]
+
+
+def test_whisper_step_skips_present_model(tmp_path):
+    """No download when model.bin is already in the target folder."""
+    (tmp_path / "model.bin").write_bytes(b"")
+    assert start.whisper_step("py", tmp_path) is None
+    assert start.whisper_step("py", tmp_path / "missing")[1] == "-c"
+
+
+def test_voice_with_demo_is_refused_before_installing(isolated, capsys):
+    """The app refuses --voice with --mode1 demo, so the launcher stops first (exit 2, nothing run)."""
+    assert start.main(["--yes", "--demo", "--voice"]) == 2
+    assert "full version" in capsys.readouterr().err
+    assert isolated == []
 
 
 def test_setup_command_does_not_launch(isolated, monkeypatch):

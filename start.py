@@ -72,6 +72,15 @@ DETECTOR_EXTRAS = [  # Ultralytics' runtime dependencies plus OpenAI CLIP from t
 ]
 ULTRALYTICS_PIN = "ultralytics==8.4.235"  # YOLO-World runtime version verified on 2026-12-12
 
+# Part B speech recognition model (faster-whisper "small", CTranslate2 int8 on CPU). findsee.voice.asr loads it
+# from models/faster-whisper-small with local_files_only=True, so setup fetches it once with huggingface_hub
+# (installed by faster-whisper). Revision pinned to the snapshot verified on 2026-12-15 (Codex
+# B-20261215T1833Z-codex-7be4); no token is sent. The Hugging Face cache stays inside the project (.cache/).
+WHISPER_REPO = "Systran/faster-whisper-small"  # model repository id
+WHISPER_REVISION = "536b0662742c02347bc0e980a01041f333bce120"  # 40-hex commit of the verified snapshot
+WHISPER_DIR = ROOT / "models" / "faster-whisper-small"  # git-ignored target folder read by findsee.voice.asr
+WHISPER_MARKER = "model.bin"  # weights file; its presence means the model is already in place
+
 # Import names checked after installing, per profile (module names, not package names). OCR (paddleocr) is left
 # out on purpose: it is optional at run time and slow to import.
 VERIFY_IMPORTS = {
@@ -157,6 +166,8 @@ def record_is_current(record: dict | None, requested: set[str], env_choice: str,
     if not satisfied(installed, requested):
         return False
     if env_choice != "auto" and record.get("env") != env_choice:  # the user asked for another environment
+        return False
+    if "voice" in requested and not (WHISPER_DIR / WHISPER_MARKER).is_file():  # model folder deleted since
         return False
     try:
         return record.get("digests") == file_digests(installed, root)
@@ -355,11 +366,40 @@ def show(cmd: list[str]) -> str:
     return " ".join(parts).encode("ascii", "backslashreplace").decode("ascii")
 
 
-def run_step(cmd: list[str], call=None) -> None:
-    """Run one setup command in the project folder; raise SetupError on a non-zero exit."""
+def shown_path(path: Path) -> str:
+    """Path for messages: relative to the project folder when inside it, else absolute (forward slashes)."""
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:  # outside the project (only in tests that point the folder elsewhere)
+        return path.as_posix()
+
+
+def whisper_step(python: str, model_dir: Path | None = None) -> list[str] | None:
+    """Command fetching the pinned faster-whisper model into ``model_dir``, or None if its weights are present."""
+    model_dir = WHISPER_DIR if model_dir is None else model_dir  # resolved now so tests can pass a temp folder
+    if (model_dir / WHISPER_MARKER).is_file():
+        return None
+    code = ("from huggingface_hub import snapshot_download; "  # huggingface_hub ships with faster-whisper
+            f"snapshot_download({WHISPER_REPO!r}, revision={WHISPER_REVISION!r}, "
+            f"local_dir={str(model_dir)!r}, token=False)")  # token=False: never send a stored credential
+    return [python, "-c", code]
+
+
+def hf_environment(environ: dict | None = None) -> dict:
+    """Copy of the environment with HF_HOME in the project's git-ignored .cache/ (keeps the download local)."""
+    env = dict(os.environ if environ is None else environ)
+    env["HF_HOME"] = str(ROOT / ".cache" / "huggingface")
+    return env
+
+
+def run_step(cmd: list[str], call=None, env: dict | None = None) -> None:
+    """Run one setup command in the project folder; raise SetupError on a non-zero exit.
+
+    ``env`` replaces the child's environment when given (the Whisper download sets HF_HOME); None inherits it.
+    """
     call = call or subprocess.call  # resolved at call time (tests replace it)
     print(f"[setup] {show(cmd)}", flush=True)
-    code = call(cmd, cwd=str(ROOT))
+    code = call(cmd, cwd=str(ROOT)) if env is None else call(cmd, cwd=str(ROOT), env=env)
     if code != 0:
         raise SetupError(f"command failed with exit code {code}: {show(cmd)}")
 
@@ -404,6 +444,10 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     python_shown = env.python or f"<python of conda env {ENV_NAME}>"  # placeholder until the env exists
     for number, step in enumerate(pip_steps(python_shown, profiles), start=2 if creating else 1):
         print(f"[setup]   {number}. {show(step)}", flush=True)
+    fetch_whisper = "voice" in profiles and whisper_step(python_shown) is not None  # model not in place yet
+    if fetch_whisper:
+        print(f"[setup]   then: download {WHISPER_REPO} (about 480 MB, revision {WHISPER_REVISION[:12]}) into "
+              f"{shown_path(WHISPER_DIR)}", flush=True)
     if "full" in profiles:
         print("[setup]   The app downloads the Mode 1 weights (about 380 MB) on its first full start.", flush=True)
     for warning in warnings:
@@ -424,6 +468,10 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     for step in pip_steps(env.python, profiles):
         run_step(step, call)
     verify(env.python, profiles, call)
+    if "voice" in profiles:
+        fetch = whisper_step(env.python)  # re-checked: another run may have fetched it meanwhile
+        if fetch:
+            run_step(fetch, call, env=hf_environment())
     write_record(env.kind, env.python, profiles)
     print(f"[setup] done; recorded in {RECORD.relative_to(ROOT).as_posix()}", flush=True)
     return env.python
@@ -486,6 +534,9 @@ def main(argv: list[str] | None = None) -> int:
     if launching and args.voice:
         app_args.append("--voice")  # the launcher consumed --voice; the app needs it to turn voice on
     profiles = requested_profiles(app_args, demo=args.demo, voice=args.voice)  # what this run needs
+    if {"demo", "voice"} <= profiles:  # the app refuses --voice with --mode1 demo; stop before installing
+        print("[setup] error: voice needs the full version; drop --demo / --mode1 demo", file=sys.stderr, flush=True)
+        return 2
     record = read_record()  # last successful setup, or None
     current = record_is_current(record, profiles, args.env) and not args.reinstall  # can launch directly
     rel_record = RECORD.relative_to(ROOT).as_posix()  # ".cache/findsee-setup.json" for messages
