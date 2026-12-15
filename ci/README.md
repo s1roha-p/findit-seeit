@@ -2,7 +2,7 @@
 
 Continuous integration for FindSee on free, standard GitHub-hosted runners. These files only add checks: they do not
 change the app, its defaults or the dependency pins. The normal local demo is still `python -m findsee.app.main`
-(see the top-level README).
+(see `DEVELOPMENT.md`).
 
 ## What runs when
 

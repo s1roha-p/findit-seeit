@@ -1,7 +1,7 @@
 """Run the offline FindSee web demo in CI, in a container, or from a frozen (PyInstaller) package.
 
 This wrapper never changes the application's own defaults: the normal local deployment is still
-``python -m findsee.app.main`` (see README.md). It only pins the options an unattended run needs:
+``python -m findsee.app.main`` (see DEVELOPMENT.md). It only pins the options an unattended run needs:
 
 * loopback binding by default (``--container`` binds 0.0.0.0 *inside* the container's namespace);
 * ``--mode1 demo`` whenever the app offers that switch (Part A branches), so CI never loads or

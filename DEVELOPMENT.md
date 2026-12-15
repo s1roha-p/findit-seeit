@@ -12,10 +12,15 @@ Coding agents (Claude / Codex / Gemini) follow the canonical English contracts: 
 > **2026-12-15 (`main`):** Mode 1 local photo/video detection, last-seen memory and **我的物品** search
 > (`src/findsee/mode1/`), opt-in Part B voice search (`src/findsee/voice/`, contract-tested; live engines not yet
 > verified on a team machine), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app (`src/findsee/app/`)
-> and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. CI runs on every pull request
-> (`.github/workflows/`, `ci/README.md`). Remaining: live Part B engine checks and voice recordings, team photos for
+> and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. CI runs on pull requests that
+> target `main` (`.github/workflows/`, `ci/README.md`). Remaining: live Part B engine checks and voice recordings, team photos for
 > evaluation (`B-01`, `B-12`), reader tests (`B-14`) and the final slides. See [`PROGRESS.md`](PROGRESS.md) and
 > [`work/BACKLOG.md`](work/BACKLOG.md).
+
+Part ownership is still pending (decision D7). Mode 1 uses open-vocabulary detection and also supports scheduled
+camera captures through `python -m findsee.mode1 --camera <index> --location <room> --interval-seconds <s>`.
+Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp masking and a display mode
+(`binary_dark` high contrast or `color_precomp` color pre-compensation).
 
 ## Repository map
 

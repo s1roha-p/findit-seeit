@@ -2,19 +2,21 @@
 
 [訪客入口 (README.zh-TW.md)](../../README.zh-TW.md)｜[English developer guide (DEVELOPMENT.md)](../../DEVELOPMENT.md)｜[繁體中文文件總覽](README.md)｜[儲存庫資料夾導覽](REPO_GUIDE.md)
 
-> **閱讀對象：** 專題組員與開發者。本頁與 `docs/zh-TW/` 的繁體中文文件只供人工閱讀；AI 開發代理（Claude Code、Codex、Gemini CLI / Antigravity）與安全檢查鉤子仍以英文原版（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`AGENT_ADVISOR.md` 及 `docs/project/`）為唯一規範。
+> **閱讀對象：** 專題組員與開發者。本頁與 `docs/zh-TW/` 的繁體中文文件只供人工閱讀；AI 開發代理（Claude Code、Codex、Gemini CLI / Antigravity）與安全防護機制（hooks）仍以英文原版（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`AGENT_ADVISOR.md` 及 `docs/project/`）為唯一規範。
 
 ## 目前開發進度（2026-12-15，`main`）
 
-- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，已完成程式測試，實際語音引擎尚未在組員電腦驗證）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`）、評估與資料蒐集工具（`eval/`、`scripts/`），以及每個合併請求（PR）都會執行的 CI（`.github/workflows/`、`ci/README.md`）。
+- **已完成：** Mode 1 本機照片／短影片偵測、記憶庫與「我的物品」個人比對（`src/findsee/mode1/`）、選用的 Part B 語音找物模組（`src/findsee/voice/`，已完成程式測試，實際語音引擎尚未在組員電腦驗證）、Mode 2 低視能影像增強（`src/findsee/mode2/`）、Gradio 6.32.0 整合網頁介面（`src/findsee/app/`）、評估與資料蒐集工具（`eval/`、`scripts/`），以及在以 `main` 為目標的合併請求（PR）上執行的 CI（`.github/workflows/`、`ci/README.md`）。
 - **待完成：** Part B 實際語音引擎驗證與錄音資料、團隊自拍實測照片（`B-01`、`B-12`）、真人可讀性測試（`B-14`）與期末簡報定稿（詳見 [PROGRESS.md](../../PROGRESS.md) 與 [work/BACKLOG.md](../../work/BACKLOG.md)）。
+
+分工人選仍待確認（決策 D7）。模式一使用開放詞彙偵測，也可用 `python -m findsee.mode1 --camera <編號> --location <地點> --interval-seconds <秒>` 定時拍攝。模式二的處理流程為裁切放大、降噪、CLAHE 局部對比強化、雙立方插值放大、非銳化遮罩銳化，以及顯示模式（高對比 `binary_dark` 或色彩預補償 `color_precomp`）。
 
 ## 開發流程
 
 1. 依[環境設定](ENVIRONMENT.md)建立 conda `findsee` 環境（`requirements.txt`）或專案內的 `.venv`。要用真正的模式一偵測，請再安裝該頁列出的 CPU 偵測器套件；要用語音，請再安裝 `requirements-voice.txt`。
-2. 閱讀[四部分分工與時程](WORK_SPLIT.md)，認領一個部分並在負責人欄位填上名字。
+2. 閱讀[四部分分工與時程](WORK_SPLIT.md)，認領負責的部分（Part A–D）並在負責人欄位填上姓名。
 3. 在 `part-<a|b|c|d>/<主題>` 分支上開發；在 `work/WORKBOARD.md` 認領檔案；每個邏輯變更都在 `change_log/` 新增一份紀錄；向 `main` 開合併請求（PR），由另一位組員審查，且 CI 必須通過。
-4. 使用 AI 開發代理時，請在專案資料夾內、已啟用環境的狀態下啟動。Claude Code 會載入 `CLAUDE.md` 與安全鉤子，Codex 讀 `AGENTS.md`，Gemini 讀 `GEMINI.md`。每台電腦先執行一次 `python .claude/hooks/selftest.py` 檢查防護機制。
+4. 使用 AI 開發代理時，請在專案資料夾內、已啟用環境的狀態下啟動。Claude Code 會載入 `CLAUDE.md` 與安全防護機制（hooks），Codex 讀 `AGENTS.md`，Gemini 讀 `GEMINI.md`。每台電腦先執行一次 `python .claude/hooks/selftest.py` 檢查防護機制。
 5. 切勿將 `.env`、`data/raw/` 原始照片／錄音、下載的模型權重，或含有人臉與個人資料的影像提交至 Git（詳見[資料隱私與用藥安全政策](DATA_POLICY.md)）。
 
 ## 常用指令（Windows PowerShell）

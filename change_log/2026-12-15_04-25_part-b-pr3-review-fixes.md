@@ -119,6 +119,16 @@ Part A UI wording.
 - Pointers updated: `docs/zh-TW/README.md`, `docs/zh-TW/REPO_GUIDE.md` (also its stale "voice pending" lines),
   both `MODE1_PHOTO_GUIDE.md`. Relative links in the changed files checked: none broken.
 - This also settles the earlier README restructure item (#23 of the 2026-12-14 docs review), now requested.
+- Reviews of the split: Codex MERGE at `b0f3bdf` with four suggestions (follow-up in its REVIEW.md); Gemini NEEDS
+  FIXES, no blocker (`work/gemini-main/DOCS-20261215T0600Z-gemini-readme/REVIEW.md`). Applied: the visitor install
+  uses `ci/runtime.txt` (the demo's four packages; `requirements.txt` pulls PaddlePaddle, which lacks wheels on
+  some platforms), the full install and optional OCR are described separately; privacy bullet limited to what the
+  shown launch guarantees (local address, no public sharing, Ollama cloud off before photo descriptions); OCR can
+  make mistakes and FindSee gives no prescription or dosage advice; exact button names for the first query and the
+  Mode 2 sample; zh-TW wording (拍攝或上傳…, 1 至 3 張, 自動化測試, 安全防護機制（hooks）); developer guides regain
+  D7, scheduled camera capture flags and the Mode 2 pipeline names, and say CI runs on pull requests to `main`;
+  REPO_GUIDE gains a `ci/` row; CI docs and the photo guide point at `DEVELOPMENT.md`. Not applied: Gemini's
+  "Pull Request（PR）" for 合併請求（PR） (the zh-TW docs use 合併請求（PR） throughout since the 2026-12-14 review).
 
 ## Not verified / rollback
 
