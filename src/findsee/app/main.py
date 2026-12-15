@@ -88,10 +88,13 @@ _DENOISE_LABELS = {
 #   order (controls first, results after), buttons fill the width and are >= 44 px tall (touch target),
 #   media never exceeds the screen and the page cannot scroll sideways. The Mode 1 quick-search row is
 #   the exception: its buttons wrap two per line, with the main ask button on its own full line.
+# - Portrait windows (user request 2026-12-15): any window taller than it is wide (CSS ``orientation:
+#   portrait``, i.e. height >= width) gets the same single-column layout, whatever its width - for example a
+#   rotated 1080x1920 monitor or a tall browser split view. The comma in the media query means "or".
 # Selectors use Gradio's generic ``.row`` / ``.column`` classes (which also cover the Mode 1 panels built
 # in findsee.mode1.ui) plus this module's elem_ids; not visually verified in a browser yet.
 RESPONSIVE_CSS: str = """
-@media (max-width: 700px) {
+@media (max-width: 700px), (orientation: portrait) {
   .gradio-container { padding-left: 8px !important; padding-right: 8px !important; overflow-x: hidden; }
   .gradio-container .row { flex-direction: column !important; flex-wrap: nowrap !important; }
   .gradio-container .row > * { width: 100% !important; min-width: 0 !important; flex: 1 1 auto !important; }

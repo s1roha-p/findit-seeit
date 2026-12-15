@@ -67,3 +67,6 @@ pure 7-bit ASCII with `\uXXXX` escapes.
   and that 增強影像 / 辨識文字 (OCR) scroll to the enhanced image with the OCR text and status below it.
 - Docs that quote the old 「辨識文字」 transcript label belong to another session.
 - Local-backend serve check still owed (needs weights present in the worktree or a run from the main checkout).
+- Follow-up (branch `part-d/portrait-layout`, user request): the phone rules now also apply to any portrait window
+  (`@media (max-width: 700px), (orientation: portrait)`), e.g. a rotated monitor or a tall split view; test updated.
+  Revert by restoring the single `(max-width: 700px)` query.
