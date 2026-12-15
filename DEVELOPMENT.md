@@ -10,7 +10,7 @@ Coding agents (Claude / Codex / Gemini) follow the canonical English contracts: 
 ## Status
 
 > **2026-12-15 (`main`):** Mode 1 local photo/video detection, last-seen memory and **我的物品** search
-> (`src/findsee/mode1/`), opt-in Part B voice search (`src/findsee/voice/`, `python -m findsee.app --voice`; live faster-whisper
+> (`src/findsee/mode1/`), Part B voice search, on by default in the full app (`src/findsee/voice/`, `--no-voice` turns it off; live faster-whisper
 > and SAPI checked on one Windows laptop with synthetic uploads, record `20261215T184132Z_B_voice`), Mode 2 enhancement (`src/findsee/mode2/`), the Gradio 6.32.0 app (`src/findsee/app/`)
 > and the evaluation and collection tools (`eval/`, `scripts/`) are implemented. CI runs on pull requests that
 > target `main` (`.github/workflows/`, `ci/README.md`). Remaining: live-microphone and consented human-speech voice tests, team photos for
@@ -41,7 +41,7 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
 | `docs/project/ENVIRONMENT.md` | verified Python stack (`conda findsee`), Mode 1 detector, Part B voice setup, caches, environment variable names |
 | `docs/project/HOOKS.md`, `ORCHESTRATION_METHOD.md` | the Claude Code guard; how agents run stages and parallel lanes |
 | `docs/project/RESEARCH_ADVISOR.md`, `RESEARCH_ADVISOR_CODEX.md`, `RESEARCH_ADVISOR_GEMINI.md` | research advisor roles: Claude Mythos (design, adversarial and vulnerability reviews), Codex Astra (statistics, theory, literature), Gemini frontier models Carbon / Neon (optimization: complexity, code, memory, caches, I/O, storage) |
-| `src/findsee/` | package: `mode1/` (A), opt-in `voice/` (B), `mode2/` (C), `app/` (D), shared `types.py` and `config.py` |
+| `src/findsee/` | package: `mode1/` (A), `voice/` (B), `mode2/` (C), `app/` (D), shared `types.py` and `config.py` |
 | `eval/`, `tests/`, `scripts/` | Mode 1, voice (`eval_voice.py`) and Mode 2 evaluation scripts, the pytest suite, collection and weight helpers (`annotate_mode1.py`, `fetch_mode1_weights.py`, `build_manifest.py`, `prepare_legibility_kit.py`) |
 | `ci/`, `.github/workflows/` | CI checks, CPU A/B timing, demo container and desktop packaging (`ci/README.md`) |
 | `work/` | workboard, backlog, evaluation records (`work/results/`), agent session folders |
@@ -51,7 +51,7 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
 
 ## Getting started
 
-1. Clone, then create the environment. Quickest: `python start.py setup` (add `--voice` for the voice packages). It
+1. Clone, then create the environment. Quickest: `python start.py setup` (includes the voice packages and Whisper model; `--no-voice` skips them). It
    asks for the conda env name (Enter = `findsee`), then uses or creates that env (Python 3.11, conda-forge), or a
    `.venv` in the folder when there is no conda; `--yes` and non-interactive runs use `findsee` without asking,
    then installs `requirements.txt` and the CPU detector packages of `docs/project/ENVIRONMENT.md`. It records the
@@ -76,8 +76,10 @@ Mode 2's pipeline is crop and zoom, denoise, CLAHE, bicubic upscaling, unsharp m
    - The first start downloads the Mode 1 weights (about 380 MB). If detection does not work, run
      `python scripts/fetch_mode1_weights.py --check`. Without the weights, add `--mode1 demo` (built-in Mode 1
      examples, no Mode 1 uploads). Options: `python -m findsee.app --help`; details in [ENVIRONMENT.md](docs/project/ENVIRONMENT.md).
-   - Voice search: `python start.py --voice --port 8860` (or `python -m findsee.app --voice --port 8860`; the
-     Mode 1-only page is `python -m findsee.mode1 --voice`) ([Part B voice search](docs/zh-TW/PART_B_VOICE.md)).
+   - Voice search is on by default when faster-whisper and `models/faster-whisper-small` are present; otherwise
+     the app starts text-only and prints `Voice requested=auto effective=off (<reason>)`. `--voice` makes a
+     missing model an error, `--no-voice` turns it off; the Mode 1-only page is `python -m findsee.mode1 --voice`
+     ([Part B voice search](docs/zh-TW/PART_B_VOICE.md)).
    - Mode 2 command line (photo enhancement with OCR, live camera): [MODE2_DEMO_GUIDE.md](docs/project/MODE2_DEMO_GUIDE.md).
    - Use only permitted images without people or personal details. Uploads stay on this computer.
 5. Using a coding agent: launch it from the project folder with the environment active. Claude Code loads

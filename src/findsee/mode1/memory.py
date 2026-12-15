@@ -66,6 +66,14 @@ class MemoryStore:
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
+    def snapshot_path(self, name: str) -> Path:
+        """Public form of ``_path``: the JPEG path of a snapshot name in this store (used by upload previews).
+
+        Raises:
+            ValueError: ``name`` is not a plain JPEG file name in this store (for example a path).
+        """
+        return self._path(name)
+
     def _path(self, name: str) -> Path:
         """Limit read, prune and delete operations to plain JPEG files in this store."""
         path = self.directory / name

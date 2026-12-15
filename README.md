@@ -9,8 +9,8 @@ laptop and has two modes:
 - **Mode 1 · 找東西 (find things).** Take or upload photos or short videos of the places where things are usually
   left, and FindSee looks for seven everyday items: reading glasses, medicine bag, remote control, keys, wallet,
   phone and cup. Ask "遙控器在哪裡？" and it tells you where and when it last saw the item and shows the photo with
-  the item boxed. **我的物品 (My Items)** learns one particular object from one to three close-up photos. An
-  optional voice version takes a spoken question and answers aloud.
+  the item boxed. **我的物品 (My Items)** learns one particular object from one to three close-up photos. You can
+  also ask by voice and hear the answer.
 - **Mode 2 · 看得清 (see clearly).** A magnifier that prepares the image for eyes with cataract or macular
   degeneration: crop and zoom, noise removal, local contrast, sharpening, and a high-contrast or color-corrected
   display, for medicine bags, appointment slips and menus. **放大看** sends the boxed item from Mode 1 straight to
@@ -30,8 +30,9 @@ The first run sets everything up after asking you once:
   exists, and creates it with Python 3.11 if needed; the choice is remembered. Without conda,
   it creates a `.venv` in the project folder instead.
 - **Packages.** It installs the full version: about 2–3 GB, including PyTorch, YOLO-World and CLIP for real photo
-  and video detection.
-- **Models.** The app then downloads the Mode 1 models (about 380 MB, checked before use).
+  and video detection, plus local speech recognition for voice.
+- **Models.** It fetches the speech-recognition model (about 480 MB); the app then downloads the Mode 1 models
+  (about 380 MB, checked before use).
 
 Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is taken, choose another.
 `python start.py check` shows what it would do and changes nothing; `python start.py --help` lists the options.
@@ -39,19 +40,22 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
 - **Mode 1:**
   1. Upload a photo or a short video (up to 60 s) of a place where things are left.
   2. Enter the room and press **偵測並儲存** (or **偵測影片並儲存**).
-  3. Type "遙控器在哪裡" and press **查詢位置**, or press a quick-query button such as **快速查詢：遙控器**.
+  3. Type "遙控器在哪裡" and press **查詢位置**, or pick an item from the **快速查詢** list next to it (edit the
+     list under **編輯快速查詢**).
 
   To try it without your own pictures, press **載入示範場景** first. When the boxed photo appears, press **放大看**
-  to magnify the item.
+  to magnify the item. Uploaded photos can be previewed and deleted under **管理上傳的照片**.
 - **Mode 2:** press **載入示範藥袋** (sample medicine bag) or upload a picture, choose a vision mode (**視覺模式**)
-  and press **增強影像**.
+  and press **增強影像**. The **⚙ 設定** button next to the vision modes opens the detailed settings.
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
 Mode 1 then answers from built-in examples and has no upload.
 
-**Voice.** `python start.py --voice --port 8860` also installs local speech recognition and fetches its model
-(about 480 MB). In the voice box next to the question box, record or upload a spoken question such as "遙控器在哪裡" with the text
-box empty, and FindSee answers aloud. Voice works only on this computer (`127.0.0.1`). It has been checked on one
+**Voice** is on by default in the full version. In the voice box next to the question box, record or upload a
+spoken question such as "遙控器在哪裡" with the text box empty, and FindSee answers aloud; Mode 2 takes spoken
+commands such as "放大一點" but never reads text aloud. Voice works only on this computer (`127.0.0.1`); if its
+packages or model are missing, the app starts without it and prints why. `python start.py --no-voice --port 8860`
+skips it. It has been checked on one
 Windows laptop with an uploaded synthetic recording; the live microphone and real older voices are not tested
 yet. Details: [Part B voice search](docs/zh-TW/PART_B_VOICE.md) (Traditional Chinese). Manual setup and OCR are
 covered in the [developer guide](DEVELOPMENT.md) and the [setup guide](docs/project/ENVIRONMENT.md).

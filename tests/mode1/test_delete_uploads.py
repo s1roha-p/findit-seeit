@@ -316,3 +316,53 @@ def test_upload_list_refreshes_on_load_refresh_and_every_indexing_action(store: 
     for name in ("load_demo_scene", "index_photo", "index_detailed_photo", "index_video"):
         # The selector and its confirmation box are the last two outputs of each indexing action.
         assert events[name].outputs[-2:] == [selector, confirm], name
+
+
+def add_jpeg(store: MemoryStore, name: str, taken: datetime, camera: str = "web",
+             size: tuple[int, int] = (600, 900)) -> Snapshot:
+    """Record a capture backed by a real, decodable JPEG of ``size`` (height, width) pixels (flat grey)."""
+    import cv2  # Encode the synthetic frame exactly like real snapshots are stored.
+    import numpy as np  # Synthetic pixels; no people or personal data.
+
+    snapshot = Snapshot(store.directory / name, taken, "kitchen", camera)
+    ok, encoded = cv2.imencode(".jpg", np.full((*size, 3), 128, dtype=np.uint8))
+    assert ok
+    snapshot.path.write_bytes(encoded.tobytes())
+    store.record(snapshot, [CUP])
+    return snapshot
+
+
+def test_upload_previews_show_selected_uploads_only(store: MemoryStore, now: datetime) -> None:
+    """Previews: selected manual uploads, downscaled RGB, captioned like the list; others are skipped."""
+    from findsee.mode1.backend import PREVIEW_MAX_SIDE
+
+    add_jpeg(store, "a.jpg", now - timedelta(minutes=2))
+    add_jpeg(store, "cam.jpg", now - timedelta(minutes=1), camera="0")  # fixed camera: never previewed
+    backend = LocalBackend(store)
+    captions = dict((value, label) for label, value in backend.uploaded_captures())  # name -> list label
+    previews = backend.upload_previews(["a.jpg", "cam.jpg", "missing.jpg", "a.jpg"])  # duplicates collapse
+    assert len(previews) == 1
+    image, caption = previews[0]
+    assert caption == captions["a.jpg"]
+    assert image.dtype.name == "uint8" and image.shape[2] == 3 and max(image.shape[:2]) == PREVIEW_MAX_SIDE
+    assert backend.upload_previews([]) == [] and backend.upload_previews(None) == []
+
+
+def test_upload_previews_skip_deleted_and_broken_files(store: MemoryStore, now: datetime) -> None:
+    """A deleted capture or an undecodable file simply has no preview (never an error)."""
+    add_jpeg(store, "gone.jpg", now - timedelta(minutes=3))
+    add(store, "broken.jpg", now - timedelta(minutes=2))  # empty placeholder file: not decodable
+    backend = LocalBackend(store)
+    backend.delete_uploads(["gone.jpg"])
+    assert backend.upload_previews(["gone.jpg", "broken.jpg"]) == []
+
+
+def test_preview_gallery_follows_the_selection(store: MemoryStore, now: datetime) -> None:
+    """The panel has a gallery fed by every selection change (including refresh and deletion resets)."""
+    add_jpeg(store, "a.jpg", now - timedelta(minutes=1))
+    demo, events, _ = build(LocalBackend(store))
+    selector = events["delete_selected_uploads"].inputs[0]
+    preview = events["preview_selected"]
+    assert preview.inputs == [selector] and isinstance(preview.outputs[0], gr.Gallery)
+    assert any(target[1] == "change" for target in preview.targets)  # .change: fires on resets too
+    assert len(preview.fn(["a.jpg"])) == 1 and preview.fn([]) == []

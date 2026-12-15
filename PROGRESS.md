@@ -175,3 +175,12 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   `change_log/2026-12-15_18-48_part-b-magnifier-voice.md`. No human audio, physical phone or E2.
   After merging PR #10, 1685 tests passed and one gated detector test skipped. Demo and voice HTTP checks
   passed. Lead owns review and merge.
+
+## 2026-12-15T19:40Z - Voice on by default; quick-search list; Mode 2 settings gear; upload preview (Claude MAIN, D)
+- (claude) User requests. `findsee.app` turns voice on by default (local backend, loopback host, faster-whisper and
+  `models/faster-whisper-small` present) and otherwise starts text-only, printing `Voice requested=auto
+  effective=off (<reason>)`; `--voice` still fails when voice is unavailable, `--no-voice` turns it off. `start.py`
+  installs the voice packages and Whisper model for the full version unless `--no-voice`. Mode 1 quick search is a
+  「快速查詢」 list beside 查詢位置; Mode 2's six tuning controls hide behind 「⚙ 設定」 at the end of the preset row;
+  「管理上傳的照片」 previews the selected uploads (up to 12). 1700 passed, 1 skipped (Windows, conda findsee).
+  Not visually verified. `change_log/2026-12-15_19-36_part-d-voice-default-quick-list-gear-preview.md`.

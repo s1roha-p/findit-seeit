@@ -29,8 +29,9 @@ existing files: `python scripts/fetch_mode1_weights.py --check` (without `--chec
 
 ## Part B voice search (optional)
 
-Running `python -m findsee.app --voice` adds a microphone, a transcript (語音辨識結果（你說的話）) and a spoken
-answer to the Mode 1 tab. Without `--voice` nothing below is needed. Step-by-step guide (Traditional Chinese):
+`python -m findsee.app` adds a microphone, a transcript (語音辨識結果（你說的話）) and a spoken answer to the
+Mode 1 tab, and spoken commands to Mode 2, whenever the packages and model below are present (`python start.py`
+installs them). Without them, or with `--no-voice`, the app runs text-only and prints the reason. Step-by-step guide (Traditional Chinese):
 [Part B voice search](../zh-TW/PART_B_VOICE.md). On Windows 10, conda `findsee` (Python 3.11.18),
 faster-whisper 1.2.1 (CTranslate2 4.9.3) recognized a synthetic WAV uploaded in Gradio and Microsoft Hanhan
 Desktop (zh-TW) read the answer aloud. The user confirmed sound. Live microphone capture remains unverified.
