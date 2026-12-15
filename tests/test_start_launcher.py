@@ -204,7 +204,8 @@ def isolated(tmp_path, monkeypatch):
     """Point the record at tmp_path and make the running interpreter the chosen environment."""
     monkeypatch.setattr(start, "RECORD", start.ROOT / ".cache" / "test-findsee-setup-ignored.json")
     monkeypatch.setattr(start, "read_record", lambda path=None: None)  # never set up
-    monkeypatch.setattr(start, "choose_env", lambda choice: start.Env("current", sys.executable))
+    # **kw: main() may pass env_name= when it re-plans a conda env after the name prompt.
+    monkeypatch.setattr(start, "choose_env", lambda choice, **kw: start.Env("current", sys.executable))
     monkeypatch.setattr(start.shutil, "which", lambda name: "git")  # preflight passes
     calls = []  # every command a fake subprocess.call received
 
@@ -312,3 +313,92 @@ def test_failed_step_stops_with_exit_2(isolated, monkeypatch, capsys):
     monkeypatch.setattr(start.subprocess, "call", lambda cmd, **kw: 1)
     assert start.main(["--yes", "--mode1", "demo"]) == 2
     assert "command failed" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Conda environment name: asked at the first setup, then recorded
+# ---------------------------------------------------------------------------------------------------------------
+
+
+class _Tty:
+    """Stand-in stdin that reports an interactive terminal (the prompt only runs on one)."""
+
+    def isatty(self):
+        """Always interactive."""
+        return True
+
+
+def test_ask_env_name_default_custom_and_retry(capsys):
+    """Enter keeps the default; a typed name is used; invalid names and "base" are asked again."""
+    answers = iter(["", "my-env", "bad name", "base", "ok_env"])  # consumed one per prompt, in order
+
+    def ask(prompt):
+        """Fake input(): next scripted answer."""
+        return next(answers)
+
+    assert start.ask_env_name("findsee", stdin=_Tty(), input_fn=ask) == "findsee"  # Enter
+    assert start.ask_env_name("findsee", stdin=_Tty(), input_fn=ask) == "my-env"
+    assert start.ask_env_name("findsee", stdin=_Tty(), input_fn=ask) == "ok_env"  # after two rejections
+    assert "not 'base'" in capsys.readouterr().out
+
+
+def test_ask_env_name_gives_up_and_skips_without_terminal():
+    """Three invalid answers stop setup; --yes or no terminal takes the default without asking."""
+    with pytest.raises(start.SetupError):
+        start.ask_env_name("findsee", stdin=_Tty(), input_fn=lambda prompt: "-bad")
+
+    def never(prompt):
+        """Fails the test if the prompt is shown."""
+        pytest.fail("must not prompt")
+
+    assert start.ask_env_name("findsee", assume_yes=True, stdin=_Tty(), input_fn=never) == "findsee"
+    assert start.ask_env_name("findsee", stdin=None, input_fn=never) == "findsee"
+
+
+def test_custom_env_name_is_looked_up_and_created(tmp_path):
+    """choose_env finds the env by the chosen name, and conda create uses that name."""
+    envs = [str(tmp_path / "envs" / "findsee"), str(tmp_path / "envs" / "fs2")]  # fake conda env folders
+    found = start.choose_env("auto", environ={}, which=lambda _: "conda", run=_conda_list(envs),
+                             prefix=str(tmp_path / "base"), root=tmp_path, platform_name="linux", env_name="fs2")
+    assert found.name == "fs2" and not found.create
+    assert found.python == str(tmp_path / "envs" / "fs2" / "bin" / "python")
+    new = start.choose_env("auto", environ={}, which=lambda _: "conda", run=_conda_list([]),
+                           prefix=str(tmp_path / "base"), root=tmp_path, env_name="other")
+    assert new.create and start.create_step(new)[:5] == ["conda", "create", "-y", "-n", "other"]
+
+
+def test_first_conda_setup_asks_name_and_records_it(isolated, monkeypatch, capsys):
+    """A first conda setup asks the name, plans that env, notes an existing env, and records the name."""
+    seen = []  # env names choose_env was asked for, in call order
+
+    def fake_choose(choice, **kw):
+        """An existing conda env with the requested name, using this interpreter."""
+        name = kw.get("env_name", "findsee")
+        seen.append(name)
+        return start.Env("conda", sys.executable, conda="conda", name=name)
+
+    recorded = {}  # keyword arguments write_record received
+    monkeypatch.setattr(start, "choose_env", fake_choose)
+    monkeypatch.setattr(start, "ask_env_name", lambda default, assume_yes: "team-fs")
+    monkeypatch.setattr(start, "write_record", lambda *args, **kw: recorded.update(kw))
+    assert start.main(["--yes", "--mode1", "demo"]) == 0
+    assert seen == ["findsee", "team-fs"]
+    assert recorded["conda_env"] == "team-fs"
+    assert "conda env 'team-fs' already exists" in capsys.readouterr().out
+
+
+def test_record_keeps_conda_env_name(tmp_path):
+    """write_record stores the name; read_record returns it for later runs."""
+    root = _fake_root(tmp_path)
+    record_path = tmp_path / "rec.json"
+    start.write_record("conda", "py", {"demo"}, path=record_path, root=root, conda_env="team-fs")
+    assert start.read_record(record_path)["conda_env"] == "team-fs"
+
+
+def test_plan_only_runs_never_prompt(isolated, monkeypatch):
+    """check and --dry-run plan with the default name and never ask."""
+    monkeypatch.setattr(start, "choose_env",
+                        lambda choice, **kw: start.Env("conda", None, conda="conda", create=True))
+    monkeypatch.setattr(start, "ask_env_name", lambda *a, **k: pytest.fail("must not prompt"))
+    assert start.main(["check"]) == 0
+    assert start.main(["--dry-run"]) == 0

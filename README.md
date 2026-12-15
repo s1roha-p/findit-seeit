@@ -26,7 +26,8 @@ python start.py --port 8860
 ```
 
 The first run sets everything up after asking you once:
-- **Environment.** It uses the conda environment `findsee`, creating it with Python 3.11 if needed. Without conda,
+- **Environment.** It asks which conda environment to use (press Enter for `findsee`), tells you if it already
+  exists, and creates it with Python 3.11 if needed; the choice is remembered. Without conda,
   it creates a `.venv` in the project folder instead.
 - **Packages.** It installs the full version: about 2–3 GB, including PyTorch, YOLO-World and CLIP for real photo
   and video detection.

@@ -75,3 +75,8 @@ Every block, constant and variable in `start.py` and the tests is commented; all
   local_dir=models/faster-whisper-small, token=False)` with `HF_HOME=.cache/huggingface` (Codex hand-back
   `work/codex-main/B-20261215T1833Z-codex-7be4/HANDBACK.md`); a deleted model folder makes the record stale.
   `--voice` with the light demo is refused before installing (the app refuses it too). Tests: 30 passed.
+- Follow-up (branch `setup/conda-env-name`, user request "ask in the start pipeline and record it"): a first setup
+  that goes through conda asks `conda environment name (Enter = findsee)`, validates it (letters, digits, `_.-`,
+  max 64, not `base`, 3 tries), plans/creates that env, prints a note when it already exists, and records it as
+  `conda_env` in `.cache/findsee-setup.json`; later runs reuse the recorded interpreter and never ask. `--yes`,
+  non-interactive runs, `check` and `--dry-run` use `findsee` without asking. 36 launcher tests.
