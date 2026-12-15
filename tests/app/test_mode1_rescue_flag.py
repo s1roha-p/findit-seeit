@@ -26,6 +26,28 @@ def detector(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     return factory
 
 
+def test_voice_preserves_detector(detector: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The main CLI mounts the real speech backend with the configured detector, without inference."""
+    from findsee.voice.backend import VoiceBackend  # Real type, no model import at construction.
+
+    builder = Mock()  # Inspect the controller passed to the UI without opening a browser.
+    monkeypatch.setattr(app_main, "build_app", builder)
+    assert app_main.main(["--voice", "--no-launch"]) == 0
+    backend = builder.call_args.kwargs["controller"].backend
+    assert isinstance(backend, VoiceBackend)
+    assert backend._detector is detector.return_value  # Reuse the detector already checked at startup.
+    assert backend.vision_model is None
+
+
+@pytest.mark.parametrize("options", [["--mode1", "demo"], ["--share"], ["--host", "0.0.0.0"]])
+def test_voice_is_local_only(detector: Mock, options: list[str]) -> None:
+    """Refuse incompatible speech options before any detector download or database access."""
+    with pytest.raises(SystemExit) as error:
+        app_main.main(["--voice", "--no-launch", *options])
+    assert error.value.code == 2
+    detector.assert_not_called()
+
+
 @pytest.mark.parametrize("argv, expected", [([], True), (["--mode1-rescue", "on"], True),
                                             (["--mode1-rescue", "off"], False)])
 def test_rescue_option_reaches_detector(detector: Mock, capsys, argv: list[str], expected: bool) -> None:

@@ -170,7 +170,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                         label="\u8a9e\u97f3\u8f38\u5165\uff08\u6587\u5b57\u7559\u7a7a\u6642\u4f7f\u7528\uff09",
                         sources=["microphone", "upload"],
                         type="filepath",
-                        # The local memory backend supports typed questions before Part B is wired.
+                        # Only show recording and upload for an audio-capable live backend.
                         visible=not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True),
                     )
 
@@ -744,7 +744,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     Returns:
         Configured ``argparse.ArgumentParser`` supporting ``--host``, ``--port``, ``--share``,
-        ``--mode1`` and ``--no-launch``.
+        ``--mode1``, ``--voice`` and ``--no-launch``.
     """
     parser = argparse.ArgumentParser(
         prog="findsee.app",
@@ -779,6 +779,8 @@ def _build_parser() -> argparse.ArgumentParser:
     # decision 2026-12-13, E0 only: better upright web AP50, worse on rotated copies; B-01 photos to confirm).
     parser.add_argument("--mode1-prompts", choices=("single", "synonyms"),
                         help="Fused ranking prompts: averaged synonyms (default with fused) or one per item (single)")
+    # Keep speech opt-in so the default startup needs no ASR package or Whisper files.
+    parser.add_argument("--voice", action="store_true", help="Local Mandarin speech input and spoken answers")
     # Optional Gradio public share tunnel (off by default).
     parser.add_argument(
         "--share",
@@ -814,6 +816,9 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
 
     # Reject unsafe combinations before loading weights or opening the local database.
     requested = args.mode1 if controller is None else "injected"
+    # Never silently ignore a voice request or expose recordings through a public interface.
+    if args.voice and (requested != "local" or args.host not in ("127.0.0.1", "localhost", "::1")):
+        parser.error("--voice requires --mode1 local and a loopback host")
     if requested == "local":
         if args.mode1_ranking == "fused" and args.mode1_rescue == "off":
             parser.error("--mode1-ranking fused requires --mode1-rescue on")
@@ -843,7 +848,13 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         except (FileNotFoundError, ImportError) as exc:
             parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "
                          "Use --mode1 demo to run without weights.")
-        controller = AppController(backend=LocalBackend(MemoryStore(), detector=detector))
+        # Reuse the same detector settings and store for typed and spoken searches.
+        backend_type = LocalBackend
+        if args.voice:
+            from findsee.voice.backend import VoiceBackend  # Optional engines load on first use.
+
+            backend_type = VoiceBackend
+        controller = AppController(backend=backend_type(MemoryStore(), detector=detector))
 
     # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
     if controller is not None and args.share and not controller.is_stub:
