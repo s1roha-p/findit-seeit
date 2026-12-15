@@ -1,0 +1,36 @@
+{
+  "id": "20261215T185722Z_B_magnifier-commands",
+  "part": "B",
+  "tier": "E1",
+  "git_commit": "931cca49e0dd9745d2cfde7a62904436710ac002+dirty",
+  "machine": "Windows-10-10.0.19045-SP0, i7-11370H CPU, no GPU",
+  "environment": "conda findsee Python 3.11.18, faster-whisper 1.2.1, ctranslate2 4.9.3, Microsoft Hanhan Desktop zh-TW rate -2",
+  "dataset": {
+    "manifest": "work/codex-main/B-20261215T1848Z-codex-93c7/commands_dev.py",
+    "manifest_sha256": "28659784c2baba613886cf0c2578c94424d26fdefab28b3125bca715ddf85a0e",
+    "manifest_git_blob": "bcf27b6bc4fcaf4a18c99cb5b2cdc73a9e228ed6",
+    "audio_digest_sequence_sha256": "48717e1eb118ebe2f645c7d6f7c10a775d2ebd121496363103eeaa85b79a340f",
+    "session_count": 1,
+    "synthetic": true,
+    "split": "dev",
+    "n": 25
+  },
+  "config": {
+    "model": "faster-whisper-small",
+    "weights_sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+    "language": "zh",
+    "compute": "int8",
+    "magnifier": true
+  },
+  "metrics": {
+    "asr_cer": 0.01639344262295082,
+    "command_accuracy_reference": 1.0,
+    "command_accuracy_asr": 1.0,
+    "failed_rows": [],
+    "asr_median_seconds": 2.495042599970475,
+    "asr_p90_seconds": 3.3074138400610535
+  },
+  "runs": 1,
+  "command": "python work/codex-main/B-20261215T1848Z-codex-93c7/commands_dev.py",
+  "limitations": "Single synthetic voice, no elder speech or noise. Exact action and value including two rejections. ASR timing includes first model load. No UI, image, OCR or playback scoring."
+}
