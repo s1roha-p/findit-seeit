@@ -155,3 +155,36 @@ def test_seed_reports_the_newest_room_per_item(tmp_path, monkeypatch):
                     newest[label] = (step["minutes_ago"], step["location"])
     assert rooms == {label: room for label, (_, room) in newest.items()}
     assert _PHONE in rooms and _REMOTE in rooms
+
+
+def test_surplus_cells_and_blank_paths_are_refused(private):
+    """An unquoted comma that shifts columns, or an empty file name, is a clean ValueError (Gemini finding 5)."""
+    private.mkdir(parents=True, exist_ok=True)
+    (private / "a.wav").write_bytes(b"one")
+    digest = hashlib.sha256(b"one").hexdigest()
+    header = "file,session,split,sha256,reference,expected_item\n"
+    shifted = private / "shifted.csv"
+    # The reference "phone, where" holds an unquoted comma: one surplus cell on the row.
+    shifted.write_text(header + f"a.wav,s1,dev,{digest},\u624b\u6a5f,\u5728\u54ea,\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="surplus"):
+        ev._manifest(shifted, "dev")
+    blank = private / "blank.csv"
+    blank.write_text(header + f",s1,dev,{digest},\u624b\u6a5f,\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Blank audio path"):
+        ev._manifest(blank, "dev")
+
+
+def test_location_credit_requires_the_right_item(monkeypatch, private, capsys):
+    """A question about an unseeded item that is misheard as nothing earns no location credit (finding 3)."""
+    manifest = _write_manifest(private, [
+        # "Where are my keys?" - keys are not in the fixture, so the right answer is a miss for the keys item.
+        {"file": "k.wav", "session": "s1", "split": "dev", "reference": "\u6211\u7684\u9470\u5319\u5462",
+         "expected_item": "\u9470\u5319", "data": b"k"},
+    ])
+    # Recognition returns unrelated words: no item parsed, nothing answered.
+    monkeypatch.setattr(ev.VoiceBackend, "transcribe_audio", lambda self, path: Transcript("\u4eca\u5929"))
+    monkeypatch.setattr(ev, "speak", lambda text, out: Path(out).write_bytes(b"wav") and Path(out))
+    assert ev.main(["--manifest", str(manifest), "--split", "dev"]) == 0
+    metrics = ev.json.loads(capsys.readouterr().out)
+    assert metrics["intent_accuracy_asr"] == 0.0
+    assert metrics["location_accuracy"] == 0.0

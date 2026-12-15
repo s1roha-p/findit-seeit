@@ -105,13 +105,16 @@ def _manifest(path: Path, split: str) -> list[dict[str, str]]:
         if not required.issubset(reader.fieldnames or ()):
             raise ValueError(f"Required manifest columns: {', '.join(sorted(required))}")
         for index, row in enumerate(reader, start=2):  # Row 1 is the header.
-            if any(row[key] is None for key in required):
-                raise ValueError(f"Missing field on manifest row {index}")
+            # A None key holds surplus cells (e.g. an unquoted comma shifted the columns); None values are missing.
+            if None in row or any(row[key] is None for key in required):
+                raise ValueError(f"Missing or surplus fields on manifest row {index}")
+            if not row["file"].strip() or row["file"].strip() in {".", ".."}:
+                raise ValueError(f"Blank audio path on manifest row {index}")
             session, row_split = row["session"].strip(), row["split"].strip()
             if not session or row_split not in {"dev", "test"} or sessions.setdefault(session, row_split) != row_split:
                 raise ValueError(f"Invalid session or mixed splits on manifest row {index}")
             audio = (base / row["file"]).resolve()
-            if not audio.is_relative_to(base) or audio in files:
+            if not audio.is_relative_to(base) or audio in files or not audio.is_file():
                 raise ValueError(f"Invalid or duplicate audio path on manifest row {index}")
             files.add(audio)
             # Every row's bytes are hashed (not only the selected split) so a copy cannot hide in the other split.
@@ -210,7 +213,11 @@ def evaluate(rows: list[dict[str, str]], backend: _TimedBackend, output: Path,
         correct_asr += answer.query.item == expected
         correct_reference += parse_query(reference).item == expected
         answered_room = None if answer.sighting is None else answer.sighting.snapshot.location
-        correct_location += answered_room == (expected_rooms.get(expected) if expected else None)
+        # Location credit requires the right item: a failed or wrong parse that also finds nothing must not count
+        # as a correct "not found" (Gemini review, finding 3); same rule as Part A's last-seen accuracy.
+        room_ok = answered_room == (expected_rooms.get(expected) if expected else None)
+        item_ok = answer.query.item == expected
+        correct_location += item_ok and room_ok
         hits += answer.sighting is not None
 
     latencies = times.pop("wav_ready")
@@ -285,7 +292,8 @@ def main(argv: list[str] | None = None) -> int:
             "metrics": metrics, "runs": 1,
             "limitations": "Measures WAV-ready time, not time to audible playback in the browser. First query may "
                            "include model loading. Answers come from a fresh store seeded with the committed "
-                           "fixture sightings, not a home history. Description includes metadata and optional "
+                           "fixture sightings (4 of the 7 items; questions about the other 3 are expected "
+                           "misses), not a home history. Description includes metadata and optional "
                            "VLM. CER compares scripts as recorded.",
             # The vision tag itself is in config; the command shows that the flag was used.
             "command": "python -m eval.eval_voice --manifest <private manifest> "

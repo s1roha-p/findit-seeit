@@ -132,5 +132,8 @@ def describe_location(sighting: Sighting, *, model: str | None = None) -> str:
         _LOGGER.warning("Optional vision description failed (%s); using recorded metadata", type(exc).__name__)
         # "The relative position in the photo cannot be described right now."
         return answer + "\u66ab\u6642\u7121\u6cd5\u63cf\u8ff0\u7167\u7247\u88e1\u7684\u76f8\u5c0d\u4f4d\u7f6e\u3002"
-    # "In the photo it may be <detail>." Trailing sentence punctuation from the model is dropped first.
-    return answer + f"\u7167\u7247\u4e2d\u53ef\u80fd\u662f{detail.rstrip(chr(0x3002) + chr(0xff01) + chr(0xff1f))}\u3002" if detail else answer
+    # Trailing sentence punctuation (full stop, exclamation, question mark) is dropped before the emptiness test,
+    # so a reply of only punctuation adds nothing.
+    detail = detail.rstrip("\u3002\uff01\uff1f")
+    # "In the photo it may be <detail>."
+    return answer + f"\u7167\u7247\u4e2d\u53ef\u80fd\u662f{detail}\u3002" if detail else answer

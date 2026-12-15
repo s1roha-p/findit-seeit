@@ -28,9 +28,17 @@ try {
 
 
 def _run(command: list[str], *, text: str | None = None) -> bool:
-    """Limit synthesizer execution time and allow the caller to try the second engine."""
+    """Limit synthesizer execution time and allow the caller to try the second engine.
+
+    ``text`` is sent as UTF-8 bytes on stdin. The engines' stdout and stderr are discarded unread: decoding them
+    would fail on non-UTF-8 output (e.g. CP950 PowerShell errors on zh-TW Windows) and abort the fallback
+    (Gemini PR #3 review, finding 2). Only the exit status matters.
+    """
     try:
-        result = subprocess.run(command, input=text, encoding="utf-8", capture_output=True, timeout=30, check=False)
+        result = subprocess.run(
+            command, input=None if text is None else text.encode("utf-8"),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
@@ -61,7 +69,11 @@ def speak(text: str, out_path: Path | str) -> Path:
             source = folder / "text.txt"
             script.write_text(_WINDOWS_SCRIPT, encoding="ascii")
             source.write_text(text, encoding="utf-8")
-            if _run([powershell, "-NoProfile", "-NonInteractive", "-File", str(script), str(source), str(wav)]):
+            # Stock Windows clients default to the Restricted policy, which refuses any .ps1 file. Bypass applies
+            # to this one child process only; the script is the fixed ASCII text above (Gemini review, finding 1).
+            command = [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                       "-File", str(script), str(source), str(wav)]
+            if _run(command):
                 if _has_audio(wav):
                     return wav.replace(output)
 

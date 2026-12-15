@@ -33,3 +33,17 @@ Codex MAIN · 2026-12-15 UTC · [PR #3](https://github.com/s1roha-p/findit-seeit
 The default python -m findsee.app path retains local small YOLO-World, CLIP rescue on, fused ranking and synonyms (src/findsee/app/main.py:768–781,815–846). Voice remains opt-in through python -m findsee.mode1 --voice. No new default app startup dependency found. The hosted amd64 container, Linux and macOS Python checks passed. Windows failed with 1,546 passed, five failed and two skipped.
 
 Windows, conda findsee, Python 3.11, bytecode and pytest cache disabled. Focused tests/voice, tests/eval/test_eval_voice.py, tests/mode1 and tests/app passed locally with 223 passed, one optional real-weight skip and six subtests passed in 30.03 s. The initial worktree matched the reviewed head. The lead edited capture.py and describe.py after the focused run. No local model downloads, live microphone, TTS engine, Ollama, private data, real-weight app launch or browser playback. No GitHub post or tracked edit by this reviewer.
+
+## Follow-up at e97a812
+
+Reviewed c995f7b and e97a812 against e8c6fca. No new regression found.
+
+1. **Resolved.** src/findsee/voice/describe.py:115–116 formats local numeric fields directly. tests/voice/test_voice_startup.py:46–61 covers the Chinese time string.
+2. **Resolved.** src/findsee/mode1/capture.py:62–78 retries only exclusive-create collisions in one-microsecond increments, retaining the successful timestamp. tests/mode1/test_capture_names.py:23–38 checks distinct names and preservation of the first file under a frozen clock.
+3. **Resolved.** src/findsee/voice/describe.py:130–134 catches HTTPException. tests/voice/test_voice_startup.py:86–103 verifies metadata survives IncompleteRead.
+4. **Resolved for command reproduction.** eval/eval_voice.py:283–293 includes the vision flag only when used. Both mocked records passed validation and flag checks. Aggregate fallback counts remain deferred and non-blocking.
+5. **Resolved.** change_log/2026-12-15_04-25_part-b-pr3-review-fixes.md:52–54 qualifies the whitespace check. tests/mode1/test_voice_ui.py:74–106 exercises spoken lookup followed by older-photo selection and verifies all three voice outputs clear.
+
+Windows, conda findsee, Python 3.11. Focused voice, evaluator, snapshot, video and UI tests passed (48 tests plus six subtests). The two-commit whitespace check passed and the worktree stayed clean. No live services or personal data used.
+
+**MERGE e97a812.** This supersedes the earlier verdict. The [Windows job](https://github.com/s1roha-p/findit-seeit/actions/runs/49464619961/job/152269891847) passed, as did Linux and macOS Python, lint and the amd64 container. No outstanding code blocker.

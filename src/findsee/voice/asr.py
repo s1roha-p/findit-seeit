@@ -40,7 +40,14 @@ def transcribe(audio_path: Path | str, language: str = "zh", *, model_dir: Path 
     started = perf_counter()
     with _MODEL_LOCK:
         model = _load_model(Path(model_dir).resolve())
-        segments, info = model.transcribe(str(audio), language=language, vad_filter=True, initial_prompt=_PROMPT)
-        # Iterating the lazy segments performs inference, so it belongs inside the timer and lock.
-        transcript = "".join(segment.text for segment in segments).strip()
+        try:
+            segments, info = model.transcribe(str(audio), language=language, vad_filter=True, initial_prompt=_PROMPT)
+            # Iterating the lazy segments performs inference, so it belongs inside the timer and lock.
+            transcript = "".join(segment.text for segment in segments).strip()
+        except (OSError, ValueError, RuntimeError):
+            raise  # Already handled by callers.
+        except Exception as exc:
+            # PyAV decode errors on a corrupt or non-audio upload derive from Exception only. Re-raise as
+            # RuntimeError, naming just the class, so the UI's class-only fallback covers them (Gemini finding 4).
+            raise RuntimeError(f"audio decoding or recognition failed ({type(exc).__name__})") from exc
     return Transcript(transcript, language, float(info.duration), perf_counter() - started)

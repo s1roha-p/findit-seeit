@@ -75,6 +75,22 @@ Part A UI wording.
 - 5: verification wording above qualified; new test: a voice answer followed by older-photo selection clears the
   voice outputs. Local suite: 1556 passed, 1 skipped.
 
+## Gemini review (work/gemini-main/B-20261215T0430Z-gemini-review/REVIEW_PR3.md)
+
+- Blocking 1: Windows PowerShell is started with `-ExecutionPolicy Bypass` (this child process only; fixed ASCII
+  script), so the zh-TW SAPI voice works on stock Windows clients whose policy is Restricted.
+- Blocking 2: `tts._run` sends the text as UTF-8 bytes and discards engine stdout/stderr unread, so CP950 error
+  text no longer raises `UnicodeDecodeError` and the eSpeak NG fallback still runs.
+- 3: `location_accuracy` now requires the right item as well as the right room (a failed parse that finds nothing
+  no longer counts as a correct miss); the record's limitations state that the fixture covers 4 of the 7 items.
+- 4: decoder exceptions outside OSError/ValueError/RuntimeError (PyAV on a corrupt upload) are re-raised as
+  `RuntimeError` naming only the class, so the UI's sanitized fallback handles them.
+- 5: manifest rows with surplus cells or a blank path are refused with a clean `ValueError`.
+- 6c: a punctuation-only model reply adds no empty clause.
+- Deferred (low): Simplified aliases for the newer Taiwan synonyms, low-confidence hedging in the voice wording,
+  WSL `powershell.exe` interop, macOS `say`, extra UI fallback tests.
+- Tests added for each fix. Local suite 1562 passed, 1 skipped; slim CI simulation 1561 passed, 2 skipped.
+
 ## Not verified / rollback
 
 - Live faster-whisper, SAPI/eSpeak output, Ollama and the browser microphone; no consented recordings exist yet.

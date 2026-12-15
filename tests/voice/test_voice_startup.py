@@ -101,3 +101,64 @@ def test_truncated_service_reply_keeps_metadata_answer(monkeypatch, caplog):
         answer = describe.describe_location(sighting, model="llava:7b")
     assert answer.startswith(describe.describe_location(sighting))
     assert "IncompleteRead" in caplog.text
+
+
+def test_powershell_runs_the_fixed_script_with_bypass(monkeypatch, tmp_path):
+    """Stock Windows defaults to the Restricted policy; the call must bypass it for this one process."""
+    from findsee.voice import tts
+
+    commands = []  # Every argv list the synthesizer tried, in order.
+
+    def record(command, *, text=None):
+        """Capture the argv and report failure so no WAV is expected."""
+        commands.append(command)
+        return False
+
+    # PowerShell found first, no eSpeak NG: exactly one attempt, then the no-voice error.
+    monkeypatch.setattr(tts.shutil, "which", lambda name: "powershell.exe" if name == "powershell.exe" else None)
+    monkeypatch.setattr(tts, "_run", record)
+    with pytest.raises(RuntimeError):
+        tts.speak("\u624b\u6a5f", tmp_path / "answer.wav")
+    argv = commands[0]
+    assert argv[argv.index("-ExecutionPolicy") + 1] == "Bypass"
+    assert argv.index("-ExecutionPolicy") < argv.index("-File")
+
+
+def test_engine_output_in_another_encoding_is_ignored():
+    """CP950 bytes on stderr (zh-TW PowerShell errors) must not raise; only the exit status counts."""
+    import sys
+
+    from findsee.voice import tts
+
+    # A child that writes Big5 bytes to stderr and stdout, then exits 0 (success) or 3 (failure).
+    script = "import sys; sys.stderr.buffer.write(b'\\xb5L\\xaak\\n'); sys.stdout.buffer.write(b'\\xb5L'); sys.exit({})"
+    assert tts._run([sys.executable, "-c", script.format(0)], text="\u624b\u6a5f") is True
+    assert tts._run([sys.executable, "-c", script.format(3)]) is False
+
+
+def test_decoder_errors_become_runtime_errors(monkeypatch, tmp_path):
+    """A non-standard decoder exception (like PyAV's InvalidDataError) surfaces as RuntimeError with its class name."""
+    from unittest.mock import patch
+
+    from findsee.voice import asr
+
+    class InvalidDataError(Exception):
+        """Stand-in for av.error.InvalidDataError, which derives from Exception only."""
+
+    recording = tmp_path / "corrupt.wav"
+    recording.write_bytes(b"not audio")
+    with patch.object(asr, "_load_model") as load:
+        load.return_value.transcribe.side_effect = InvalidDataError("details naming folder-xyz-123")
+        with pytest.raises(RuntimeError, match="InvalidDataError") as caught:
+            asr.transcribe(recording, model_dir=tmp_path)
+    assert "folder-xyz-123" not in str(caught.value)
+
+
+def test_punctuation_only_reply_adds_no_clause(monkeypatch):
+    """A model reply of only a full stop leaves the metadata answer unchanged (no empty "may be" clause)."""
+    sighting = Sighting(
+        Snapshot(Path("x.jpg"), datetime(2026, 12, 12, tzinfo=timezone.utc), "\u5ba2\u5ef3", "web"),
+        Detection("\u624b\u6a5f", 0.9, (1, 1, 30, 30)),
+    )
+    monkeypatch.setattr(describe, "_relative_location", lambda *args: "\u3002")
+    assert describe.describe_location(sighting, model="llava:7b") == describe.describe_location(sighting)
