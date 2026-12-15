@@ -121,3 +121,10 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   hosted runs and PyInstaller unverified locally. `change_log/2026-12-14_16-59_ci-findsee-pipeline.md`.
 - (claude) Demo finding: Windows reserves TCP 7779-7878 on the lead laptop, so the app cannot bind 7860 today; the
   real-model app runs fine with `--port 8860` (118 components, 21.4 s).
+
+## 2026-12-15T04:25Z - PR #3 Part B voice takeover and review fixes (Claude MAIN, B)
+- (claude) User-assigned takeover of PR #3. Merged `part-a/mode1` and `main` into `part-b/voice` (no rebase) and
+  fixed the five review findings: test split locked, duplicate audio digests refused, evaluation isolated in a
+  fresh store seeded with the committed Part A fixture (location accuracy and hit/miss counts added), stale voice
+  output cleared after every indexing action, vision tag checked at startup, setup docs in `ENVIRONMENT.md`.
+  1552 passed, 1 skipped; live engines not exercised. `change_log/2026-12-15_04-25_part-b-pr3-review-fixes.md`.

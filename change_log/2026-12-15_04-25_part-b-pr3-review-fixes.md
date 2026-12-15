@@ -1,0 +1,59 @@
+# Part B voice: PR #3 takeover, branch sync and review fixes
+
+- **Session:** `B-20261215T0340Z-claude-5b31` (Claude MAIN, user-assigned takeover of PR #3 from its author).
+- **Branch:** `part-b/voice` (worktree `work/tmp/pb-wt`), merged with `origin/part-a/mode1` (`47e7ea6`) and then
+  `origin/main` (`f361584`); no rebase, no force-push. Part A is not on `main` yet, so PR #3 now carries Part A's
+  current branch as well; the three early Part A commits the branch had are ancestors of `part-a/mode1` and were not
+  replayed.
+- **Environment:** conda `findsee`, Python 3.11.18, Windows 10 (i7-11370H, CPU). `faster-whisper` is not installed
+  here: no live recognition, microphone, Windows/eSpeak voice or Ollama call was exercised; engines are mocked.
+
+## Merge resolution
+
+- `PROGRESS.md`, `work/WORKBOARD.md`: both sides' entries kept.
+- `docs/project/ARCHITECTURE.md`, `docs/zh-TW/ARCHITECTURE.md`: Part A's `index_photo`/`index_video` row and eval
+  list kept, Part B's implemented voice rows kept; "voice integration pending" and "on `part-b/voice`" removed.
+- `src/findsee/mode1/ui.py`: Part A's empty-photo message kept with Part B's extra voice outputs.
+
+## Review findings (review `PRR_kwDOV1Kv-88AAAABeF89sw`, 2026-12-12)
+
+1. **Test-split access (high).** `eval/eval_voice.py` refuses `--split test` before reading the manifest, with or
+   without `--write-record`. The manifest now hashes every row (both splits) and refuses a repeated audio digest, so
+   a copy under another name or session cannot sit in both splits. Tests: `tests/eval/test_eval_voice.py`.
+2. **Evaluation isolation (high).** Each run uses a fresh store in a temporary folder under `work/tmp/`
+   (`FINDSEE_DATA_DIR` set and restored), seeded with the committed Part A fixture
+   `tests/fixtures/mode1/lastseen_demo.json` (Wikimedia Commons photos, annotation boxes as score-1.0 sightings) and
+   a fixed clock. The operator store is never opened or pruned; a vision model only sees fixture crops. New metrics:
+   `location_accuracy` (answered room = newest fixture room of the expected item), `lookup_hits`, `lookup_misses`;
+   the record adds the fixture script and annotation SHA-256. Test: an expired sentinel in the operator store
+   survives a run, and the caller's `FINDSEE_DATA_DIR` is restored.
+3. **Stale voice output (medium).** The demo scene, detailed photo, video upload and history browsing now clear the
+   transcript, the spoken answer and the voice status, as the photo upload already did. Test:
+   `tests/mode1/test_voice_ui.py::test_indexing_actions_clear_the_previous_voice_answer`.
+4. **Vision configuration (medium).** `findsee.voice.describe.check_vision_model` rejects empty, `cloud`, `/` and
+   `@` tags; `python -m findsee.mode1` calls it before the detector, store or camera, `VoiceBackend` before
+   pruning, the evaluator before the manifest. A failing local service still returns the metadata answer and logs
+   only the exception class. Tests: `tests/voice/test_voice_startup.py`.
+5. **Setup and evidence (medium).** `docs/project/ENVIRONMENT.md` and its zh-TW mirror gain a "Part B voice
+   search" section (requirements, model folder, Windows zh-TW SAPI / eSpeak NG, cloud-disabled Ollama via
+   `OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud`, CLI flags) linking `docs/zh-TW/PART_B_VOICE.md`; the guide and the
+   document indexes are updated. Timing stays labelled WAV-ready; time to audible start still needs a browser
+   measurement (WORK_SPLIT B).
+
+Smaller points: stage comments in the evaluation loop; the voice callback logs transcription and synthesis failures
+by exception class only (no transcript, room or path). Part B Python files converted to 7-bit ASCII with `\uXXXX`
+escapes (prompt text verified identical). The metadata answer for uploaded photos says 上傳 (upload), matching the
+Part A UI wording.
+
+## Verification
+
+- Full suite: 1552 passed, 1 skipped (local YOLO-World/CLIP test), 6 subtests.
+- Slim CI simulation (torch, ultralytics, clip, paddle hidden): 1551 passed, 2 skipped.
+- `ruff check --select E9,F63,F7,F82 .` clean; CI unit tests OK; `git diff --check` clean.
+- Real HTTP start: `ci/serve_check.py -- python -m findsee.mode1 --voice --port 8871` ok (122 components, 5.2 s);
+  offline demo ok (55 components).
+
+## Not verified / rollback
+
+- Live faster-whisper, SAPI/eSpeak output, Ollama and the browser microphone; no consented recordings exist yet.
+- Roll back at runtime by omitting `--voice`; the text path is unchanged.
