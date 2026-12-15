@@ -360,7 +360,8 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     """One responsive layout: a phone media query in the launch CSS, and min_width on the key columns."""
     css = app_main.RESPONSIVE_CSS
-    assert "@media (max-width: 700px)" in css
+    # Narrow windows OR any portrait window (height >= width) get the single-column phone layout.
+    assert "@media (max-width: 700px), (orientation: portrait)" in css
     assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: wrap" in css
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
