@@ -39,6 +39,10 @@ class VoiceBackend(LocalBackend):
         """Recognize a local recording using the configured Whisper weights."""
         return transcribe(audio_path, model_dir=self.model_dir)
 
+    def transcribe_command(self, audio_path: Path | str) -> Transcript:
+        """Use the same local weights with magnifier vocabulary and no image or OCR context."""
+        return transcribe(audio_path, model_dir=self.model_dir, magnifier=True)
+
     def parse_query(self, text: str) -> Query:
         """Accept both scripts commonly emitted by Chinese speech recognition."""
         return parse_query(text)
