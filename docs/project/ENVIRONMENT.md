@@ -29,7 +29,7 @@ existing files: `python scripts/fetch_mode1_weights.py --check` (without `--chec
 
 ## Part B voice search (optional)
 
-Running `python -m findsee.app --voice` adds a microphone, the recognized text and a spoken
+Running `python -m findsee.app --voice` adds a microphone, a transcript (語音辨識結果（你說的話）) and a spoken
 answer to the Mode 1 tab. Without `--voice` nothing below is needed. Step-by-step guide (Traditional Chinese):
 [Part B voice search](../zh-TW/PART_B_VOICE.md). On Windows 10, conda `findsee` (Python 3.11.18),
 faster-whisper 1.2.1 (CTranslate2 4.9.3) recognized a synthetic WAV uploaded in Gradio and Microsoft Hanhan
@@ -54,6 +54,12 @@ python -m findsee.app --voice --port 8860
 Open <http://127.0.0.1:8860>, load the demo scene (載入示範場景), leave the question blank and choose
 **Upload file** under the microphone. Select a synthetic Mandarin WAV and click 查詢位置. The first query
 loads the model. If the browser reports no microphone, file upload still works. Typed text takes priority.
+
+In Mode 2, record or upload one command and click 執行語音指令. Try 載入示範藥袋 (load sample),
+放大三倍 (3× zoom), then 看清楚 (enhance). Adjustments use the same steps and limits as the sliders.
+Increasing or decreasing yellow compensation also selects the color compensation display.
+**Voice control never runs OCR or reads image, medication or OCR text aloud.** It speaks only control
+confirmations and fixed prompts. The separate OCR button displays text on screen.
 
 For custom weights or optional vision use `python -m findsee.mode1 --voice` with `--whisper-model <folder>`
 or `--vision-model <tag>`. Only this entry point accepts those two options. The vision tag

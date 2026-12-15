@@ -20,7 +20,9 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 ## Part B 語音找物（選用）
 
-語音找物需另行開啟：執行 `python -m findsee.app --voice` 後，模式一分頁會多出麥克風、辨識文字與語音回答。不加 `--voice` 時不需要以下任何項目。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
+語音找物需另行開啟：執行 `python -m findsee.app --voice` 後，模式一分頁會多出麥克風、「語音辨識結果（你說的話）」與語音回答。不加 `--voice` 時不需要以下任何項目。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
+
+模式二可用語音調整控制項、載入示範藥袋或增強影像。一次說一個指令，再按「執行語音指令」。只會播報操作確認與固定提示，絕不朗讀 OCR 結果、藥袋或影像中的文字。
 
 | 項目 | 安裝內容 | 說明 |
 |---|---|---|

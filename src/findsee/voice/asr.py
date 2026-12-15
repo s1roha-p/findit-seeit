@@ -29,7 +29,8 @@ def _load_model(model_dir: Path):
     return WhisperModel(str(model_dir), device="cpu", compute_type="int8", local_files_only=True)
 
 
-def transcribe(audio_path: Path | str, language: str = "zh", *, model_dir: Path = DEFAULT_MODEL) -> Transcript:
+def transcribe(audio_path: Path | str, language: str = "zh", *, model_dir: Path = DEFAULT_MODEL,
+               magnifier: bool = False) -> Transcript:
     """Decode supported audio formats and report the input duration and wall-clock ASR time."""
     audio = Path(audio_path)
     if not audio.is_file():
@@ -41,7 +42,10 @@ def transcribe(audio_path: Path | str, language: str = "zh", *, model_dir: Path 
     with _MODEL_LOCK:
         model = _load_model(Path(model_dir).resolve())
         try:
-            segments, info = model.transcribe(str(audio), language=language, vad_filter=True, initial_prompt=_PROMPT)
+            # Keep household item hints out of magnifier commands. Never prompt with OCR or medicine text.
+            prompt = ("\u667a\u6167\u653e\u5927\u93e1\u3002\u767d\u5167\u969c\u3001\u9ec3\u6591\u90e8\u75c5\u8b8a\u3001\u653e\u5927\u3001\u7e2e\u5c0f\u3001\u5c0d\u6bd4\u5ea6\u3001\u92b3\u5229\u3001\u6e1b\u9ec3\u88dc\u511f\u3001\u53bb\u96dc\u8a0a\u3001\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a\u3001\u8f09\u5165\u793a\u7bc4\u85e5\u888b\u3001\u589e\u5f37\u5f71\u50cf\u3002"
+                      if magnifier else _PROMPT)
+            segments, info = model.transcribe(str(audio), language=language, vad_filter=True, initial_prompt=prompt)
             # Iterating the lazy segments performs inference, so it belongs inside the timer and lock.
             transcript = "".join(segment.text for segment in segments).strip()
         except (OSError, ValueError, RuntimeError):

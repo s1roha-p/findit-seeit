@@ -192,6 +192,9 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
     initial_quick: tuple[str, ...] = quick_items.load()
     # Only a voice-enabled backend supplies speech output. Keep the demo and text-only UI intact.
     synthesize_audio = getattr(active_controller.backend, "synthesize_audio", None)
+    # Only the local voice backend provides both command recognition and offline confirmation.
+    transcribe_command = getattr(active_controller.backend, "transcribe_command", None)
+    voice_controls = callable(transcribe_command) and callable(synthesize_audio) and not active_controller.is_stub
 
     # Build top-level Gradio 6 Blocks container with bounded cache retention (A-014).
     # Never pass theme= or css= to gr.Blocks in Gradio 6; analytics_enabled=False prevents telemetry.
@@ -380,7 +383,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 # window instead of squeezing.
                 with gr.Row(elem_id="mode2-settings"):
                     # Narrow left column: the base preset radio, then the enhance and OCR buttons below it.
-                    with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
+                    with gr.Column(scale=1, min_width=320 if voice_controls else 240, elem_id="mode2-preset-column"):
                         mode2_preset_radio = gr.Radio(
                             # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
                             label="\u8996\u89ba\u6a21\u5f0f (Preset)",
@@ -398,6 +401,16 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                                 "\u8fa8\u8b58\u6587\u5b57 (OCR)",
                                 variant="secondary",
                             )
+                        if voice_controls:
+                            # Keep the controls in this column on desktop and stacked above tuning on phones.
+                            gr.Markdown("**\u8a9e\u97f3\u63a7\u5236**\u3000\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002")
+                            command_audio = gr.Audio(
+                                label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
+                                interactive=True, elem_id="mode2-command",
+                            )
+                            command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4")
+                            command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False)
+                            command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=True, interactive=False)
                     # Wider right column: the six Mode 2 tuning controls matching Preset fields, grouped in the
                     # same two rows as before (moved only; objects, labels, ranges, defaults, handlers unchanged).
                     # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
@@ -895,7 +908,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 inputs=[mode2_source_image],
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
             )
-        mode2_preset_radio.change(
+        # Only manual selections need a reset. Voice preset commands return all six values together.
+        mode2_preset_radio.input(
             fn=_on_preset_change,
             inputs=[mode2_preset_radio],
             outputs=[
@@ -918,6 +932,73 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             mode2_denoise,
             mode2_blue_gain,
         ]
+        if voice_controls:
+            from dataclasses import replace  # Preserve the base preset key and the current slider overrides.
+
+            from findsee.voice.mode2_commands import HELP, apply_command, parse_command
+
+            def _on_magnifier_command(path, source, preset, zoom, contrast, sharpen, display, denoise, gain):
+                """Apply one command and speak only allowlisted feedback. Never read OCR or medicine text aloud.
+
+                The output dictionary leaves unrelated controls untouched. No OCR textbox, result status or
+                transcript is a speech input, and enhancement always uses the no-OCR callback.
+                """
+                updates = {}  # Gradio skips outputs absent from this mapping, including unrelated image state.
+                try:
+                    # Decode once. An empty input or an unknown utterance gets the same fixed spoken help.
+                    command = parse_command(transcribe_command(path).text) if path else None
+                except (OSError, ImportError, RuntimeError, ValueError) as exc:
+                    _LOGGER.warning("Magnifier transcription failed (%s)", type(exc).__name__)
+                    command = None
+                    reply = "\u7121\u6cd5\u8fa8\u8b58\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u97f3\u6a94\u6216\u672c\u6a5f\u8a9e\u97f3\u6a21\u578b\u3002"
+                else:
+                    reply = HELP
+                if command is not None:
+                    updates[command_audio] = None  # Ready for the next recording after a recognized operation.
+                    if command.action == "sample":
+                        # Clear any previous OCR and preview exactly as the manual sample button does.
+                        image, _, _, status = _on_load_sample()
+                        updates.update({mode2_source_image: image, mode2_enhanced_image: None,
+                                        mode2_ocr_output: "", mode2_status: status})
+                        reply = "\u5df2\u8f09\u5165\u793a\u7bc4\u5f71\u50cf\u3002"
+                    elif command.action == "enhance":
+                        # Discard even an unexpected OCR payload. Never pass image-derived strings to TTS.
+                        image, _, status = _on_enhance_mode2(
+                            source, preset, zoom, contrast, sharpen, display, denoise, gain,
+                        )
+                        updates.update({mode2_enhanced_image: image, mode2_ocr_output: "", mode2_status: status})
+                        if source is None:
+                            reply = "\u8acb\u5148\u4e0a\u50b3\u5f71\u50cf\u6216\u8f09\u5165\u793a\u7bc4\u5f71\u50cf\u3002"
+                        else:
+                            reply = "\u5df2\u589e\u5f37\u5f71\u50cf\u3002" if image is not None else "\u5f71\u50cf\u8655\u7406\u5931\u6557\uff0c\u8acb\u518d\u8a66\u4e00\u6b21\u3002"
+                    else:
+                        # Read current values on every click, including manual edits since the last command.
+                        current = replace(get_preset(preset), zoom=zoom, clahe_clip=contrast, sharpen_amount=sharpen,
+                                          display=display, denoise=denoise, blue_gain=gain)
+                        changed, reply = apply_command(command, current)
+                        # Only change the affected widgets. A preset reset can change all seven of them.
+                        for widget, field in zip(mode2_inputs[1:], (
+                            "name", "zoom", "clahe_clip", "sharpen_amount", "display", "denoise", "blue_gain",
+                        ), strict=True):
+                            if getattr(current, field) != getattr(changed, field):
+                                updates[widget] = getattr(changed, field)
+                try:
+                    updates[command_reply] = synthesize_audio(reply)  # Fixed phrases and bounded values only.
+                except (OSError, RuntimeError, ValueError, wave.Error, EOFError) as exc:
+                    _LOGGER.warning("Magnifier synthesis failed (%s)", type(exc).__name__)
+                    updates[command_reply] = None  # Never replay stale feedback on a synthesis failure.
+                    reply += "\u7121\u6cd5\u64ad\u653e\u8a9e\u97f3\u3002"
+                updates[command_status] = reply
+                return updates
+
+            # Keep this UI-only listener private. Neither raw OCR nor the result status is an input.
+            command_button.click(
+                fn=_on_magnifier_command, inputs=[command_audio, *mode2_inputs],
+                outputs=[command_status, command_reply, command_audio, *mode2_inputs,
+                         mode2_enhanced_image, mode2_ocr_output, mode2_status],
+                api_visibility="private", trigger_mode="once", show_progress="minimal",
+            )
+
         # The action buttons now sit at the top of the tab, far from the results: scroll_to_output=True asks
         # the browser to scroll to the event's result when it finishes (user request 2026-12-15). Gradio is
         # expected to scroll to the event's first output - the enhanced image for both buttons (outputs kept
