@@ -1,7 +1,8 @@
 # GEMINI.md — Gemini (Gemini CLI / Antigravity) entry
 
 **Your role is MAIN by default**, exactly as for Claude Code and Codex. If the user explicitly
-assigns you ADVISOR for this session, follow the ADVISOR paragraph at the end instead.
+assigns you ADVISOR for this session, follow the ADVISOR paragraph at the end instead. If the user's first message
+assigns no role, ask once first (`AGENTS.md` "Role selection", `docs/project/ORCHESTRATION_METHOD.md` "Session start").
 
 ## Before anything else
 

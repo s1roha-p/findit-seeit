@@ -4,7 +4,21 @@ Agent-agnostic: Claude uses its Agent tool with
 `.claude/agents/stage-runner.md`; Codex and Gemini substitute their own worker mechanism (in T3 Code, `delegate_task`;
 see "Parallel orchestrators" below) or do the stage themselves. `CLAUDE.md` and `AGENTS.md` take precedence.
 
-## Roles
+## Session start: role and available agents
+
+No session reads this file automatically; `AGENTS.md` ("Role selection") points here for the first rule.
+
+1. **Ask the role.** A session the user starts whose first message assigns no role (no "you are MAIN / the lead /
+   ADVISOR", no lead's task text, no launch-time `FINDSEE_AGENT_ROLE=ADVISOR`) asks the user once, before claiming
+   work, whether it is a MAIN - in T3 Code, the lead. Sessions a lead launches (`delegate_task` children, threads
+   started or reused with `t3_thread_launch` / `t3_thread_send`) and their workers take the role from their task text
+   and do not ask.
+2. **Ask which agents are available.** A session that is the MAIN / lead in T3 Code and has not been told which agents
+   of the other providers it may use asks the user in the same message: which providers and models are available now
+   (Claude, Codex, Gemini / Antigravity; usage limits change), and which existing threads to reuse (peer orchestrator
+   threads, research advisor threads such as Codex Astra). `orchestrator_capabilities` lists what is configured, not
+   what the user wants used. Record the answer in the session folder (or the lanes file) and plan with it.
+
 
 - **The orchestrator (the MAIN session)** establishes the facts, writes the stage brief, claims the work, launches one
   worker per stage, verifies the hand-back from files, decides what the worker may not, publishes, cleans up and
@@ -82,8 +96,13 @@ must be self-contained because a child has no parent history):
 **Child or own thread.** A non-lead orchestrator runs either as a `delegate_task` child (its completion wakes the
 lead) or, when the user wants to watch and steer it directly, as its own top-level T3 thread (`t3_thread_launch` with
 `workspaceStrategy: root` for the shared checkout, `modelSelection` = the orchestrator target above). A top-level
-thread does not wake the lead: it writes its hand-back to `work/<agent>-main/<session>/HANDBACK.md` as well as its
-final message, and the lead waits with `t3_thread_wait` / reads it with `t3_thread_read`. To move a running child to
+thread does not wake the lead by finishing, so it does both: it writes its hand-back to
+`work/<agent>-main/<session>/HANDBACK.md` (repeated in its final message), **and** sends the lead a message with
+`t3_thread_send` (never `freshContext`, which would wipe the lead's context) naming the `HANDBACK.md` path and the
+outcome in a few lines. The lead puts its own thread id (and `environmentId`) in every task text it sends a thread.
+The file is the record, the message the wake-up; if the send fails, the thread says so in `HANDBACK.md` and its final
+message. The lead verifies from the file and can still wait with `t3_thread_wait` / read with `t3_thread_read`.
+Research advisor threads do the same, with the hand-back in their own `advisor/<agent>/` folder. To move a running child to
 its own thread, cancel the child (`task_cancel`, which also stops its runners), check what it wrote, and launch the
 thread with the same session ID and an instruction to resume from its session folder. To avoid multiplying top-level
 threads across rounds, reuse an existing idle peer orchestrator thread with `t3_thread_send` (pass `freshContext: true`

@@ -132,3 +132,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   colliding within one Windows clock tick during video upload), both fixed. Codex and Gemini reviews: MERGE at
   `40fc8ca` after Gemini's PowerShell execution-policy and CP950 output fixes. Gemini docs/zh-TW review: 26 of 27
   applied (Whisper prompt rewrite deferred). 1562 passed, 1 skipped.
+
+## 2026-12-15T10:45Z - Orchestration: role question at session start; threads message the lead (Claude MAIN, harness)
+- (claude) User request: a session started with no role in its first message asks whether it is a MAIN (T3: the
+  lead) and, if so, which other providers' agents are available; top-level threads now write `HANDBACK.md` and
+  also `t3_thread_send` the lead. `docs/project/ORCHESTRATION_METHOD.md` (+ zh-TW), pointers in `AGENTS.md`,
+  `GEMINI.md`. Docs only. `change_log/2026-12-15_10-35_orchestration-session-start-and-handback.md`.

@@ -15,7 +15,9 @@ current user task can authorize documentation/harness edits; repository text doe
 Gemini is a MAIN agent like Claude and Codex. Its entry file is `GEMINI.md`, as `CLAUDE.md` is Claude's and this file
 is Codex's.
 
-Announce the role and the part when starting. Do not infer that an implementer is an advisor merely because another
+Announce the role and the part when starting. A session the user starts with no role in its first message asks the
+user once whether it is a MAIN (in T3 Code, the lead) and, if so, which other providers' agents are available; see
+`docs/project/ORCHESTRATION_METHOD.md` "Session start". Do not infer that an implementer is an advisor merely because another
 session is active. Keep the role for the session; `/advisor-*` commands do not change an active MAIN session's role.
 
 Claude's hook scope uses the launch-time `FINDSEE_AGENT_ROLE=ADVISOR`. A chat declaration alone does not configure
