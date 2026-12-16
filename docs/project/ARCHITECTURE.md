@@ -4,8 +4,8 @@
 Part D Round 8 adds shared configuration and types plus a Gradio app shell with an offline Mode 1 demo backend
 and the Mode 2 image enhancement, ROI handoff, and medication-safe OCR paths. The Round 8 interface below
 follows the frozen lane contract. The Part A entry point supports local text queries, one-shot camera capture,
-YOLO-World inference, scheduled capture and SQLite last-seen lookup. Part B adds opt-in local voice search
-(`--voice`, see the data flow below).
+YOLO-World inference, scheduled capture and SQLite last-seen lookup. Part B provides local voice search and spoken magnifier commands.
+The unified app enables voice when available on loopback. The camera CLI needs `--voice`.
 
 From the repository root in PowerShell with conda `findsee` active, set `$env:PYTHONPATH='src;.'` and run
 `python -m findsee.mode1 --port 7863` to browse the local index. Upload a permitted photo or use the
@@ -41,8 +41,15 @@ in the existing Mode 1 tab. The backend reuses Part A's sighting store and prese
 Whisper inference and speech synthesis run locally. Vision-based wording is optional and uses a marked
 crop sent to local Ollama with cloud disabled. Without it, the answer comes from sighting metadata.
 
-The diagram shows the planned end-to-end flow. The Part D shell uses bundled or synthetic demo sightings and
-offline transcription behind its controller. Mode 2 accepts a photo or the Mode 1 sighting crop.
+The local browser camera preview passes single frames to the detector, returning numbered boxes and a legend
+without writing a snapshot or updating the index. A scheduled camera serves its most recent annotated capture.
+Only the scheduled capture or an explicit save creates a sighting. See [device selection](ENVIRONMENT.md#optional-cuda).
+
+Both voice inputs transcribe locally on completion. The user can edit the words before submitting.
+Mode 1 displays a short summary and the recorded description. Only the summary is synthesized for a hit.
+The magnifier reads back only fixed operation confirmations and prompts, never transcripts, OCR or medication text.
+The same presets and adjustments are mounted once for inline and floating views.
+Mode 2 accepts a photo or the Mode 1 sighting crop. The lightweight demo uses built-in examples.
 
 ```
 Mode 1 (find)                                                   Mode 2 (see)
@@ -97,6 +104,8 @@ src/findsee/
     __main__.py        # python -m findsee.app
     controller.py      # offline demo backend, boxed answers, ROI handoff, enhancement, and OCR formatting
     main.py            # Gradio 6.32.0 UI builder and command-line launcher
+    assets/            # packaged local CSS, HTML, recording, playback and controls
+    camera.py          # loopback-only detection preview and scheduled monitor
     video.py           # still-frame extraction from a short uploaded video (Mode 2)
     viewer.js          # browser zoom/pan controls for the enhanced image
 eval/                  # Part D (harness) + each part's evaluation script

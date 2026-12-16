@@ -184,3 +184,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   「快速查詢」 list beside 查詢位置; Mode 2's six tuning controls hide behind 「⚙ 設定」 at the end of the preset row;
   「管理上傳的照片」 previews the selected uploads (up to 12). 1700 passed, 1 skipped (Windows, conda findsee).
   Not visually verified. `change_log/2026-12-15_19-36_part-d-voice-default-quick-list-gear-preview.md`.
+
+## 2026-12-16T16:17Z - Responsive search and magnifier (Codex MAIN, part D)
+- (codex) Both tabs have editable speech input, compact replay and global preferences. Camera preview, floating
+  controls and optional CUDA on `part-d/elder-friendly-ui` (app f0c80b9). Windows conda findsee, 1769 tests and
+  6 subtests passed. E0 `20261216T161100Z_D_voice-ui`, synthetic browser input only. Team review pending.
+  See `change_log/2026-12-16_14-25_part-d-elder-friendly-ui.md`.

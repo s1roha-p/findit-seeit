@@ -18,15 +18,39 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 兩個不納入 git 的權重檔（`models/yolov8s-worldv2.pt` 取自 Ultralytics v8.4.0 版本，`models/clip/ViT-B-32.pt` 取自 CLIP 官方模型庫，共約 380 MB）會在 `python -m findsee.app` 第一次啟動時自動下載，且只有 SHA-256 與 `change_log/2026-12-12_14-47_part-a-mode1.md` 相符才會使用（`src/findsee/mode1/weights.py`）。攝影機 CLI 與評估程式不會自動下載。檢查套件並驗證既有檔案：`python scripts/fetch_mode1_weights.py --check`（不加 `--check` 時也會下載缺少的權重）。
 
+## 選用 CUDA 加速
+
+一般安裝與評估預設使用 CPU。已完成安裝的電腦可用 `python start.py --device auto` 優先使用 NVIDIA GPU。
+`--device cuda` 要求本機物品偵測器使用 CUDA，會先檢查 torch、torchvision 和 GPU 非極大值抑制運算。
+兩個選項都讓語音辨識和文字辨識各自判斷能否使用 GPU，不支援時仍可用 CPU。輕量示範不載入物品偵測器。
+
+本次在 Windows 10、Python 3.11、RTX 3060 Laptop（驅動程式 621.01）上實測。已完成基本安裝後，在專案根目錄、
+已啟用的 `findsee` 環境中執行以下選用指令。首次安裝時請使用空的目標資料夾。這兩個套件只放在專案忽略的目錄，
+啟動器不會自動安裝，也不會替換環境中的 CPU 版本。
+
+```powershell
+python -m pip --isolated install --disable-pip-version-check --no-deps --no-cache-dir --only-binary=:all: --target .cache/findsee-cu130 --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130 torchvision==0.29.1+cu130 --timeout 120 --retries 3 --progress-bar off
+python start.py --device cuda --port 8860
+```
+
+只有帶上述 GPU 選項啟動的應用程式會使用這個目錄。省略選項或用 `--device cpu` 就會使用原本環境。
+直接執行模組時，請只在該程序的 `PYTHONPATH` 中於 `src` 和專案根目錄後加入 `.cache/findsee-cu130`。
+攝影機指令也接受相同選項。已在 GPU 上驗證 YOLO-World、CLIP 及 Whisper 的合成語音辨識。原有的 PaddlePaddle 3.3.1
+只支援 CPU，未更動顯示卡驅動程式。
+
 ## Part B 語音找物（選用）
 
-只要已安裝以下套件與模型（`python start.py` 會自動安裝），`python -m findsee.app` 的模式一分頁就會多出麥克風、「語音辨識結果（你說的話）」與語音回答，模式二也能用語音下指令。缺少它們或加上 `--no-voice` 時，應用程式只用文字執行並顯示原因。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
+兩個分頁預設只顯示「語音輸入」。按一次開始，再按一次停止。辨識後可先修改文字，再按「查詢位置」或「執行語音指令」。
+要測試合成語音檔，請到「全域設定」勾選「顯示語音檔上傳選項」。自動播放也可在這裡切換，兩項偏好都由瀏覽器記住。
+找東西只念簡短地點，原本的時間說明留在畫面上。智慧放大鏡只念操作確認，不朗讀藥袋或辨識文字。
+
+只要已安裝以下套件與模型（`python start.py` 會自動安裝），`python -m findsee.app` 的「找東西」分頁就會多出麥克風、「語音辨識結果（你說的話）」與語音回答，模式二也能用語音下指令。缺少它們或加上 `--no-voice` 時，應用程式只用文字執行並顯示原因。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
 
 模式二可用語音調整控制項、載入示範藥袋或增強影像。一次說一個指令，再按「執行語音指令」。只會播報操作確認與固定提示，絕不朗讀 OCR 結果、藥袋或影像中的文字。
 
 | 項目 | 安裝內容 | 說明 |
 |---|---|---|
-| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 使用 CPU 與 int8，第一次語音提問時才載入 |
+| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 預設使用 CPU 與 int8，可選 CUDA，首次收到語音時載入 |
 | Whisper 模型 | `Systran/faster-whisper-small`（已是 CTranslate2 格式），放在 `models/faster-whisper-small/` | 須含 `model.bin` 與 `tokenizer.json`；以 `local_files_only=True` 載入，執行時不連線查詢模型庫；其他資料夾用 `--whisper-model` 指定 |
 | 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其華語（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
 | 相對位置描述 | 選用：本機 Ollama 加上支援圖片的模型，並以停用雲端功能的方式啟動 | `--vision-model <本機模型名稱>`，詳見下文 |
@@ -105,5 +129,5 @@ pip install -r requirements.txt
 
 | 組員 / 部分 | 作業系統（OS） | CPU | GPU（VRAM） | 環境形式 | Python | 驗證日期 |
 |---|---|---|---|---|---|---|
-| *待定（TBD）* / A, C, D（開發用筆電；D7 尚待決定） | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics（啟用中）；NVIDIA GeForce RTX 3060 Laptop GPU（已偵測，PnP 狀態 Unknown / `nvidia-smi` 權限遭拒，VRAM 未驗證；目前皆為 CPU-only 執行） | conda `findsee`（`requirements.txt`：`numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`；Part A：`torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP） | 3.11.18 | 2026-12-14（`part-a/mode1` 測試 `1531 passed, 1 skipped`）；Part A CPU 偵測器 2026-12-12；`gradio==6.32.0` 2026-12-01 |
+| *待定（TBD）* / A, C, D（開發用筆電；D7 尚待決定） | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics（啟用中）；NVIDIA GeForce RTX 3060 Laptop GPU（6144 MiB，驅動程式 621.01，2026-12-16 以獨立套件驗證 CUDA） | conda `findsee`（`requirements.txt`：`numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`；Part A：`torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP） | 3.11.18 | 2026-12-14（`part-a/mode1` 測試 `1531 passed, 1 skipped`）；Part A CPU 偵測器 2026-12-12；`gradio==6.32.0` 2026-12-01 |
 | *其他組員待定（TBD）* | | | | | | |

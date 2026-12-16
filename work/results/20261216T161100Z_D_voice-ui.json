@@ -1,0 +1,47 @@
+{
+  "id": "20261216T161100Z_D_voice-ui",
+  "part": "D",
+  "tier": "E0",
+  "git_commit": "f0c80b9d2b03d292642fbff0e3bfa7d0a824f3df+dirty",
+  "machine": "Windows 10 Home 19045, Intel Core i7-11370H, NVIDIA GeForce RTX 3060 Laptop 6144 MiB, driver 621.01",
+  "environment": "conda findsee, Python 3.11.18, Gradio 6.32.0, faster-whisper 1.2.1, CTranslate2 4.9.3, Microsoft Hanhan Desktop zh-TW, isolated torch 2.14.1+cu130 and torchvision 0.29.1+cu130",
+  "dataset": {
+    "manifest": null,
+    "manifest_sha256": null,
+    "manifest_git_blob": null,
+    "split": "synthetic",
+    "n": 2,
+    "description": "One synthesized search question and one synthesized magnifier command. No corpus manifest or people. Both WAVs supplied as synthetic browser microphone streams."
+  },
+  "config": {
+    "browser": "T3 Code browser, 390 x 844 CSS pixels",
+    "mode1": "local",
+    "device": "cuda",
+    "voice": true,
+    "asr": "local faster-whisper-small",
+    "camera": false,
+    "vlm": false,
+    "autoplay": "off for edited command replay check, restored to on",
+    "audio_upload": false
+  },
+  "metrics": {
+    "question_filled": true,
+    "command_filled": true,
+    "recorder_height_observed_px": [
+      56
+    ],
+    "edited_command_zoom": 4,
+    "autoplay_off_kept_confirmation_paused": true,
+    "manual_playback_started": true,
+    "cer": null,
+    "latency_ms": null
+  },
+  "runs": 1,
+  "limitations": "One integration check. Timing and CER were not evaluated. No real microphone, phone hardware, elder speech, medication text or test split. The source matched the named commit, with documentation and session files still in progress.",
+  "command": "conda run -n findsee --no-capture-output python -c \"import sys,start;sys.exit(start.launch(sys.executable,['--port','8872','--device','cuda','--voice']))\"",
+  "procedure": [
+    "Use a clean test runtime, the local Whisper model, and synthesized Mandarin for the two browser inputs. Observe the recorder with ResizeObserver.",
+    "Stop the first recording. The search box reads 手機在哪裡? before any search.",
+    "Stop the second recording. The command field reads 放大三倍。 and the zoom remains 2. Disable autoplay and edit to 放大四倍. Press 執行語音指令. Verify zoom 4 and the short spoken confirmation available for manual replay. Restore the playback setting."
+  ]
+}
