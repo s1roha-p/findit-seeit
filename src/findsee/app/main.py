@@ -1167,9 +1167,9 @@ def _build_parser() -> argparse.ArgumentParser:
     # Temporary team demo default (user decision 2026-12-13). Direct builders stay offline.
     parser.add_argument("--mode1", choices=("demo", "local"), default="local",
                         help="Local photo/video detection (default) or offline examples without weights (demo)")
-    # Keep classroom machines CPU-only unless requested. Each optional engine has its own CUDA runtime.
-    parser.add_argument("--device", choices=("cpu", "auto", "cuda"), default="cpu",
-                        help="Local detector: CPU (default), prefer CUDA (auto), or require CUDA (cuda). "
+    # Each local engine checks its own CUDA runtime. CPU is still available as an explicit override.
+    parser.add_argument("--device", choices=("cpu", "auto", "cuda"), default="auto",
+                        help="Local detector: prefer CUDA with CPU fallback (default), force cpu, or require cuda. "
                              "Both GPU options let speech and OCR choose their own supported device.")
     # Medium is an opt-in CPU tradeoff. The demo backend never loads either model.
     parser.add_argument("--mode1-model", choices=("small", "medium"), default="small",
@@ -1247,8 +1247,12 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         prompts = args.mode1_prompts or ("synonyms" if ranking == "fused" else "single")
         if args.share:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
+        from findsee.accelerator import enable_local_cuda
         from findsee.mode1.detect import CudaUnavailableError, Detector
         from findsee.mode1.memory import MemoryStore
+
+        if argv is None:  # Only CLI entry points may alter the importing process's package search path.
+            enable_local_cuda(args.device)
 
         # Preflight both weights before opening the store. Never substitute demo answers on failure.
         # Missing weights are downloaded once on the first start (SHA-256 verified, findsee.mode1.weights;

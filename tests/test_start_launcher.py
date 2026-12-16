@@ -297,11 +297,12 @@ def test_setup_command_does_not_launch(isolated, monkeypatch):
 
 
 @pytest.mark.parametrize("flags,enabled", [
-    ([], False), (["--device", "cuda"], True), (["--device=auto"], True),
+    ([], True), (["--device", "cuda"], True), (["--device=auto"], True),
+    (["--device=cpu"], False), (["--mode1", "demo"], False),
     (["--device=cuda", "--device", "cpu"], False),
 ])
-def test_local_cuda_pair_is_explicit_and_child_only(tmp_path, monkeypatch, flags, enabled):
-    """Only a complete, opted-in torch pair precedes inherited paths in the child process."""
+def test_local_cuda_pair_is_automatic_and_child_only(tmp_path, monkeypatch, flags, enabled):
+    """Prefer a complete local torch pair unless the last flag forces CPU or the app uses demo mode."""
     monkeypatch.setattr(start, "ROOT", tmp_path)
     monkeypatch.setenv("PYTHONPATH", "inherited")
     overlay = tmp_path / ".cache" / "findsee-cu130"
@@ -320,6 +321,26 @@ def test_local_cuda_pair_is_explicit_and_child_only(tmp_path, monkeypatch, flags
 
     assert start.launch("python", flags, call=check_child) == 0
     assert os.environ["PYTHONPATH"] == "inherited"
+
+
+def test_direct_cli_cuda_pair_is_optional_and_idempotent(tmp_path, monkeypatch):
+    """A direct module can use the same pair without adding duplicate paths or importing torch."""
+    from findsee import accelerator  # Real discovery with a temporary source tree and mock wheels.
+
+    monkeypatch.setattr(accelerator, "__file__", str(tmp_path / "src" / "findsee" / "accelerator.py"))
+    monkeypatch.setattr(accelerator.sys, "path", ["entry", "packages"])  # Isolate any process-wide edits.
+    (tmp_path / "start.py").touch()
+    overlay = tmp_path / ".cache" / "findsee-cu130"
+    for package in ("torch", "torchvision"):
+        accelerator.enable_local_cuda("auto")  # Missing and partial installations preserve the CPU path.
+        assert accelerator.sys.path == ["entry", "packages"]
+        (overlay / package).mkdir(parents=True)
+        (overlay / package / "__init__.py").touch()
+    accelerator.enable_local_cuda("cpu")
+    assert accelerator.sys.path == ["entry", "packages"]
+    accelerator.enable_local_cuda("auto")
+    accelerator.enable_local_cuda("cuda")
+    assert accelerator.sys.path == ["entry", str(overlay), "packages"]
 
 
 def test_current_record_launches_directly(tmp_path, monkeypatch, capsys):

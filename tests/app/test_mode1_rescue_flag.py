@@ -22,6 +22,8 @@ def detector(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
     monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))  # Never touch real sightings.
     monkeypatch.setattr(gr.Blocks, "launch", pytest.fail)  # --no-launch must not start a server.
     factory = Mock()  # Records constructor keyword arguments.
+    factory.return_value.device = "cuda"  # Deterministic successful probe for the startup summary.
+    factory.return_value.device_reason = None
     monkeypatch.setattr(detect, "Detector", factory)
     return factory
 
@@ -69,9 +71,33 @@ def test_browser_gpu_does_not_open_camera(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(cli, "Detector", factory)
     monkeypatch.setattr(cli, "launch_app", launch)
     monkeypatch.setattr(cli.LocalBackend, "capture_once", lambda *args: pytest.fail("camera opened"))
-    assert cli.main(["--device", "auto"]) == 0
-    factory.assert_called_once_with(device="auto")
+    assert cli.main(["--device", "cuda"]) == 0
+    factory.assert_called_once_with(device="cuda")
     assert launch.call_args.kwargs["controller"].backend._detector is factory.return_value
+
+
+@pytest.mark.parametrize("flags", [[], ["--voice"], ["--device", "cpu"]])
+def test_browser_detector_waits_for_first_frame(flags, monkeypatch, tmp_path) -> None:
+    """A browser-only launch defers GPU probing until first use and shares the detector thereafter."""
+    import findsee.mode1.__main__ as cli
+    import findsee.mode1.backend as backend
+
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))
+    factory, launch = Mock(), Mock(return_value=0)  # No real camera, browser or weights needed.
+    factory.return_value.detect.return_value = []
+    monkeypatch.setattr(cli, "Detector", factory)
+    monkeypatch.setattr(backend, "Detector", factory)
+    monkeypatch.setattr(cli, "launch_app", launch)
+    assert cli.main(flags) == 0
+    factory.assert_not_called()
+    controller = launch.call_args.kwargs["controller"]
+    expected = "cpu" if "cpu" in flags else "auto"
+    assert controller._ocr_device == expected
+    if "--voice" in flags:
+        assert controller.backend.device == expected
+    for _ in range(2):  # Confirm subsequent frames do not reload the model.
+        controller.backend.preview_frame(np.zeros((64, 64, 3), dtype=np.uint8))
+    factory.assert_called_once_with(device=expected)
 
 
 def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.MonkeyPatch, caplog) -> None:
@@ -82,11 +108,13 @@ def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.Mon
     monkeypatch.setattr(app_main, "build_app", builder)
     monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)
     assert app_main.main(["--no-launch"]) == 0
-    assert isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
+    controller = builder.call_args.kwargs["controller"]
+    assert isinstance(controller.backend, VoiceBackend)
+    assert detector.call_args.kwargs["device"] == controller.backend.device == controller._ocr_device == "auto"
     # Ignore third-party library messages when checking the complete startup record.
     assert [record.message for record in caplog.records if record.name == app_main.__name__] == [
         "Mode 1 requested=local effective=local | YOLO-World=small ranking=fused prompts=synonyms "
-        "CLIP-rescue=on | Voice requested=auto effective=on"
+        "CLIP-rescue=on device=auto->cuda | Voice requested=auto effective=on"
     ]
 
 

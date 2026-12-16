@@ -29,10 +29,12 @@ existing files: `python scripts/fetch_mode1_weights.py --check` (without `--chec
 
 ## Optional CUDA
 
-The normal setup and evaluations still use CPU. On a configured computer run `python start.py --device auto`
-to prefer NVIDIA CUDA when available. With `--device cuda`, the local detector requires a working torch and
-torchvision CUDA pair, including GPU non-maximum suppression. Either option lets Whisper and PaddleOCR try
-their own CUDA runtimes independently. They can still run on CPU. The lightweight demo has no local detector.
+`python start.py`, `python -m findsee.app` and `python -m findsee.mode1` default to `--device auto`.
+The local detector prefers NVIDIA CUDA when torch and torchvision can run GPU non-maximum suppression.
+The startup summary reports `device=auto->cuda` or `device=auto->cpu` with the reason for fallback.
+`--device cpu` forces CPU throughout. `--device cuda` requires CUDA for detection. In both GPU modes
+Whisper and PaddleOCR check their own runtimes independently and can use CPU. The lightweight demo has
+no local detector. Standard setup still installs CPU wheels and evaluations keep their CPU defaults.
 
 On the Windows 10 test laptop (Python 3.11, RTX 3060 Laptop, driver 621.01) we used this optional, isolated
 pair from the project root in an already configured `findsee` environment. This is a one-time manual install
@@ -40,12 +42,11 @@ into an empty ignored target, separate from the CPU wheels and never part of aut
 
 ```powershell
 python -m pip --isolated install --disable-pip-version-check --no-deps --no-cache-dir --only-binary=:all: --target .cache/findsee-cu130 --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130 torchvision==0.29.1+cu130 --timeout 120 --retries 3 --progress-bar off
-python start.py --device cuda --port 8860
+python start.py --port 8860
 ```
 
-Only the app process launched with either GPU option gets the overlay. Omit the flag or use `--device cpu`
-to use the original environment. For a direct module invocation, include `.cache/findsee-cu130` in that
-process's `PYTHONPATH` after `src` and the root. The camera CLI accepts the same device choices.
+All three local source-checkout commands detect the complete pair in `.cache/findsee-cu130` automatically.
+Use `--device cpu` to skip that folder. No persistent environment or driver changes are made at launch.
 We verified YOLO-World, CLIP and synthetic Whisper recognition on CUDA. Installed PaddlePaddle 3.3.1 was
 CPU-only. Neither a GPU build of Paddle nor a driver change was required.
 
@@ -61,7 +62,7 @@ Use the full local app dependencies first. Keep the default loopback host and om
 
 | Piece | What to install | Notes |
 |---|---|---|
-| Speech recognition | `python -m pip install -r requirements-voice.txt` (`faster-whisper==1.2.1`) | CPU int8 by default, optional CUDA, loaded on first audio input |
+| Speech recognition | `python -m pip install -r requirements-voice.txt` (`faster-whisper==1.2.1`) | Local app tries CUDA, then CPU int8, on first audio input. Evaluations default to CPU. |
 | Whisper model | `Systran/faster-whisper-small`, already in CTranslate2 format, into `models/faster-whisper-small/` | must hold `model.bin` and `tokenizer.json`; loaded with `local_files_only=True`, so no hub lookup at run time; another folder via `--whisper-model` |
 | Spoken answer | a Windows `zh-TW` desktop (SAPI) voice, or eSpeak NG with its Mandarin (`cmn`) voice on `PATH` | Windows voice first, eSpeak NG as the fallback; without either, the text and photo still appear |
 | Relative-position wording | optional local Ollama with a vision model, started with cloud features disabled | `--vision-model <local tag>`; see below |

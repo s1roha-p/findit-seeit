@@ -128,13 +128,14 @@ class LocalBackend:
     is_stub = False
     supports_audio = False  # Part B transcription is independent of the camera pipeline.
 
-    def __init__(self, store: MemoryStore, *, detector: Detector | None = None,
+    def __init__(self, store: MemoryStore, *, detector: Detector | None = None, detector_device: str = "cpu",
                  clock: Callable[[], datetime] | None = None) -> None:
         """Use a persistent index and clear expired captures on startup.
 
         Args:
             store: the SQLite/JPEG snapshot index.
             detector: shared detector; ``None`` loads one lazily on the first submission.
+            detector_device: device for that lazy load. Library callers and evaluations retain CPU by default.
             clock: returns the timezone-aware "now" used for retention; ``None`` is the real UTC clock.
                 Evaluations pass a fixed time so results do not depend on CPU speed.
         """
@@ -142,6 +143,7 @@ class LocalBackend:
         self._clock = clock or (lambda: datetime.now(timezone.utc))  # Retention reference time.
         # Browser submissions and timer captures share one model and its mutable predictor.
         self._detector = detector
+        self._detector_device = detector_device  # Never move a detector supplied by the caller.
         self._inference_lock = Lock()
         self.camera_status = ""  # Non-empty only for the opt-in fixed-camera timer.
         self.camera_revision = 0  # One writer, the CLI camera loop, advances this after each commit.
@@ -162,6 +164,12 @@ class LocalBackend:
                 return None
             return preview
 
+    def _get_detector(self) -> Detector:
+        """Load once under the caller's inference lock for still images, video and live preview."""
+        if self._detector is None:
+            self._detector = Detector(device=self._detector_device)
+        return self._detector
+
     def preview_frame(self, frame_bgr: np.ndarray) -> tuple[np.ndarray, str]:
         """Detect on one transient H x W x 3 uint8 browser frame without indexing or caching it."""
         # Reject non-colour and non-byte inputs before loading a model or drawing into an invalid format.
@@ -170,9 +178,7 @@ class LocalBackend:
             raise ValueError("Expected a nonempty uint8 BGR frame")
         taken = self._clock()  # Timestamp the request before any wait for the shared detector.
         with self._inference_lock:
-            if self._detector is None:
-                self._detector = Detector()  # Same lazy default as a submitted photo.
-            detections = self._detector.detect(frame_bgr)
+            detections = self._get_detector().detect(frame_bgr)  # Share the first-use policy with photos.
         return _camera_overlay(frame_bgr, detections, taken)
 
     def prune_expired(self) -> int:
@@ -267,8 +273,7 @@ class LocalBackend:
         # Detect on every sampled frame with the shared model, reusing the result for an unchanged frame.
         reference: np.ndarray | None = None  # Thumbnail of the last frame the detector actually ran on.
         with self._inference_lock:
-            if self._detector is None:
-                self._detector = Detector()
+            detector = self._get_detector()  # All frames in the clip use the same resolved device.
             for frame in frames:
                 thumb = _thumbnail(frame)
                 if reference is not None and _unchanged(reference, thumb):
@@ -276,7 +281,7 @@ class LocalBackend:
                     # no extra snapshot is saved. Compared with the last *detected* frame so slow drift adds up.
                     detected.append(list(detected[-1]))
                     continue
-                detected.append(self._detector.detect(frame))
+                detected.append(detector.detect(frame))
                 reference = thumb
 
         # Per label, the highest score wins; strict ">" keeps the earlier frame on ties.
@@ -320,9 +325,7 @@ class LocalBackend:
             frame = read_snapshot(snapshot)
             with self._inference_lock:
                 if detector is None:
-                    if self._detector is None:
-                        self._detector = Detector()
-                    detector = self._detector
+                    detector = self._get_detector()  # A supplied camera detector still takes precedence.
                 # Detailed inference applies only to this explicit photo submission.
                 detections = detector.detect(frame, detailed=True) if detailed else detector.detect(frame)
             # Index empty frames as well so normal retention covers every capture.

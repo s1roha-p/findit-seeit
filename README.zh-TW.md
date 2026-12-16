@@ -39,7 +39,7 @@ python start.py --port 8860
 
 **語音** 在本機（`127.0.0.1`）備妥套件與模型後預設開啟。按「語音輸入」說出問題，再按紅色按鈕停止，確認或修改搜尋欄的文字後，按「查詢位置」。系統只會念出「遙控器最後出現在客廳。」這類簡短回答，時間等細節留在畫面上。可按「播放語音回答」再聽一次。「全域設定」可關閉自動播放，或開啟預設隱藏的語音檔上傳。智慧放大鏡的「語音控制」也能先修改文字，再按「執行語音指令」。只會念出操作確認，不朗讀藥袋或辨識文字。若不需要語音，加上 `--no-voice`。目前以合成語音測試，詳見 [Part B 語音找物](docs/zh-TW/PART_B_VOICE.md)。
 
-**硬體加速** 預設使用 CPU。執行 `python start.py --device auto` 可優先使用 NVIDIA GPU，`--device cuda` 則要求本機物品偵測一定要用 GPU。詳見[環境設定](docs/zh-TW/ENVIRONMENT.md)與[開發者指南](docs/zh-TW/DEVELOPMENT.md)。
+**硬體加速** 執行 `python start.py` 時會自動優先使用可用的 NVIDIA GPU，無法使用 CUDA 時改用 CPU。加上 `--device cpu` 可指定只用 CPU，`--device cuda` 則要求本機物品偵測一定要用 GPU。詳見[環境設定](docs/zh-TW/ENVIRONMENT.md)與[開發者指南](docs/zh-TW/DEVELOPMENT.md)。
 
 ## 隱私與安全
 

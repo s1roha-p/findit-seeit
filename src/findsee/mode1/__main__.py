@@ -8,6 +8,7 @@ from threading import Event, Thread  # Interruptible camera waits end with the l
 
 import cv2
 
+from findsee.accelerator import enable_local_cuda  # Use the same isolated wheels as the main launcher.
 from findsee.app.controller import AppController
 from findsee.app.main import main as launch_app
 from findsee.mode1.backend import LocalBackend
@@ -48,8 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--location", help="Room name required for a new capture")
     parser.add_argument("--interval-seconds", type=int, help="Repeat camera capture while the UI runs")
     parser.add_argument("--port", type=int, default=7860, help="Loopback web UI port")
-    parser.add_argument("--device", choices=DEVICE_CHOICES, default="cpu",
-                        help="Detector: cpu (default), auto (prefer CUDA), or cuda (require GPU)")
+    # All local launch commands prefer CUDA when supported and retain the CPU override.
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Detector: auto (default, prefer CUDA), cpu (force CPU), or cuda (require GPU)")
     parser.add_argument("--voice", action="store_true", help="Enable local Mandarin ASR and spoken answers")
     parser.add_argument("--whisper-model", type=Path, help="Local converted faster-whisper model directory")
     parser.add_argument("--vision-model", help="Local Ollama vision tag on a server with cloud disabled")
@@ -76,12 +78,12 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(f"--vision-model: {exc}")
 
-    # Preflight an explicit GPU request even without a fixed camera. The default browser path stays lazy.
+    if argv is None:  # Leave the importing process alone when called as a library.
+        enable_local_cuda(args.device)
+    # A camera or a strict CUDA request needs an immediate check. Browser-only mode can wait for a photo.
     try:
-        if args.device != "cpu":
-            detector = Detector(device=args.device)
-        else:
-            detector = Detector() if args.camera is not None else None
+        preflight = args.camera is not None or args.device == "cuda"
+        detector = Detector(device=args.device) if preflight else None
     except CudaUnavailableError as exc:
         parser.error(str(exc))
     # GPU support in torch, Whisper and Paddle is independent on a mixed installation.
@@ -91,10 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         from findsee.voice.asr import DEFAULT_MODEL
         from findsee.voice.backend import VoiceBackend
 
-        backend = VoiceBackend(MemoryStore(), detector=detector, device=auxiliary_device,
+        backend = VoiceBackend(MemoryStore(), detector=detector, detector_device=args.device, device=auxiliary_device,
                                model_dir=args.whisper_model or DEFAULT_MODEL, vision_model=args.vision_model)
     else:
-        backend = LocalBackend(MemoryStore(), detector=detector)
+        backend = LocalBackend(MemoryStore(), detector=detector, detector_device=args.device)
     controller = AppController(backend=backend, ocr_device=auxiliary_device)
     # Constructing a detector for a browser preview must never authorize a hardware read.
     if args.camera is not None:

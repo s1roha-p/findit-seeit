@@ -23,10 +23,11 @@ class VoiceBackend(LocalBackend):
     supports_audio = True
 
     def __init__(self, store: MemoryStore, *, detector=None, model_dir: Path = DEFAULT_MODEL,
-                 device: str = "cpu", vision_model: str | None = None,
+                 device: str = "cpu", detector_device: str = "cpu", vision_model: str | None = None,
                  clock: Callable[[], datetime] | None = None) -> None:
         """Configure local model selection without loading either model until a question arrives.
 
+        ``detector_device`` controls lazy photo detection independently of the speech recognizer's ``device``.
         ``vision_model`` is validated here (``ValueError`` for cloud, namespace or ``@`` tags), so a bad tag
         fails at construction rather than after the first successful lookup. ``clock`` is passed to
         ``LocalBackend`` (the voice evaluator fixes it so seeded sightings cannot expire mid-run).
@@ -34,7 +35,7 @@ class VoiceBackend(LocalBackend):
         # Validate before LocalBackend.__init__, which prunes expired snapshots in ``store``.
         self.device = check_device(device)  # One policy for both voice modes, loaded on demand.
         self.vision_model = None if vision_model is None else check_vision_model(vision_model)
-        super().__init__(store, detector=detector, clock=clock)
+        super().__init__(store, detector=detector, detector_device=detector_device, clock=clock)
         self.model_dir = model_dir  # Converted faster-whisper folder (model.bin, tokenizer.json, ...).
 
     def transcribe_audio(self, audio_path: Path | str) -> Transcript:

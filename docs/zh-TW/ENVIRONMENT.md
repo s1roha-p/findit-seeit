@@ -20,7 +20,9 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 ## 選用 CUDA 加速
 
-一般安裝與評估預設使用 CPU。已完成安裝的電腦可用 `python start.py --device auto` 優先使用 NVIDIA GPU。
+`python start.py`、`python -m findsee.app` 和 `python -m findsee.mode1` 預設為 `--device auto`，
+優先使用可用的 NVIDIA GPU。啟動摘要會顯示 `device=auto->cuda`，或 `device=auto->cpu` 與改用 CPU 的原因。
+加上 `--device cpu` 可指定所有功能只使用 CPU。一般安裝仍使用 CPU 版套件，評估也保留 CPU 預設值。
 `--device cuda` 要求本機物品偵測器使用 CUDA，會先檢查 torch、torchvision 和 GPU 非極大值抑制運算。
 兩個選項都讓語音辨識和文字辨識各自判斷能否使用 GPU，不支援時仍可用 CPU。輕量示範不載入物品偵測器。
 
@@ -30,12 +32,12 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 ```powershell
 python -m pip --isolated install --disable-pip-version-check --no-deps --no-cache-dir --only-binary=:all: --target .cache/findsee-cu130 --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130 torchvision==0.29.1+cu130 --timeout 120 --retries 3 --progress-bar off
-python start.py --device cuda --port 8860
+python start.py --port 8860
 ```
 
-只有帶上述 GPU 選項啟動的應用程式會使用這個目錄。省略選項或用 `--device cpu` 就會使用原本環境。
-直接執行模組時，請只在該程序的 `PYTHONPATH` 中於 `src` 和專案根目錄後加入 `.cache/findsee-cu130`。
-攝影機指令也接受相同選項。已在 GPU 上驗證 YOLO-World、CLIP 及 Whisper 的合成語音辨識。原有的 PaddlePaddle 3.3.1
+在專案內執行上面三個本機指令時，都會自動尋找 `.cache/findsee-cu130` 中的完整套件組合。
+使用 `--device cpu` 會略過這個目錄。啟動時不會更改原本的環境或驅動程式。
+已在 GPU 上驗證 YOLO-World、CLIP 及 Whisper 的合成語音辨識。原有的 PaddlePaddle 3.3.1
 只支援 CPU，未更動顯示卡驅動程式。
 
 ## Part B 語音找物（選用）
@@ -50,7 +52,7 @@ python start.py --device cuda --port 8860
 
 | 項目 | 安裝內容 | 說明 |
 |---|---|---|
-| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 預設使用 CPU 與 int8，可選 CUDA，首次收到語音時載入 |
+| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 本機程式首次收到語音時優先嘗試 CUDA，無法使用時改用 CPU int8。評估預設使用 CPU。 |
 | Whisper 模型 | `Systran/faster-whisper-small`（已是 CTranslate2 格式），放在 `models/faster-whisper-small/` | 須含 `model.bin` 與 `tokenizer.json`；以 `local_files_only=True` 載入，執行時不連線查詢模型庫；其他資料夾用 `--whisper-model` 指定 |
 | 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其華語（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
 | 相對位置描述 | 選用：本機 Ollama 加上支援圖片的模型，並以停用雲端功能的方式啟動 | `--vision-model <本機模型名稱>`，詳見下文 |

@@ -69,8 +69,9 @@ In the magnifier, open **語音控制**, record “放大一點”, check the wo
 FindSee speaks only the operation confirmation. It never reads OCR or medicine text aloud.
 Use `--no-voice` for text only. [Voice testing](docs/zh-TW/PART_B_VOICE.md) used synthetic input.
 
-**Optional acceleration** is available with `python start.py --device auto` or `--device cuda` to require an
-NVIDIA GPU for local detection. CPU is the default. See [CUDA setup](docs/project/ENVIRONMENT.md#optional-cuda)
+**GPU acceleration** is automatic. `python start.py` prefers a working NVIDIA CUDA installation and falls
+back to CPU. Use `--device cpu` to force CPU or `--device cuda` to require GPU detection.
+See [CUDA setup](docs/project/ENVIRONMENT.md#optional-cuda)
 and the [developer guide](DEVELOPMENT.md).
 
 ## Privacy and safety

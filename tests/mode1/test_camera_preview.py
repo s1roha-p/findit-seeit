@@ -45,7 +45,7 @@ def test_browser_preview_geometry_and_privacy(monkeypatch: pytest.MonkeyPatch) -
         assert np.any(np.all(badge == 0, axis=2)) and badge[:, :, 0].max() == 255
     assert text.splitlines() == [TAKEN.astimezone().strftime("%Y/%m/%d %H:%M:%S"),
                                  f"1. {TARGET_ITEMS[0]}  91%", "2. \u7269\u54c1  42%"]
-    factory.assert_called_once_with()
+    factory.assert_called_once_with(device="cpu")  # Only the CLI opts into automatic GPU selection.
     detector.detect.assert_called_once_with(frame)
     camera.assert_not_called()
     assert not store.mock_calls and local.camera_revision == 0 and local.camera_preview is None

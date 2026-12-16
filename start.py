@@ -524,12 +524,12 @@ def app_environment(environ: dict | None = None, *, use_cuda: bool = False) -> d
     """Prepare only the child process, leaving the launcher's environment and CPU packages alone."""
     env = dict(os.environ if environ is None else environ)
     parts = [str(ROOT / "src"), str(ROOT)]  # findsee package first, then the root (eval/ and ci/ imports)
-    # An explicitly installed project-local pair can coexist with CPU wheels. Never install or probe here.
-    # Exclude redirected directories and partial targets. A normal GPU environment needs no overlay.
+    # The launcher runs before src is on PYTHONPATH. This helper and findsee.__init__ are stdlib-only.
     if use_cuda:
-        overlay = ROOT / ".cache" / "findsee-cu130"
-        if (overlay.resolve() == overlay and all(
-                (overlay / package / "__init__.py").is_file() for package in ("torch", "torchvision"))):
+        from src.findsee.accelerator import local_cuda_pair
+
+        overlay = local_cuda_pair(ROOT)  # Normal installations use the environment's own wheels.
+        if overlay is not None:
             parts.append(str(overlay))
     if env.get("PYTHONPATH"):
         parts.append(env["PYTHONPATH"])  # keep what the user already had, after ours
@@ -546,9 +546,11 @@ def launch(python: str, app_args: list[str], call=None) -> int:
     try:
         # Resolve the last forwarded device flag exactly as the app does, including --device=auto.
         device_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-        device_parser.add_argument("--device", default="cpu")
+        device_parser.add_argument("--device", default="auto")  # Match the local app's GPU-first default.
+        device_parser.add_argument("--mode1", default="local")  # Keep the model-free demo independent.
         options, _ = device_parser.parse_known_args(app_args)
-        return call(cmd, cwd=str(ROOT), env=app_environment(use_cuda=options.device in ("auto", "cuda")))
+        use_cuda = options.mode1 == "local" and options.device in ("auto", "cuda")
+        return call(cmd, cwd=str(ROOT), env=app_environment(use_cuda=use_cuda))
     except KeyboardInterrupt:  # Ctrl+C stops the app; exit like a shell would
         return 130
 
@@ -558,7 +560,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python start.py",
         description="Set up FindSee on first run, then launch the web app. Options the launcher does not know "
-                    "(for example --port 8860 or --mode1 demo) are passed to 'python -m findsee.app'.",
+                    "(for example --port 8860 or --mode1 demo) are passed to 'python -m findsee.app'. "
+                    "Local mode prefers CUDA automatically. Use --device cpu to force CPU, or --device cuda "
+                    "to require GPU detection.",
         allow_abbrev=False,  # never swallow an app option by prefix matching
         # The command word is read by main() before parsing (a positional would swallow app values like 8860).
         usage="python start.py [setup | check] [launcher options] [app options]",
