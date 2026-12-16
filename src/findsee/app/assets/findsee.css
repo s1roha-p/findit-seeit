@@ -406,7 +406,10 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #mode2-tuning .form { flex-direction: column; }
 #mode2-tuning .form > .block { width: 100%; min-width: 0 !important; padding: 16px; }
 #mode2-tuning [data-testid=block-info] { color: var(--ink); font-weight: 700; }
-#mode2-tuning .info { color: var(--muted); font-weight: 500; line-height: 1.6; font-size: var(--note); }
+#mode2-tuning .head { flex-wrap: wrap; gap: 8px; }
+#mode2-tuning .head label { flex: 1 1 240px; }
+#mode2-tuning .head .tab-like-container { margin-left: auto; }
+#mode2-tuning .info-text { color: var(--muted); font-weight: 500; line-height: 1.6; font-size: var(--note); }
 #mode2-tuning input[type=range] { min-height: 40px; accent-color: var(--leaf); }
 #mode2-tuning .wrap-inner { min-height: 48px; }
 #mode2-tuning > .block:first-child { padding: 12px !important; border-radius: 12px; background: #e8f5ea; }
@@ -553,15 +556,24 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 
 /* Anchor both actions to the lower right of the magnifier. Leave space for
    the last control and for the phone's gesture area even at large print. */
-#findsee-tabs [role=tabpanel]:has(#read-actions) {
-    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+/* Keep a separate viewport for the magnifier. Gradio places image controls
+   at z-index 20 too, so content must scroll above, never through, this dock. */
+.gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
+    --dock-space: calc(112px + env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--dock-space));
+    min-height: 0 !important;
+    flex: none !important;
+    padding-bottom: 18px !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-bottom: var(--dock-space);
 }
 #findsee-tabs #read-actions {
     position: fixed;
     bottom: max(16px, env(safe-area-inset-bottom));
     right: max(24px, calc(50% - 560px));
     width: min(550px, calc(100% - 48px));
-    z-index: 20;
+    z-index: 50;
     display: grid;
     grid-template-columns: 0.9fr 1.1fr;
     gap: 12px;
@@ -572,11 +584,11 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
 }
 #findsee-tabs #read-actions button { min-width: 0; padding: 12px 6px; min-height: 56px; }
-#findsee-tabs :is(#read-text, #read-status) { scroll-margin-block: 22px 130px; }
+#findsee-tabs :is(#read-text, #read-status) { scroll-margin-block: 18px; }
 #findsee-tabs #read-text textarea { font-size: var(--action); line-height: 1.65; }
 #findsee-tabs #find-quick .icon-wrap { display: flex; align-items: center; justify-content: center; transform: none; }
 #findsee-tabs #find-quick .dropdown-arrow { position: static; transform: none; }
-html:has(#read-actions) { scroll-padding-bottom: 110px; }
+
 @media (max-width: 700px) {
     #findsee-tabs #read-actions {
         right: 10px;
@@ -596,3 +608,74 @@ html:has(#read-actions) { scroll-padding-bottom: 110px; }
     grid-template-rows: auto minmax(0, 1fr);
 }
 #findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) > :is(.image-container,.empty) { min-height: 0; }
+
+/* The camera preview remains local, with the numbered legend adjacent to its matching still. */
+#camera-preview .camera {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px;
+    color: var(--ink);
+    font-size: var(--note);
+    line-height: 1.5;
+}
+#camera-preview .camera:fullscreen { border-radius: 0; overflow: auto; }
+#camera-preview [hidden], #camera-preview [data-mode=scheduled] .browser-only,
+#camera-preview [data-mode=browser] .timer-only, #camera-preview .camera-status:empty { display: none; }
+#camera-preview .camera-intro, #camera-preview .camera-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+#camera-preview .camera-actions { gap: 10px; }
+#camera-preview .camera-actions button {
+    background: var(--leaf);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: white;
+    font-weight: bold;
+    font-size: var(--action);
+    border-radius: 14px;
+    min-height: 52px;
+    padding: 10px 20px;
+    cursor: pointer;
+}
+#camera-preview .camera-actions button[hidden] { display: none; }
+#camera-preview .camera-actions button[data-camera-stop] { background: #a3352d; }
+#camera-preview .camera-status { margin: 16px 0 0; padding: 10px 16px; border-radius: 12px; background: #e8f6ef; }
+#camera-preview .camera-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+    gap: 18px;
+    margin-top: 16px;
+}
+#camera-preview .camera-stage[hidden] { display: none; }
+#camera-preview .camera-stage figure { margin: 0; }
+#camera-preview .camera-result {
+    display: grid;
+    place-items: center;
+    background: #102e29;
+    color: white;
+    min-height: 164px;
+    border-radius: 12px;
+    overflow: hidden;
+}
+#camera-preview .camera-stage img, #camera-preview .camera-stage video {
+    width: 100%;
+    max-height: 60dvh;
+    object-fit: contain;
+}
+#camera-preview .camera-stage video { max-height: 22dvh; border-radius: 12px; background: #102e29; }
+#camera-preview .camera-detail h3 { color: var(--ink); font-weight: 700; font-size: var(--action); margin-top: 8px; }
+#camera-preview .camera-legend { line-height: 1.65; white-space: pre-line; }
+@media (max-width: 700px), (orientation: portrait) {
+    #camera-preview .camera { padding: 16px; }
+    #camera-preview .camera-stage { grid-template-columns: minmax(0,1fr); }
+    #camera-preview .camera-detail figure { width: 38%; float: right; margin-left: 6px; }
+    #camera-preview .camera-detail figcaption { font-size: 16px; }
+    #camera-preview .camera-actions, #camera-preview .camera-actions button { flex: 1 1 auto; }
+}

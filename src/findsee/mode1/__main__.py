@@ -18,14 +18,18 @@ from findsee.mode1.memory import MemoryStore
 def _capture_loop(backend: LocalBackend, detector: Detector, camera: int, location: str,
                   interval: int, stop: Event) -> None:
     """Wait after each capture so slow inference never queues overlapping camera reads."""
+    previous_failure = None  # Suppress repeated, identical diagnostics until the camera recovers.
     while not stop.wait(interval):
         try:
             count = backend.capture_once(detector, camera, location)
-        except (OSError, RuntimeError, ValueError, cv2.error, sqlite3.Error):
-            # Surface a disconnected camera and resume on the next tick.
-            logging.getLogger(__name__).exception("Scheduled camera capture failed")
+        except (OSError, RuntimeError, ValueError, cv2.error, sqlite3.Error) as exc:
+            # A disconnected camera can fail on every tick. Report each distinct failure once.
+            if previous_failure != type(exc):
+                logging.getLogger(__name__).warning("Scheduled camera capture failed (%s)", type(exc).__name__)
+            previous_failure = type(exc)
             backend.camera_status = f"\u62cd\u651d\u5931\u6557\uff0c{interval} \u79d2\u5f8c\u91cd\u8a66\u3002"
         else:
+            previous_failure = None  # A subsequent disconnect deserves a fresh diagnostic.
             backend.camera_status = _camera_status(camera, interval, count)
 
 

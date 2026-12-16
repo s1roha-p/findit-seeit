@@ -38,6 +38,7 @@ VIDEO_REUSE_SCALE: int = 4  # Thumbnail = working frame downscaled by this facto
 # longer side, so a large selection stays quick to decode and light to send to the browser.
 PREVIEW_MAX_COUNT: int = 12
 PREVIEW_MAX_SIDE: int = 480
+CAMERA_MAX_SIDE = 960  # Longest preview edge in pixels, independent of the upload gallery size.
 
 
 class VideoIndexResult(NamedTuple):
@@ -57,6 +58,52 @@ def _fit_side(frame: np.ndarray, max_side: int) -> np.ndarray:
         return frame
     size = (max(1, round(width * scale)), max(1, round(height * scale)))  # cv2 wants (width, height).
     return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _camera_overlay(frame: np.ndarray, detections: list[Detection], taken: datetime) -> tuple[np.ndarray, str]:
+    """Draw numbered boxes on a separate RGB image and return its plain zh-TW legend."""
+    # Convert after shrinking so the RGB copy is bounded and drawing never changes detector input.
+    rgb = cv2.cvtColor(_fit_side(frame, CAMERA_MAX_SIDE), cv2.COLOR_BGR2RGB)
+    height, width = rgb.shape[:2]  # Actual output dimensions include independent rounding on each axis.
+    source_h, source_w = frame.shape[:2]  # Detector coordinates are in the original BGR pixel grid.
+    lines = [taken.astimezone().strftime("%Y/%m/%d %H:%M:%S")]  # Local time without source metadata.
+    if not detections:
+        lines.append("\u76ee\u524d\u6c92\u6709\u5075\u6e2c\u5230\u7269\u54c1\u3002")  # No items yet.
+
+    # Yellow with a black outline stays legible over both dark and light household objects.
+    yellow, black = (255, 235, 0), (0, 0, 0)  # RGB drawing colours.
+    badges = []  # Draw numbers last so crossing box outlines cannot cut through a digit.
+    for number, detection in enumerate(detections, start=1):
+        # Convert half-open detector bounds to inclusive OpenCV corners, rounding outwards.
+        left, top, right, bottom = detection.box
+        x = left * width // source_w
+        y = top * height // source_h
+        end = ((right * width - 1) // source_w, (bottom * height - 1) // source_h)
+        cv2.rectangle(rgb, (x, y), end, black, 6)
+        cv2.rectangle(rgb, (x, y), end, yellow, 3)
+        # Never echo personal labels or arbitrary detector strings into the legend.
+        label = ITEM_SYNONYMS.get(detection.label, "\u7269\u54c1")
+        lines.append(f"{number}. {label}  {detection.score:.0%}")
+        badges.append((str(number), x, y))
+
+    # Numeric glyphs need no platform-specific font. Prefer space above each box, then inside.
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    occupied = np.zeros((height, width), dtype=np.uint8)  # Bounded mask of previously drawn badges.
+    for digits, x, y in badges:
+        (tw, th), _ = cv2.getTextSize(digits, font, 0.8, 2)  # Pixel extent above the baseline.
+        bx = max(0, min(x, width - tw - 10))  # Move right-edge badges back onto the image.
+        by = y - th - 10 if y >= th + 10 else max(0, min(y, height - th - 10))
+        # Slide along the top edge when nearby targets share a corner. Try right, then left.
+        step = tw + 10  # Badge width includes padding on both sides of the number.
+        for candidate in (*range(bx, width - step + 1, step), *range(bx - step, -1, -step)):
+            area = occupied[by:by + th + 10, candidate:candidate + step]
+            if not area.any():
+                area[:] = 1  # Reserve the badge before drawing the next number.
+                bx = candidate
+                break
+        cv2.rectangle(rgb, (bx, by), (bx + tw + 9, by + th + 9), black, cv2.FILLED)
+        cv2.putText(rgb, digits, (bx + 5, by + th + 4), font, 0.8, yellow, 2, cv2.LINE_AA)
+    return rgb, "\n".join(lines)
 
 
 def _thumbnail(frame: np.ndarray) -> np.ndarray:
@@ -98,7 +145,35 @@ class LocalBackend:
         self._inference_lock = Lock()
         self.camera_status = ""  # Non-empty only for the opt-in fixed-camera timer.
         self.camera_revision = 0  # One writer, the CLI camera loop, advances this after each commit.
+        # Keep only one committed preview. Serialize expiry and replacement separately from slow inference.
+        self._preview_lock = Lock()
+        self._preview: tuple[datetime, tuple[np.ndarray, str]] | None = None
         self.prune_expired()
+
+    @property
+    def camera_preview(self) -> tuple[np.ndarray, str] | None:
+        """Return the latest retained RGB preview and legend, or clear them at expiry."""
+        with self._preview_lock:
+            if self._preview is None:
+                return None
+            taken, preview = self._preview  # Timestamp belongs to the snapshot, not the last UI poll.
+            if self._clock() >= taken + timedelta(hours=DEFAULT_RETENTION_HOURS):
+                self._preview = None
+                return None
+            return preview
+
+    def preview_frame(self, frame_bgr: np.ndarray) -> tuple[np.ndarray, str]:
+        """Detect on one transient H x W x 3 uint8 browser frame without indexing or caching it."""
+        # Reject non-colour and non-byte inputs before loading a model or drawing into an invalid format.
+        if (not isinstance(frame_bgr, np.ndarray) or frame_bgr.dtype != np.uint8
+                or frame_bgr.ndim != 3 or frame_bgr.shape[2] != 3 or not frame_bgr.size):
+            raise ValueError("Expected a nonempty uint8 BGR frame")
+        taken = self._clock()  # Timestamp the request before any wait for the shared detector.
+        with self._inference_lock:
+            if self._detector is None:
+                self._detector = Detector()  # Same lazy default as a submitted photo.
+            detections = self._detector.detect(frame_bgr)
+        return _camera_overlay(frame_bgr, detections, taken)
 
     def prune_expired(self) -> int:
         """Enforce the configured retention window at startup, capture, and lookup."""
@@ -107,9 +182,15 @@ class LocalBackend:
 
     def capture_once(self, detector: Detector, camera_id: int, location: str) -> int:
         """Index one camera frame and return the number of qualifying detections."""
-        self.prune_expired()
-        snapshot = take_snapshot(camera_id, location)
-        count = len(self._index(snapshot, detector))
+        try:
+            self.prune_expired()
+            snapshot = take_snapshot(camera_id, location)
+            count = len(self._index(snapshot, detector, publish_preview=True))
+        except Exception:
+            # A failed tick must not leave an earlier image looking current. Preserve the original error.
+            with self._preview_lock:
+                self._preview = None
+            raise
         # A repeated count can still mean that a different item or location was seen.
         self.camera_revision += 1
         return count
@@ -232,7 +313,8 @@ class LocalBackend:
             [item for _, item in winners.values()], len(frames), len(saved), truncated,
         )
 
-    def _index(self, snapshot: Snapshot, detector: Detector | None = None, *, detailed: bool = False) -> list[Detection]:
+    def _index(self, snapshot: Snapshot, detector: Detector | None = None, *, detailed: bool = False,
+               publish_preview: bool = False) -> list[Detection]:
         """Use the saved pixels for inference and clean up failed captures before propagating errors."""
         try:
             frame = read_snapshot(snapshot)
@@ -249,6 +331,16 @@ class LocalBackend:
             # Discard this newly created JPEG if inference or persistence fails.
             snapshot.path.unlink(missing_ok=True)
             raise
+        # Only explicit camera captures publish. Keep rendering outside the JPEG rollback region.
+        if publish_preview:
+            try:
+                preview = _camera_overlay(frame, detections, snapshot.taken_at)
+            except Exception:
+                # The index is already committed. Suppress exception details that might contain private data.
+                _LOGGER.warning("Camera preview rendering failed after capture")
+                preview = None
+            with self._preview_lock:
+                self._preview = (snapshot.taken_at, preview) if preview is not None else None
         return detections
 
     def recent_sightings(self) -> list[list[str]]:

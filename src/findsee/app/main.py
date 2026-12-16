@@ -142,13 +142,14 @@ _QUICK_ERROR_TEXT = {
 }
 
 
-def build_app(controller: AppController | None = None) -> gr.Blocks:
+def build_app(controller: AppController | None = None, *, camera_preview: bool = False) -> gr.Blocks:
     """Construct the unified FindSee Mode 1 + Mode 2 Gradio 6 ``Blocks`` application.
 
     Returns the configured ``gr.Blocks`` object without calling ``.launch()``.
 
     Args:
         controller: optional ``AppController`` instance; defaults to ``create_demo_controller()``.
+        camera_preview: enable local preview controls only when launching on a loopback host.
 
     Returns:
         Configured ``gr.Blocks`` instance wiring Mode 1 search, zoom-in handoff, Mode 2
@@ -342,6 +343,13 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                             outputs=[mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status,
                                      *voice_outputs],
                         )
+
+                # A timed CLI camera supplies its own detections. Otherwise the local operator can
+                # explicitly start a transient demo. Shared and offline demos have no camera callback.
+                if camera_preview and isinstance(active_controller.backend, LocalBackend):
+                    from findsee.app.camera import build_camera_preview
+
+                    build_camera_preview(active_controller.backend)
 
                 # Three built-in examples in the offline app. The live app instead offers photo management.
                 examples = []
@@ -1193,7 +1201,9 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
 
     def build_checked_app() -> gr.Blocks:
         """Apply the share gate to the controller actually attached by the builder."""
-        demo = build_app() if controller is None else build_app(controller=controller)
+        demo = build_app() if controller is None else build_app(
+            controller=controller, camera_preview=args.host in _LOOPBACK_HOSTS and not args.share,
+        )
         attached = getattr(demo, "_findsee_controller", None)
         if args.share and isinstance(attached, AppController) and not attached.is_stub:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
