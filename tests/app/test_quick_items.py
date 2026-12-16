@@ -280,6 +280,10 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
         "\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
     )
     tuning = [next(b for b in blocks if getattr(b, "label", None) == label) for label in tuning_labels]
+    # Keep a concrete effect beside every adjustment, including the mode needed for the last slider.
+    for control, effect in zip(tuning, ("\u653e\u5927\u4e2d\u592e", "\u6df1\u6dfa", "\u767d\u908a", "\u9ed1\u5e95\u9ec3\u5b57", "\u5c0f\u9ed1\u9ede", "\u504f\u85cd"), strict=True):
+        assert effect in control.info
+    assert "\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548" in tuning[-1].info
     # Nearest row: the preset radio with the gear (settings) button at its right end.
     preset_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row))
     assert preset_row.elem_id == "mode2-preset-row"

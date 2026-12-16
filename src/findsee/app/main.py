@@ -448,54 +448,59 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                                         command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
                                                                     placeholder=" ", elem_classes="empty-status")
                                         command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=True, interactive=False, elem_id="read-reply")
-                            # Wider right column: the six Mode 2 tuning controls matching Preset fields, grouped in the
-                            # same two rows as before (moved only; objects, labels, ranges, defaults, handlers unchanged).
+                            # The gear opens six optional settings below the presets, in the same order as the voice controls.
                             # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
                             # Hidden until the gear is pressed (user request 2026-12-15); voice commands still update
                             # these controls while hidden, and the preset radio still resets them.
                             with gr.Column(scale=3, min_width=320, visible=False,
                                            elem_id="mode2-tuning") as mode2_tuning_column:
-                                with gr.Row():
-                                    mode2_zoom = gr.Slider(
-                                        label="\u653e\u5927\u500d\u7387",
-                                        minimum=1.0,
-                                        maximum=4.0,
-                                        step=0.25,
-                                        value=init_zoom,
-                                    )
-                                    mode2_clahe = gr.Slider(
-                                        label="\u5c0d\u6bd4\u5ea6",
-                                        minimum=0.5,
-                                        maximum=8.0,
-                                        step=0.5,
-                                        value=init_clahe,
-                                    )
-                                    mode2_sharpen = gr.Slider(
-                                        label="\u5b57\u9ad4\u92b3\u5229\u5316",
-                                        minimum=0.0,
-                                        maximum=3.0,
-                                        step=0.25,
-                                        value=init_sharpen,
-                                    )
-                                with gr.Row():
-                                    mode2_display = gr.Dropdown(
-                                        label="\u986f\u793a\u6a21\u5f0f",
-                                        choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
-                                        value=init_display,
-                                    )
-                                    mode2_denoise = gr.Dropdown(
-                                        label="\u53bb\u9664\u96dc\u8a0a",
-                                        choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
-                                        value=init_denoise,
-                                    )
-                                    mode2_blue_gain = gr.Slider(
-                                        # Avoids the zh-TW word for "blue light", which elders link to eye damage.
-                                        label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
-                                        minimum=1.0,
-                                        maximum=2.5,
-                                        step=0.1,
-                                        value=init_blue,
-                                    )
+                                # A single vertical form gives every effect and explanation the full column width.
+                                gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
+                                mode2_zoom = gr.Slider(
+                                    label="\u653e\u5927\u500d\u7387",
+                                    info="\u5b57\u592a\u5c0f\u5c31\u8abf\u9ad8\uff0c\u756b\u9762\u6703\u653e\u5927\u4e2d\u592e\u3002\u770b\u4e0d\u5230\u56db\u5468\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                    minimum=1.0,
+                                    maximum=4.0,
+                                    step=0.25,
+                                    value=init_zoom,
+                                )
+                                mode2_clahe = gr.Slider(
+                                    label="\u5c0d\u6bd4\u5ea6",
+                                    info="\u5b57\u592a\u6de1\u5c31\u8abf\u9ad8\uff0c\u8b93\u6df1\u6dfa\u66f4\u5206\u660e\u3002\u80cc\u666f\u592a\u523a\u773c\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                    minimum=0.5,
+                                    maximum=8.0,
+                                    step=0.5,
+                                    value=init_clahe,
+                                )
+                                mode2_sharpen = gr.Slider(
+                                    label="\u5b57\u9ad4\u92b3\u5229\u5316",
+                                    info="\u5b57\u908a\u6a21\u7cca\u5c31\u8abf\u9ad8\u3002\u5b57\u65c1\u51fa\u73fe\u767d\u908a\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                    minimum=0.0,
+                                    maximum=3.0,
+                                    step=0.25,
+                                    value=init_sharpen,
+                                )
+                                mode2_display = gr.Dropdown(
+                                    label="\u986f\u793a\u6a21\u5f0f",
+                                    info="\u770b\u7167\u7247\u9078\u300c\u4e00\u822c\u300d\u3002\u767d\u5e95\u523a\u773c\u53ef\u8a66\u300c\u9ed1\u5e95\u9ec3\u5b57\u300d\uff0c\u756b\u9762\u504f\u9ec3\u53ef\u8a66\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u3002",
+                                    choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
+                                    value=init_display,
+                                )
+                                mode2_denoise = gr.Dropdown(
+                                    label="\u53bb\u9664\u96dc\u8a0a",
+                                    info="\u6709\u5c0f\u9ed1\u9ede\u53ef\u9078\u300c\u53bb\u9846\u7c92\u96dc\u9ede\u300d\u3002\u60f3\u4fdd\u7559\u7b46\u756b\u5c31\u8a66\u300c\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a\u300d\u3002",
+                                    choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
+                                    value=init_denoise,
+                                )
+                                mode2_blue_gain = gr.Slider(
+                                    # Avoids the zh-TW word for "blue light", which elders link to eye damage.
+                                    label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
+                                    info="\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548\u3002\u504f\u9ec3\u5c31\u8abf\u9ad8\uff0c\u504f\u85cd\u5c31\u8abf\u4f4e\u3002",
+                                    minimum=1.0,
+                                    maximum=2.5,
+                                    step=0.1,
+                                    value=init_blue,
+                                )
 
                         # Let the user choose the moment that shows the desired text or object.
                         with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):

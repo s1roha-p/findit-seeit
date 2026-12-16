@@ -63,7 +63,9 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     width: 100% !important;
     max-width: 1200px !important;
     margin: 0 auto;
-    padding: 0 40px 60px !important;
+    /* Launch CSS inside media queries is scoped under the Gradio container.
+       Use a continuous gutter on the container itself so it also shrinks on phones. */
+    padding: 0 clamp(10px, 10vw - 24px, 40px) 52px !important;
     color: var(--ink);
     font-family: var(--font);
 }
@@ -400,6 +402,14 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #findsee-tabs .source-selection button svg { width: 22px; height: 22px; }
 #findsee-tabs #mode2-sample-row button { width: 100%; flex-grow: 1 !important; }
 #mode2-settings { flex-direction: column; }
+#mode2-tuning { min-width: 0 !important; }
+#mode2-tuning .form { flex-direction: column; }
+#mode2-tuning .form > .block { width: 100%; min-width: 0 !important; padding: 16px; }
+#mode2-tuning [data-testid=block-info] { color: var(--ink); font-weight: 700; }
+#mode2-tuning .info { color: var(--muted); font-weight: 500; line-height: 1.6; font-size: var(--note); }
+#mode2-tuning input[type=range] { min-height: 40px; accent-color: var(--leaf); }
+#mode2-tuning .wrap-inner { min-height: 48px; }
+#mode2-tuning > .block:first-child { padding: 12px !important; border-radius: 12px; background: #e8f5ea; }
 #mode2-preset-row { align-items: center; gap: 12px; }
 #mode2-preset-row .form, #mode2-preset-row fieldset { border: none; padding: 0; }
 #mode2-preset-row label {
@@ -469,7 +479,6 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #read-workspace, #mode2-result { padding: 15px; }
 }
 @media (max-width: 700px), (orientation: portrait) {
-    .gradio-container:has(#findsee-tabs) { padding: 0 16px 36px !important; }
     #findsee-tabs [role=tabpanel] > .column { gap: 16px; }
     #find-library:has(#library-intro), #mode2-images { display: grid; grid-template-columns: minmax(0, 1fr); }
     #findsee-tabs [role=tab] { padding: 10px 12px; min-height: 50px; gap: 7px; }
@@ -533,7 +542,6 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #findsee-tabs .zoom-tools { gap: 6px; }
 }
 @media (max-width: 380px) {
-    .gradio-container:has(#findsee-tabs) { padding-inline: 10px !important; }
     #find-hero { padding: 18px 12px 12px; }
     .wordmark { font-size: 22px; }
     .wordmark svg { width: 31px; }
