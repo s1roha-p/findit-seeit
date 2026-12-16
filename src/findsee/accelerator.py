@@ -1,5 +1,8 @@
 """Find local CUDA wheels and coordinate optional runtimes without modifying the installation."""
 
+from __future__ import annotations  # The Python 3.8+ launcher can import this before entering the app environment.
+
+import logging  # Report a rejected overlay without disclosing the mapped path.
 import sys  # Direct module launches can select wheels in their own process before the first torch import.
 from importlib import import_module  # Initialize the optional Windows native library only at first use.
 from importlib.util import find_spec  # OCR-only installations need no torch dependency.
@@ -11,7 +14,10 @@ def local_cuda_pair(root: Path) -> Path | None:
     folder = root / ".cache" / "findsee-cu130"  # Existing opt-in installation, never populated by startup.
     for package in ("torch", "torchvision"):
         entry = folder / package / "__init__.py"  # A partial install must not shadow the working CPU pair.
-        if entry.resolve() != entry or not entry.is_file():  # Reject redirected parents and package files.
+        if entry.resolve() != entry:  # Reject redirected parents and package files.
+            logging.getLogger(__name__).warning("Ignoring redirected CUDA overlay, using environment packages")
+            return None
+        if not entry.is_file():
             return None
     return folder
 

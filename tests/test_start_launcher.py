@@ -4,6 +4,8 @@ Nothing here installs packages or starts the app: every subprocess call is repla
 command, and the setup record is written to pytest's tmp_path.
 """
 
+import __future__  # Verify the launcher defers type annotations even before handing off to Python 3.11.
+import ast  # Check syntax against the oldest supported bootstrap interpreter.
 import json  # build fake "conda env list --json" output and read the setup record
 import os  # os.pathsep for the PYTHONPATH check
 import subprocess  # CompletedProcess for fake conda results
@@ -294,6 +296,16 @@ def test_setup_command_does_not_launch(isolated, monkeypatch):
     monkeypatch.setattr(start, "write_record", lambda *args, **kwargs: None)
     assert start.main(["setup", "--yes", "--demo"]) == 0
     assert all("findsee.app" not in cmd for cmd, _ in isolated)
+
+
+@pytest.mark.parametrize("relative", ["start.py", "src/findsee/__init__.py", "src/findsee/accelerator.py"])
+def test_launch_imports_defer_annotations_on_python38(relative):
+    """The default device path imports both source modules before selecting the app interpreter."""
+    # Parsing alone accepts expressions like Path | None, which fail when evaluated on Python 3.8.
+    source = (Path(start.__file__).parent / relative).read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=relative, feature_version=(3, 8))
+    code = compile(tree, relative, "exec", dont_inherit=True)
+    assert code.co_flags & __future__.annotations.compiler_flag
 
 
 @pytest.mark.parametrize("flags,enabled", [

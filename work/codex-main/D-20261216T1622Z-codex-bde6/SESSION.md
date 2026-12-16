@@ -126,3 +126,22 @@ Baseline f408d6c. Windows 10, T3 browser, Gradio 6.32.0. Same project environmen
 - `FINDSEE_TEST_WORLD=1` and `-m pytest -q --tb=short` passed 1780 tests and 6 subtests in 74.38 s.
   Same upstream torch warning. The first unquoted Ruff selector was split by PowerShell and failed.
   `-m ruff check --select "E9,F63,F7,F82" src tests eval ci scripts start.py` and `git diff --check` passed.
+
+## PR 14 at b199ac6 — integration and Claude review
+
+Closed the temporary incognito tab and stopped the test server. Verified and removed the three new
+scratch entries. A desktop check at 1366×768 confirmed that Escape dismissed the quick list, clicking
+the search button from the open list submitted once, and a help click animated for 180 ms.
+
+Claude flagged evaluation of Python 3.10 union annotations in the bootstrap interpreter. An added
+Python 3.8 syntax and deferred-annotation check also caught the package initializer's list annotation.
+Synthetic CUDA engine tests exposed an uncaught prediction error. Both imports now defer annotations.
+Auto retries a failed GPU prediction with a fresh CPU input and remembers the successful engine.
+Strict CUDA, initialization errors and existing CPU requests still propagate failures. A rejected
+redirected overlay now logs one diagnostic without paths. The ASR timeout remains 120 s because no
+cold-start failure was measured. No GPU accuracy claims are added.
+
+Windows conda findsee E0, no data. Four tests failed before the fixes. Afterward
+`-m pytest -q tests/test_start_launcher.py tests/eval/test_ocr_device.py tests/eval/test_ocr.py tests/app/test_main.py --tb=short`
+passed 119 tests. No real Python 3.8/3.9 launch or Paddle GPU available. Native aborts outside Python
+exception handling remain untested.

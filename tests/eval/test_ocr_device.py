@@ -102,6 +102,46 @@ def test_model_failure_is_not_a_device_fallback(engines):
     assert engines == ["gpu:0"]
 
 
+@pytest.mark.parametrize("error", [RuntimeError, OSError])
+def test_auto_retries_a_failed_gpu_prediction_once(engines, caplog, error):
+    """A runtime-only CUDA failure permits one clean CPU retry and leaves strict CUDA untouched."""
+    # Simulate a driver problem after initialization, including a partially modified private copy.
+    gpu = ocr._get_paddle_instance(ocr.DEFAULT_OCR_LANG, "auto")
+    attempts = []
+
+    def fail(image):
+        """Never include the driver's private message in a fallback log."""
+        attempts.append("cuda")
+        image.fill(255)
+        raise error("/private/driver")
+
+    gpu.predict = fail
+    assert ocr.read_text(FRAME, device="auto") == "private-text-cpu"
+    assert ocr.read_text(FRAME, device="auto") == "private-text-cpu"
+    assert attempts == ["cuda"] and engines == ["gpu:0", "cpu"]
+    assert not FRAME.any() and "/private" not in caplog.text
+    assert caplog.text.count("requested=auto effective=cpu") == 1
+    with pytest.raises(error):
+        ocr.read_text(FRAME, device="cuda")
+
+
+def test_auto_does_not_retry_an_already_cpu_prediction(engines):
+    """A CPU-only host should receive its original error without a second inference."""
+    sys.modules["paddle"].is_compiled_with_cuda = lambda: False
+    engine = ocr._get_paddle_instance(ocr.DEFAULT_OCR_LANG, "auto")
+    calls = []
+
+    def fail(image):
+        """Report a CPU engine fault and count attempts."""
+        calls.append(1)
+        raise RuntimeError("cpu fault")
+
+    engine.predict = fail
+    with pytest.raises(RuntimeError, match="cpu fault"):
+        ocr.read_text(FRAME, device="auto")
+    assert calls == [1] and engines == ["cpu"]
+
+
 def test_injected_backend_bypasses_paddle(monkeypatch):
     """Validate policy but leave execution entirely to the injected backend."""
     monkeypatch.setitem(sys.modules, "paddle", None)

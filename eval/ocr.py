@@ -288,7 +288,8 @@ def read_text(
     Args:
         image: BGR ``uint8`` array of shape ``(H, W, 3)`` with ``H, W >= 8``. Never mutated.
         lang: PP-OCR language code (default ``"chinese_cht"``). Validated even when ``backend`` is given.
-        device: "cpu" (default), "auto" (prefer CUDA), or "cuda" (require GPU 0).
+        device: "cpu" (default), "auto" (prefer CUDA and retry a runtime GPU failure once on CPU),
+            or "cuda" (require GPU 0).
             Injected backends own device selection and skip all Paddle imports and probes.
         backend: optional callable ``(image_copy: np.ndarray) -> str`` used for testing or custom
             wrappers. When ``None``, lazily imports and invokes ``paddleocr``.
@@ -317,8 +318,27 @@ def read_text(
             )
         return text
 
-    # Default PP-OCR path: lazily obtain cached engine and run inference on a private copy.
+    # Keep initialization errors visible. Only an automatic GPU prediction can retry on CPU.
     engine = _get_paddle_instance(lang, device)
+    try:
+        return _predict_text(engine, image)
+    except (RuntimeError, OSError) as exc:
+        with _OCR_INIT_LOCK:
+            if device != "auto" or engine is not _OCR_INSTANCES.get((lang, "cuda")):
+                raise
+        # Never hold the initialization lock during inference. The GPU may have modified its
+        # input, so a retry gets an independent copy. Only a successful retry changes policy.
+        cpu = _get_paddle_instance(lang, "cpu")
+        text = _predict_text(cpu, image)
+        with _OCR_INIT_LOCK:
+            if _OCR_INSTANCES.get((lang, "auto")) is engine:
+                _OCR_INSTANCES[(lang, "auto")] = cpu
+                logger.warning("OCR requested=auto effective=cpu (GPU prediction failed: %s)", type(exc).__name__)
+        return text
+
+
+def _predict_text(engine: object, image: np.ndarray) -> str:
+    """Run one Paddle prediction without mutating the caller's pixels."""
     img_copy = image.copy()
 
     # Prefer PaddleOCR v3 ``predict`` when available; fall back to v2 ``ocr`` API.
