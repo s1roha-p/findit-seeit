@@ -36,7 +36,7 @@ def _ask(ui, text, source=None, zoom=2.0):
 
 
 def test_private_control_layout_and_ranges(voice_ui):
-    """Command audio sits with the preset. Every voice step agrees with the actual slider."""
+    """Command review is independent of the preset dock. Every voice step matches the actual slider."""
     _, event = voice_ui
     assert event.api_visibility == "private"
     text, source, preset, zoom, contrast, sharpen, display, denoise, gain = event.inputs
@@ -44,9 +44,11 @@ def test_private_control_layout_and_ranges(voice_ui):
     assert isinstance(source, gr.Image) and isinstance(preset, gr.Radio)
     assert all(not isinstance(widget, gr.Textbox) for widget in event.inputs[1:])  # No OCR text input.
     parent = text.parent
-    while parent is not None and parent.elem_id != "mode2-preset-column":
+    while parent is not None and parent.elem_id != "read-voice":
         parent = parent.parent
-    assert parent is not None and parent.min_width
+    assert isinstance(parent, gr.Column) and parent.min_width  # A single visible recorder, no accordion.
+    assert parent.parent.elem_id == "read-workspace"
+    assert len(event.targets) == 1 and event.targets[0][1] == "click"  # IME Enter cannot execute.
     for slider, field in zip((zoom, contrast, sharpen, gain), ("zoom", "clahe_clip", "sharpen_amount", "blue_gain")):
         assert (slider.minimum, slider.maximum, slider.step) == SLIDERS[field][:3]
 
@@ -108,6 +110,15 @@ def test_prepare_command_does_not_execute_or_read_text(voice_ui):
     audio, = prepare.inputs
     assert isinstance(audio, gr.Audio) and audio.sources == ["microphone", "upload"]
     assert prepare.api_visibility == "private" and prepare.outputs[0].elem_id == "command-text"
+    # Recognition opens only the local review. Cancelling has no server listener or speech side effect.
+    controls = {block.elem_id: block for block in demo.blocks.values() if getattr(block, "elem_id", None)}
+    prompt = controls["command-prompt"]
+    assert 'id="command-review"' in prompt.html_template and "review.showModal()" in prompt.js_on_load
+    assert 'cancel.addEventListener("click", () => review.close())' in prompt.js_on_load
+    assert all((controls["command-cancel"]._id, "click") not in event.targets for event in demo.fns.values())
+    execute, = [event for event in demo.fns.values() if getattr(event.fn, "__name__", "") == "_on_magnifier_command"]
+    assert execute.targets == [(controls["command-run"]._id, "click")]
+    assert execute.inputs[0] is controls["command-text"] and 'querySelector("#command-review")' in execute.js
     controller.backend.transcribe_command.return_value.text = "\u653e\u5927\u4e09\u500d"
     assert prepare.fn("synthetic.wav") == ("\u653e\u5927\u4e09\u500d", None, "", None)
     controller.backend.transcribe_command.side_effect = RuntimeError("private")

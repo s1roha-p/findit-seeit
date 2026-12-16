@@ -388,6 +388,36 @@ def test_handoff_rejects_incomplete_answer() -> None:
         demo.handoff_to_mode2(replace(demo.ask_mode1("remote"), source_bgr=None))
 
 
+@pytest.mark.parametrize("platform,present,loaded,preload", [
+    ("win32", True, False, True), ("win32", False, False, False),
+    ("win32", True, True, False), ("linux", True, False, False),
+])
+def test_first_ocr_runtime_order(monkeypatch, frame, platform, present, loaded, preload) -> None:
+    """Simulate a first-use magnifier request with and without a preloaded Windows detector runtime."""
+    from types import SimpleNamespace  # Keep platform and import state local to the accelerator helper.
+
+    from eval import ocr
+    from findsee import accelerator
+
+    events = []  # The first native runtime loaded on Windows determines which shared DLLs resolve.
+    modules = {"torch": object()} if loaded else {}
+    monkeypatch.setattr(accelerator, "sys", SimpleNamespace(platform=platform, modules=modules))
+    monkeypatch.setattr(accelerator, "find_spec", lambda name: object() if present else None)
+    monkeypatch.setattr(accelerator, "import_module", events.append)
+
+    def read(image, *, lang, device):
+        """Stand in for the first Paddle device probe, without requiring weights or a GPU."""
+        events.append("paddle")
+        return "SAMPLE"
+
+    monkeypatch.setattr(ocr, "read_text", read)
+    demo = AppController(ocr_device="auto")
+    demo.enhance_mode2(frame, run_ocr=False)
+    assert not events  # Ordinary magnification does not need either model.
+    demo.enhance_mode2(frame, run_ocr=True)
+    assert events == (["torch", "paddle"] if preload else ["paddle"])
+
+
 def test_enhance_mode2_skips_ocr_and_preserves_source(frame: np.ndarray) -> None:
     """Return a Mode 2 image and disclaimer with no OCR call when disabled."""
     ocr = Mock()

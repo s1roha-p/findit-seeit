@@ -268,8 +268,7 @@ def _ancestors(block: gr.blocks.Block) -> list[gr.blocks.Block]:
 
 
 def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) -> None:
-    """Mode 2 layout: sample button alone on top; then one row with the preset radio and the enhance/OCR
-    buttons in the left column and the six tuning controls on the right, above the image viewers."""
+    """The desktop dock and compact popup share a single preset, gear and six adjustable settings."""
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     radio = next(b for b in blocks if isinstance(b, gr.Radio) and "Preset" in str(b.label))
@@ -319,8 +318,12 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     # No Gradio callback is needed to open either view. One mounted tuning column is hidden by CSS.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
     assert tuning_column.visible and all(tuning_column in _ancestors(control) for control in tuning)
-    assert "#mode2-settings:not(.floating-details, .inline-details) #mode2-tuning" in app_main.RESPONSIVE_CSS
-    assert 'classList.toggle("inline-details")' in arrow.js_on_load
+    assert "#mode2-settings:not(.details-open) #mode2-tuning" in app_main.RESPONSIVE_CSS
+    assert 'classList.toggle("details-open", expanded)' in arrow.js_on_load
+    assert 'function showPanel(withDetails = false)' in arrow.js_on_load and "showPanel(true)" in arrow.js_on_load
+    assert 'gear.setAttribute("aria-controls", "mode2-tuning")' in arrow.js_on_load
+    assert 'gear.setAttribute("aria-label", gear.title)' in arrow.js_on_load
+    assert "min-width: 960px" in app_main.RESPONSIVE_CSS and gear.min_width == 48
     assert 'classList.add("floating-details")' in arrow.js_on_load
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
@@ -413,10 +416,19 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     # Gradio field labels have z-index 40. Confine library content to its own layer below sticky search.
     assert "#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }" in css
     assert "overflow-anchor: none" in css
-    assert ".gr-accordion { border: 0; box-shadow: none; background: var(--tint, white)" in css
+    # On desktop only the contents span both columns. Closed headings retain their own half-row.
+    assert "display: var(--library-panel, contents)" in css and "--library-panel: block" in css
+    assert "order: calc(var(--header-order) + 1)" in css and "grid-column: 1 / -1" in css
+    assert "--chip: color-mix(in srgb, var(--tint)" in css and "background: var(--violet-panel)" in css
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}
+    # Both themes are available even without a local detector, ASR or browser storage.
+    header = by_id["findsee-header"]
+    assert 'name="findsee-theme" value="light" checked' in header.html_template
+    assert 'name="findsee-theme" value="dark"' in header.html_template
+    assert '["layout", "theme"]' in header.js_on_load and "choice.defaultChecked" in header.js_on_load
+    assert "[data-theme=dark]" in css and "outline: 3px solid var(--focus-ring)" in css
     # Automatic folding must not focus the search field and summon a phone keyboard.
     assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
     assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load

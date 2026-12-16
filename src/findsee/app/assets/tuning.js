@@ -9,10 +9,18 @@ function bindTuning() {
     const arrow = element.querySelector("button");
     if (!panel || !gear || !done || !tab || !dock || !arrow) return false;
     gear.setAttribute("aria-controls", "mode2-tuning");
-    gear.setAttribute("aria-expanded", "false");
-    gear.addEventListener("click", () => {
-        const expanded = panel.classList.toggle("inline-details");
+    // The same gear owns all six controls. Folding them must never reset the picture settings.
+    function setDetails(expanded) {
+        panel.classList.toggle("details-open", expanded);
         gear.setAttribute("aria-expanded", String(expanded));
+        gear.title = expanded ? "收合詳細影像設定" : "展開詳細影像設定";
+        gear.setAttribute("aria-label", gear.title);
+    }
+    setDetails(false);
+    gear.addEventListener("click", () => {
+        // On desktop the preset row sits beside the action buttons. Open above them to preserve the dock.
+        if (!listeners && getComputedStyle(panel).position === "fixed") showPanel(true);
+        else setDetails(!panel.classList.contains("details-open"));
     });
 
     // Measure the dock itself so a wrapped label, zoom, or a phone's safe area cannot cover a slider.
@@ -20,22 +28,36 @@ function bindTuning() {
         const bottom = window.innerHeight - dock.getBoundingClientRect().top + 10;
         panel.style.setProperty("--panel-bottom", Math.ceil(bottom) + "px");
     }
-    const sizeObserver = new ResizeObserver(positionPanel);
+    // Reserve enough room for either group even at large print or 200% zoom. A floating
+    // settings sheet is transient and must never shrink the scrolling image area to zero.
+    const page = panel.closest(".gradio-container");
+    const sizeObserver = new ResizeObserver(() => {
+        if (!dock.getClientRects().length) return;
+        const pinned = !listeners && getComputedStyle(panel).position === "fixed";
+        const top = Math.min(dock.getBoundingClientRect().top, pinned ? panel.getBoundingClientRect().top : Infinity);
+        page.style.setProperty("--measured-dock", Math.ceil(window.innerHeight - top + 12) + "px");
+        if (listeners) positionPanel();
+    });
+    sizeObserver.observe(dock);
+    sizeObserver.observe(panel);
     let listeners = null;
+    let inlineOpen = false; // Restore the main form when the floating preset picker closes.
     function dismiss(restoreFocus) {
         if (!listeners) return;
         listeners.abort();
         listeners = null;
-        sizeObserver.disconnect();
         panel.classList.remove("floating-details");
+        setDetails(inlineOpen);
         panel.removeAttribute("role");
         panel.removeAttribute("aria-labelledby");
         arrow.setAttribute("aria-expanded", "false");
         arrow.setAttribute("aria-label", "展開影像設定");
         if (restoreFocus) arrow.focus({preventScroll: true});
     }
-    function showPanel() {
+    function showPanel(withDetails = false) {
         positionPanel();
+        inlineOpen = panel.classList.contains("details-open");
+        setDetails(withDetails); // The arrow always opens a compact preset picker first.
         panel.classList.add("floating-details");
         panel.setAttribute("role", "region");
         panel.setAttribute("aria-labelledby", "tuning-title");
@@ -47,7 +69,6 @@ function bindTuning() {
         // buttons must continue to receive their original click and move focus to the result.
         listeners = new AbortController();
         const options = {signal: listeners.signal};
-        sizeObserver.observe(dock);
         window.addEventListener("resize", positionPanel, options);
         document.addEventListener("keydown", event => {
             if (event.key === "Escape" && !event.defaultPrevented) dismiss(true);

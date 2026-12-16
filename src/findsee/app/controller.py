@@ -920,7 +920,9 @@ class AppController:
             else:
                 # Lazy import keeps controller startup and non-OCR paths free of paddleocr/eval.ocr.
                 from eval.ocr import read_text
+                from findsee.accelerator import prepare_ocr_runtime
 
+                prepare_ocr_runtime()  # Initialize Windows DLLs before the first Paddle device probe.
                 raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht", device=self._ocr_device)
             ocr_text: str | None = format_ocr_output(raw_ocr, include_disclaimer=True)
         else:

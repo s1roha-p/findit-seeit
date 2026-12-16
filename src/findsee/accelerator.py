@@ -1,6 +1,8 @@
-"""Find the optional project-local CUDA wheels without importing torch or modifying the installation."""
+"""Find local CUDA wheels and coordinate optional runtimes without modifying the installation."""
 
 import sys  # Direct module launches can select wheels in their own process before the first torch import.
+from importlib import import_module  # Initialize the optional Windows native library only at first use.
+from importlib.util import find_spec  # OCR-only installations need no torch dependency.
 from pathlib import Path  # Only consider the fixed, ignored folder in this source checkout.
 
 
@@ -26,3 +28,11 @@ def enable_local_cuda(device: str) -> None:
     if folder is not None and str(folder) not in sys.path:
         # Keep the entry script first. The launcher already adds this path for its child and workers.
         sys.path.insert(1, str(folder))
+
+
+def prepare_ocr_runtime() -> None:
+    """Use the detector's Windows DLL load order even when OCR is the first local model requested."""
+    # On Windows, Paddle first can leave torch's shm.dll unable to resolve a dependency (WinError 127)
+    # when PaddleX later imports torch via ModelScope. Importing the runtime loads no detector weights.
+    if sys.platform == "win32" and "torch" not in sys.modules and find_spec("torch") is not None:
+        import_module("torch")

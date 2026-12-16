@@ -1,4 +1,4 @@
-// Gradio passes the HTML component's root as element. Keep reading preferences in this page only.
+// Gradio passes the HTML component's root as element. Never send display preferences to the server.
 const page = element.closest(".gradio-container");
 const sizeButton = element.querySelector("[data-size]");
 const guide = element.querySelector('[aria-labelledby="guide-title"]');
@@ -51,16 +51,19 @@ element.querySelector("[data-settings]").addEventListener("click", () => {
     voiceFiles.parentElement.hidden = !page.querySelector("#find-voice, #read-voice");
 });
 
-// The page itself changes width. No iframe, navigation, second camera, or extra server session.
-for (const choice of settings.querySelectorAll("input[name=findsee-layout]")) {
-    if (choice.value === recall("layout")) {
-        choice.checked = true;
-        page.dataset.layout = choice.value;
+// Only accept values from the actual radio group. A disabled or stale store uses the HTML defaults.
+// Recolor the controls in place so the magnified photo, current question and camera stay untouched.
+for (const key of ["layout", "theme"]) {
+    const choices = Array.from(settings.querySelectorAll('input[name="findsee-' + key + '"]'));
+    const saved = recall(key);
+    const initial = choices.find(choice => choice.value === saved) || choices.find(choice => choice.defaultChecked);
+    initial.checked = true;
+    page.dataset[key] = initial.value;
+    for (const choice of choices) {
+        choice.addEventListener("change", () => {
+            if (!choice.checked) return;
+            page.dataset[key] = choice.value;
+            remember(key, choice.value);
+        });
     }
-    choice.addEventListener("change", () => {
-        if (choice.checked) {
-            page.dataset.layout = choice.value;
-            remember("layout", choice.value);
-        }
-    });
 }

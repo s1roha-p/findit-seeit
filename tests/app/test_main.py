@@ -82,6 +82,19 @@ def test_build_with_injected_controller(guarded_build: Mock) -> None:
     guarded_build.assert_not_called()
 
 
+def test_ocr_library_error_does_not_expose_paths(guarded_build: Mock, caplog) -> None:
+    """An unavailable native library returns a status so the busy panel can finish without leaking paths."""
+    import numpy as np  # Synthetic pixels only.
+
+    broken = Mock(side_effect=OSError("private/path/shm.dll"))
+    demo = app_main.build_app(controller=create_demo_controller(ocr_fn=broken))
+    handler, = [event.fn for event in demo.fns.values() if getattr(event.fn, "__name__", "") == "_on_ocr_mode2"]
+    frame = np.zeros((50, 50, 3), dtype=np.uint8)
+    image, text, status = handler(frame, "cataract", 2, 3, 1, "color_precomp", "bilateral", 1.3)
+    assert image is None and text == "" and status
+    assert "OSError" in caplog.text and "private" not in caplog.text + status
+
+
 def test_no_launch_returns_success(guarded_build: Mock) -> None:
     """Build through the CLI's headless path and exit without opening a server."""
     # Keep this construction smoke independent of the optional local weights.

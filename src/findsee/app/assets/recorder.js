@@ -8,6 +8,19 @@ function connectRecorder() {
     if (!audio) return false; // On the hidden magnifier tab components can arrive out of order.
     const tab = region.closest('[role="tabpanel"]');
     const toggle = region.querySelector("[data-find-toggle]");
+    // A native modal contains focus and supports Escape. Keep the actual Gradio input and actions
+    // together so edits always reach the existing private command handler without copying the text.
+    const review = region.querySelector("#command-review");
+    const fields = region.querySelector("#command-confirm");
+    const cancel = region.querySelector("#command-cancel");
+    if (review && (!fields || !cancel)) return false;
+    if (review) {
+        review.append(fields);
+        cancel.addEventListener("click", () => review.close());
+        review.addEventListener("close", () => {
+            audio.querySelector(".record-button")?.focus({preventScroll: true});
+        });
+    }
     const pending = document.createElement("span");
     pending.setAttribute("role", "status");
     pending.className = "speech-pending";
@@ -38,14 +51,23 @@ function connectRecorder() {
         if (active && !audio.getClientRects().length) stop.click();
     }
     region.addEventListener("speech-start", () => { processing = true; reflect(); });
-    region.addEventListener("speech-end", () => { processing = false; reflect(); });
+    region.addEventListener("speech-end", event => {
+        // A tab switch during ASR cancels the prompt. An empty transcript only shows the error hint.
+        const ready = processing && review && event.detail?.trim() && region.getClientRects().length;
+        processing = false;
+        reflect();
+        if (ready && !document.hidden && !review.open) {
+            review.showModal();
+            cancel.focus({preventScroll: true}); // Do not open the on-screen keyboard until the user edits.
+        }
+    });
     switchAudio.addEventListener("click", () => {
         audio.querySelector(".source-selection button:not(.selected)")?.click();
     });
     const observer = new MutationObserver(reflect);
     observer.observe(region, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"]});
     if (tab) observer.observe(tab, {attributes: true, attributeFilter: ["style", "hidden"]});
-    // End capture when the user leaves the tab, hides the app or collapses the command accordion.
+    // End capture when the user leaves the tab or hides the app.
     const close = () => {
         if (active && document.hidden) audio.querySelector(".stop-button")?.click();
         if (!region.isConnected) document.removeEventListener("visibilitychange", close);

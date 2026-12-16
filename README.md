@@ -49,13 +49,15 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
   To demonstrate live detection on this computer, use **開啟相機**. The browser preview shows numbered boxes
   and a matching legend. It creates no search history. Keep people out of view and press **停止預覽** when done.
 - **智慧放大鏡 (Mode 2)** opens a sample with **載入示範藥袋** or accepts a picture. Choose a preset and
-  press **增強影像**. The arrow beside the bottom buttons opens the presets and six adjustments with
-  explanations. **完成** closes the panel. **辨識文字 (OCR)** jumps to the result area
-  immediately and shows progress while the engine works.
+  press **增強影像**. On wide screens the presets sit to the left of the bottom action buttons.
+  The up arrow opens the preset picker. Tap the gear beside the presets to show six adjustments
+  and their explanations. **完成** closes the panel. **辨識文字 (OCR)** jumps to the result area
+  immediately and shows progress, then the recognized text and status in a violet panel.
 
-**大字** enlarges the text. **全域設定** switches between automatic layout, desktop and a phone view
-that fits the height of a desktop window. It also remembers speech playback and audio upload preferences
-in this browser.
+**大字** enlarges the text. In **全域設定**, choose **淺色** (light, the default) or **深色** (dark).
+Changing the interface theme leaves photos and their colors untouched. Choose automatic layout,
+desktop or a phone view that fits the window height. This browser remembers your choices.
+On desktop, the photo and history buttons stay in pairs. Their contents open below both buttons.
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
 Mode 1 then answers from built-in examples and has no upload.
@@ -65,7 +67,8 @@ Mode 1 then answers from built-in examples and has no upload.
 press **查詢位置**. FindSee speaks the short
 location summary. The dated sentence stays on screen. **播放語音回答** replays the summary.
 **全域設定** lets you disable automatic playback or enable audio file uploads, which are hidden by default.
-In the magnifier, open **語音控制**, record “放大一點”, check the words, and press **執行語音指令**.
+In the magnifier, press **語音輸入**, say “放大一點” and press again to stop.
+Review or edit the command at the top, then choose **執行語音指令** or **取消**.
 FindSee speaks only the operation confirmation. It never reads OCR or medicine text aloud.
 Use `--no-voice` for text only. [Voice testing](docs/zh-TW/PART_B_VOICE.md) used synthetic input.
 

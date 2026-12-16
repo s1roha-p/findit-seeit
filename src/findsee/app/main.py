@@ -216,7 +216,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
         # Show voice directions only for the corresponding controls present in this session.
         header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u78ba\u8a8d\u641c\u5c0b\u6b04\u7684\u6587\u5b57\u5f8c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
                                 if audio_enabled else "")
-        header = header.replace("__READ_VOICE__", "<li>\u9ede\u300c\u8a9e\u97f3\u63a7\u5236\u300d\uff0c\u9304\u4e0b\u6307\u4ee4\u3002\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
+        header = header.replace("__READ_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u5728\u4e0a\u65b9\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u6216\u300c\u53d6\u6d88\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
         gr.HTML(html_template=header, js_on_load=(_ASSETS / "header.js").read_text(encoding="utf-8"),
                 elem_id="findsee-header", apply_default_css=False)
@@ -445,14 +445,53 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                             # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
                             mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
 
-                        # One set of controls serves both the inline form and the dock's pop-up panel.
+                        if voice_controls:
+                            # The recorder stays visible even when the presets move into the desktop dock.
+                            with gr.Column(min_width=240, elem_id="read-voice"):
+                                command_audio = gr.Audio(
+                                    label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
+                                    show_label=False, interactive=True, elem_id="mode2-command", buttons=[],
+                                )
+                                # The recorder opens this native modal only after successful recognition.
+                                gr.HTML(html_template=(
+                                    '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002'
+                                    '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button></p>'
+                                    '<dialog aria-labelledby="command-title" id="command-review">'
+                                    '<h2 id="command-title">\u8981\u57f7\u884c\u9019\u500b\u6307\u4ee4\u55ce\uff1f</h2></dialog>'
+                                ), js_on_load=recorder_js, elem_id="command-prompt", apply_default_css=False)
+                                with gr.Column(elem_id="command-confirm", min_width=0):
+                                    # Gradio owns the single editable transcript and both explicit decisions.
+                                    command_text = gr.Textbox(
+                                        label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=True, lines=1,
+                                        placeholder="\u4f8b\u5982\uff1a\u653e\u5927\u4e00\u9ede", elem_id="command-text",
+                                    )
+                                    with gr.Row(elem_id="command-actions"):
+                                        gr.Button("\u53d6\u6d88", elem_id="command-cancel", min_width=90)
+                                        command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4", variant="primary",
+                                                                   elem_id="command-run", min_width=145)
+                                # This separate player can only receive the allowlisted command reply below.
+                                gr.HTML(html_template=player_html.replace("\u67e5\u8a62\u7d50\u679c", "\u64cd\u4f5c\u7d50\u679c").replace(
+                                    "data-answer-play", "data-command-play",
+                                ), elem_id="command-heading", apply_default_css=False)
+                                command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
+                                                            show_label=False, placeholder=" ", elem_id="command-status",
+                                                            elem_classes="empty-status")
+                                command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=False, interactive=False,
+                                                         visible="hidden", elem_id="read-reply")
+                                command_reply.change(
+                                    fn=None, inputs=[command_reply], api_visibility="private",
+                                    js=player_js.replace("data-answer-play", "data-command-play"),
+                                    show_progress="hidden",
+                                )
+
+                        # The preset row moves into the desktop dock. The arrow reuses these same controls.
                         with gr.Row(elem_id="mode2-settings"):
                             gr.HTML(html_template=(
                                 '<h2 id="tuning-title">\u5f71\u50cf\u8a2d\u5b9a</h2>'
                                 '<button type="button" data-tuning-close>\u5b8c\u6210</button>'
                             ), elem_id="tuning-heading", apply_default_css=False)
-                            # The preset and voice commands share the same six settings below.
-                            with gr.Column(scale=1, min_width=320 if voice_controls else 240, elem_id="mode2-preset-column"):
+                            # The adjacent gear reveals the six detailed settings in either view.
+                            with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
                                 # Preset radio with a small settings button at its right end (user request 2026-12-15:
                                 # the detailed settings live behind a gear beside the presets, hidden until opened).
                                 with gr.Row(elem_id="mode2-preset-row"):
@@ -463,45 +502,16 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         value=_DEFAULT_PRESET_NAME,
                                         scale=1,
                                     )
-                                    # Gear plus a short word, so elders who do not know the icon still read \u300c\u8a2d\u5b9a\u300d.
+                                    # Reserve one touch target beside the presets in both the inline and popup views.
+                                    # tuning.js supplies the action name and the expanded state for assistive technology.
                                     gr.Button(
-                                        "\u2699 \u5f71\u50cf\u8a2d\u5b9a", size="sm", scale=0, min_width=72,
+                                        "\u2699", size="sm", scale=0, min_width=48,
                                         elem_id="mode2-settings-toggle",
                                     )
-                                if voice_controls:
-                                    # Optional commands stay beside the controls they change.
-                                    with gr.Accordion("\u8a9e\u97f3\u63a7\u5236", open=False, elem_id="read-voice"):
-                                        gr.HTML(html_template=(
-                                            '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002'
-                                            '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button></p>'
-                                        ), js_on_load=recorder_js, elem_id="command-prompt", apply_default_css=False)
-                                        command_text = gr.Textbox(
-                                            label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=True, lines=1,
-                                            placeholder="\u4f8b\u5982\uff1a\u653e\u5927\u4e00\u9ede", elem_id="command-text",
-                                        )
-                                        command_audio = gr.Audio(
-                                            label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
-                                            show_label=False, interactive=True, elem_id="mode2-command", buttons=[],
-                                        )
-                                        command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4", elem_id="command-run")
-                                        # This separate player can only receive the allowlisted command reply below.
-                                        gr.HTML(html_template=player_html.replace("\u67e5\u8a62\u7d50\u679c", "\u64cd\u4f5c\u7d50\u679c").replace(
-                                            "data-answer-play", "data-command-play",
-                                        ), elem_id="command-heading", apply_default_css=False)
-                                        command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
-                                                                    show_label=False, placeholder=" ", elem_id="command-status",
-                                                                    elem_classes="empty-status")
-                                        command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=False, interactive=False,
-                                                                 visible="hidden", elem_id="read-reply")
-                                        command_reply.change(
-                                            fn=None, inputs=[command_reply], api_visibility="private",
-                                            js=player_js.replace("data-answer-play", "data-command-play"),
-                                            show_progress="hidden",
-                                        )
                             # The gear opens six optional settings below the presets, in the same order as the voice controls.
                             # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
                             # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
-                            # CSS hides details until the gear or the arrow is activated in this browser.
+                            # The arrow shows the presets first. Only the gear expands these additional controls.
                             with gr.Column(scale=3, min_width=320, elem_id="mode2-tuning"):
                                 # A single vertical form gives every effect and explanation the full column width.
                                 gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
@@ -608,10 +618,11 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 ),
                                 css_template="""
                                     .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-                                    .zoom-tools button { border:1px solid var(--border-color-primary);
-                                        border-radius:8px; min-width:48px; min-height:48px; padding:0 10px;
-                                        background:var(--button-secondary-background-fill); cursor:pointer }
-                                    .zoom-tools button:disabled { opacity:0.45; cursor:default }
+                                    .zoom-tools button { border:0; border-radius:12px;
+                                        min-width:48px; min-height:48px; padding:0 10px;
+                                        color:var(--on-solid); background:var(--solid); cursor:pointer }
+                                    .zoom-tools button:disabled { opacity:1; color:var(--muted);
+                                        background:var(--soft); cursor:default }
                                     .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
                                     .zoom-tools span { font-size:var(--note); color:var(--body-text-color-subdued) }
                                 """,
@@ -867,8 +878,8 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                     f"\u5df2\u5b8c\u6210\u6587\u5b57\u8fa8\u8b58\uff08{label}\uff09\u3002" if run_ocr else f"\u5df2\u5b8c\u6210\u5f71\u50cf\u589e\u5f37\uff08{label}\uff09\u3002"
                 )
                 return (enhanced_rgb, ocr_display, status_text)
-            except (KeyError, TypeError, ValueError, RuntimeError) as exc:
-                # Do not log an exception message that may contain OCR text.
+            except (KeyError, TypeError, ValueError, RuntimeError, OSError, ImportError) as exc:
+                # Native OCR loader failures may contain local paths. Never log OCR text or those paths.
                 _LOGGER.warning("Mode 2 enhancement failed (%s)", type(exc).__name__)
                 return (None, "", "\u5f71\u50cf\u8655\u7406\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u5f71\u50cf\u6216\u8a2d\u5b9a\u5f8c\u518d\u8a66\u3002")
 
@@ -928,13 +939,23 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
         def bind_recorder(audio, handler, outputs, region: str) -> None:
             """Transcribe only user input and restore the same button on success or failure."""
-            audio.input(
+            recognition = audio.input(
                 fn=handler, inputs=[audio], outputs=outputs,
                 js="""(file) => {
                     if (file) document.querySelector("#REGION").dispatchEvent(new Event("speech-start"));
                     return [file];
                 }""".replace("REGION", region), trigger_mode="once", show_progress="hidden", api_visibility="private",
-            ).then(
+            )
+            # An empty input or failed request cannot reopen the previous command for confirmation.
+            # The transcript stays inside the page. Only the magnifier needs it to open a review dialog.
+            review = region == "read-voice"
+            recognition.success(
+                fn=None, inputs=[outputs[0]] if review else [], js="""(words) => {
+                    document.querySelector("#REGION").dispatchEvent(new CustomEvent("speech-end", {detail: words}));
+                    return [];
+                }""".replace("REGION", region), show_progress="hidden", api_visibility="private",
+            )
+            recognition.failure(
                 fn=None, js="""() => {
                     document.querySelector("#REGION").dispatchEvent(new Event("speech-end"));
                     return [];
@@ -1115,12 +1136,16 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 updates[command_status] = reply
                 return updates
 
-            # Keep this UI-only listener private. The confirmed command is the only text input.
-            gr.on(
-                triggers=[command_button.click, command_text.submit],
+            # Only an explicit confirmation executes a command. Editing text or committing an IME
+            # suggestion with Enter cannot trigger an operation. Close the review before running it.
+            command_button.click(
                 fn=_on_magnifier_command, inputs=[command_text, *mode2_inputs],
                 outputs=[command_status, command_reply, *mode2_inputs,
                          mode2_enhanced_image, mode2_ocr_output, mode2_status],
+                js="""(...values) => {
+                    document.querySelector("#command-review")?.close();
+                    return values;
+                }""",
                 api_visibility="private", trigger_mode="once", show_progress="minimal",
             )
 

@@ -81,7 +81,8 @@ When the recording finishes or the WAV arrives, the editable search box fills au
 words if necessary, then press 查詢位置. The short spoken reply omits the dated sentence shown below it.
 The shared automatic playback setting applies to both tabs. These preferences stay in this browser.
 
-In 智慧放大鏡 open 語音控制, record or upload one command, confirm the editable text and click 執行語音指令.
+In 智慧放大鏡 press 語音輸入, speak one command and press again to stop, or upload synthetic speech.
+Check or edit the text in the panel at the top. Only 執行語音指令 applies a command. 取消 or Escape discards it.
 Try 載入示範藥袋 (load sample),
 放大三倍 (3× zoom), then 看清楚 (enhance). Adjustments use the same steps and limits as the sliders.
 Increasing or decreasing yellow compensation also selects the color compensation display.
