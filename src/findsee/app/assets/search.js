@@ -1,6 +1,7 @@
 // One control toggles the floating form. Keep all Gradio inputs mounted, so a
 // user can correct a word or reuse a recording without starting over.
 const card = element.closest("#find-hero");
+const searchPage = card.closest(".gradio-container");
 const toggle = element.querySelector("[data-find-toggle]");
 const label = toggle.querySelector("span");
 const heading = label.textContent;
@@ -36,7 +37,7 @@ function resizeSection(trigger, opening) {
         requestAnimationFrame(() => {
             if (trigger.classList.contains("open") && !resizing.has(body)) {
                 animateSection(body, true, current, opacity);
-            }
+            } else if (!resizing.has(body)) delete body.dataset.resizing;
         });
     } else {
         animateSection(body, false, current, opacity);
@@ -55,7 +56,9 @@ function animateSection(body, opening, current, opacity) {
     const change = body.animate([frame(current, opacity), frame(opening ? full : 0, opening ? 1 : 0)],
         {duration: 300, easing: "cubic-bezier(.35,0,.2,1)"});
     resizing.set(body, change);
-    change.onfinish = () => {
+    // The browser can cancel a transition when a parent disappears. Only the current
+    // animation may return the panel's pointer handling and overflow to Gradio.
+    change.onfinish = change.oncancel = () => {
         if (resizing.get(body) !== change) return;
         delete body.dataset.resizing;
         resizing.delete(body);
@@ -191,6 +194,9 @@ function followScroll() {
     const delta = position - previousScroll;
     previousScroll = position;
     if (!card.getClientRects().length || toggle.disabled || !delta) return;
+    // Preserve the compact card while a result scrolls into view, even when that means
+    // moving upwards past the normal expansion threshold. Track the offset either way.
+    if (searchPage.hasAttribute("data-navigating") || resize?.playState === "running") return;
     // Leave open lists, recordings and their focus alone until an action actually completes.
     if (card.querySelector('[role="combobox"][aria-expanded="true"], .recording')) return;
     if (delta < 0) origin = Math.max(24, Math.min(origin, position));
@@ -210,12 +216,27 @@ function resetScrollSize() {
     if (sizes) fold(card.classList.contains("folded"));
 }
 window.addEventListener("resize", resetScrollSize, {passive: true});
-card.closest(".gradio-container").querySelector("[data-size]")?.addEventListener("click", resetScrollSize);
+searchPage.querySelector("[data-size]")?.addEventListener("click", resetScrollSize);
+searchPage.addEventListener("change", event => {
+    if (event.target.matches('input[name="findsee-layout"]')) resetScrollSize();
+});
 // Keep the recording and its stop control fully visible if the user paused mid-scroll.
 card.addEventListener("click", event => {
-    if (sizes && event.target.closest("#find-voice, #find-query")) fold(false);
+    if (sizes && event.target.closest("#find-voice, #find-query, #find-quick")) fold(false);
 }, true);
+// Keyboard navigation should never leave the focused input or action below a clipped edge.
+card.addEventListener("focusin", event => {
+    if (sizes && event.target.closest("#find-form") && !event.target.closest("[data-find-toggle]")) fold(false);
+});
 window.addEventListener("scroll", followScroll, {passive: true});
+// Gradio can reset the document to the top while this tab is hidden. That scroll event
+// cannot measure the hidden form. Restore it on return without focusing the phone keyboard.
+const tabVisibility = new MutationObserver(() => {
+    if (!searchTab.getClientRects().length) return;
+    previousScroll = window.scrollY;
+    if (previousScroll <= 24 && (progress || sizes || card.classList.contains("folded"))) fold(false);
+});
+tabVisibility.observe(searchTab, {attributes: true, attributeFilter: ["style", "hidden"]});
 // Search starts immediately. Wait only for the card height to settle before measuring the
 // scroll destination. A fast answer supersedes the pending notice during the same fold.
 async function showAnswer(pending) {

@@ -15,6 +15,7 @@ Gradio 6.32.0 rules:
 from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
+import json  # Serialize the trusted notice as a JavaScript string literal, including any future quotes.
 import logging  # Server-side record of handoff / Mode 2 failures that the browser must not see.
 import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
 import wave  # Surface invalid speech output while preserving the text result.
@@ -667,7 +668,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         '<p role="status" hidden></p>'
                                     ),
                                     js_on_load=(_ASSETS / "ocr-reader.js").read_text(encoding="utf-8").replace(
-                                        "__NOTICE__", MEDICATION_DISCLAIMER
+                                        '"__NOTICE__"', json.dumps(MEDICATION_DISCLAIMER, ensure_ascii=False)
                                     ),
                                     elem_id="ocr-reader", apply_default_css=False,
                                 )

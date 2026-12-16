@@ -377,6 +377,12 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert "overflow-y: auto" in scroller and "overflow-x: hidden" in scroller
     assert "moveSheet(true)" in arrow.js_on_load and "moveSheet(false)" in arrow.js_on_load
     assert "motion.matches" in arrow.js_on_load and "body.scrollTop = 0" in arrow.js_on_load
+    # Widening an open inline form must not pin a page of sliders to the desktop tray.
+    # Even a cancelled dismissal releases the inert state and the gear.
+    assert "#mode2-settings:not(.floating-details) #mode2-tuning { display: none; }" in css
+    assert 'if (pinned && panel.classList.contains("details-open"))' in arrow.js_on_load
+    assert "change.onfinish = change.oncancel = finish" in arrow.js_on_load
+    assert "setDetails(false)" in arrow.js_on_load.split("function restoreInline()", 1)[1].split("}", 1)[0]
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
@@ -465,6 +471,11 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     jumps = [event for event in demo.fns.values() if event.js and "#read-text" in event.js]
     assert all("#read-status" in jump.js and not jump.inputs and not jump.outputs for jump in jumps)
     assert all("target === status" in jump.js and '#read-status-toggle button' in jump.js for jump in jumps)
+    # A failure while the result is off screen opens its disclosure but must not move focus.
+    for jump in jumps:
+        assert 'querySelector("textarea")?.value.trim()' in jump.js
+        reveal = jump.js.index('setAttribute("aria-expanded", "true")')
+        assert reveal < jump.js.index("!result.getClientRects().length") < jump.js.index(".focus(")
     assert {jump.trigger_after for jump in jumps} == {
         event._id for name in ("_on_ocr_mode2", "_on_enhance_mode2") for event in _fn(demo, name)
     }
@@ -523,6 +534,12 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert "mask-composite: intersect" in css and "--falloff:" in css
     assert "renderScrollSize" in search and "(position - origin) / 144" in search
     assert "height: var(--query-height)" in css and "requestAnimationFrame(renderScrollSize)" in search
+    assert "tabVisibility.observe(searchTab" in search and "previousScroll <= 24" in search
+    # An upwards movement to the answer is not a user request to unfold the query card.
+    assert "page.dataset.navigating =" in header.js_on_load and "delete page.dataset.navigating" in header.js_on_load
+    assert 'searchPage.hasAttribute("data-navigating")' in search and 'resize?.playState === "running"' in search
+    assert 'addEventListener("focusin"' in search and 'input[name="findsee-layout"]' in search
+    assert "change.onfinish = change.oncancel" in search and "else if (!resizing.has(body))" in search
     assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
     assert "[data-resizing]" in css and "paddingBlock: getComputedStyle(card).paddingBlock" in search
     assert "--solid: #116755" in css and "--solid: #8ecaff" in css.split("[data-theme=dark]", 1)[1]

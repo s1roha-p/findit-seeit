@@ -12,7 +12,6 @@ function bindTuning() {
     gear.setAttribute("aria-controls", "mode2-tuning");
     const page = panel.closest(".gradio-container");
     let listeners = null; // Document listeners only exist while the settings sheet is open.
-    let inlineOpen = false; // Restore the main form when the floating preset picker closes.
     let opener = arrow; // Keyboard focus returns to the gear or arrow that opened the sheet.
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
     let sheetMotion = null; // A second tap may reverse a moving sheet.
@@ -74,6 +73,12 @@ function bindTuning() {
         if (!dock.getClientRects().length) return;
         followScroll(); // A tab switch can restore the scroll position without a new scroll event.
         const pinned = !panel.classList.contains("floating-details") && getComputedStyle(panel).position === "fixed";
+        // An inline tablet form can become the desktop tray during a resize. Only the
+        // bounded scrolling sheet can display sliders there. Preserve values, not expansion.
+        if (pinned && panel.classList.contains("details-open")) {
+            detailMotion?.cancel();
+            setDetails(false);
+        }
         const top = Math.min(dock.getBoundingClientRect().top, pinned ? panel.getBoundingClientRect().top : Infinity);
         page.style.setProperty("--measured-dock", Math.ceil(window.innerHeight - top + 12) + "px");
         if (listeners) positionPanel();
@@ -85,7 +90,7 @@ function bindTuning() {
         closing = false;
         panel.inert = false;
         panel.classList.remove("floating-details");
-        setDetails(inlineOpen);
+        setDetails(false);
         panel.removeAttribute("role");
         panel.removeAttribute("aria-labelledby");
     }
@@ -100,7 +105,7 @@ function bindTuning() {
         closing = true;
         panel.inert = true;
         const finish = () => {
-            if (!closing) return;
+            if (!closing || (change && sheetMotion !== change)) return;
             restoreInline();
             if (restoreFocus && tab.getClientRects().length) {
                 // A rotation or a layout change can replace the arrow with the gear while open.
@@ -110,13 +115,13 @@ function bindTuning() {
             }
         };
         const change = moveSheet(false);
-        if (change) change.onfinish = finish;
+        // A tab change or a cancelled browser animation must never leave the tray inert.
+        if (change) change.onfinish = change.oncancel = finish;
         else finish();
     }
     function showPanel(withDetails = false) {
         positionPanel();
         opener = withDetails ? gear : arrow;
-        if (!closing) inlineOpen = panel.classList.contains("details-open");
         closing = false;
         panel.inert = false;
         detailMotion?.cancel();

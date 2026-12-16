@@ -197,3 +197,33 @@ The two preparation checks failed before wiring. Then `FINDSEE_TEST_WORLD=1` wit
 `-m pytest -q --tb=short` passed 1789 tests and 6 subtests in 72.21 s, with the existing
 torch.jit.load warning. Ruff E9,F63,F7,F82 passed. Additional F401/F841 checks reported nine
 baseline findings in eval/eval_mode2_ocr.py, controller.py, personal.py and test_scene.py.
+
+## 18:37Z review and interruption checks for PR 14
+
+Claude reviewed the automatic device selection and then approved the new local OCR and playback
+path at 1e6989d. Gemini requested four corrections after reviewing that head. Windows 10, conda
+findsee, T3 loopback browser, synthetic sample only. The following E0 checks were run on the actual UI.
+
+| Interaction | Reproduction and correction |
+|---|---|
+| Open the gear at 875 px wide, then widen to 1280 | The tray originally reached 354 px above the screen. After the change its height was 76 px, top 688, gear collapsed, with all settings retained. |
+| Switch to search immediately after OCR starts without a source | The 14-character guidance was hidden before the change. Afterwards it opened off-tab and stayed visible on return without taking focus from search. A visible failure still focused the disclosure. |
+| Scroll down 260 px, reopen and search | Previously a programmatic upward scroll left a partially resized form. At widths 875 and 390 the card now ended at 56 px, the result started at 82 px and no sizing flag remained. Keyboard focus in the partly folded quick picker restored the full form. |
+| Cancel the real closing animation in the browser | The original desktop picker stayed inert and the video panel kept its resizing flag. After cancellation the desktop gear remained enabled and the closed library panel went back to display none without a resizing flag. |
+| Switch back at the top | A previous 56 px card at the top now reopens to 369 px at 1140 or 234 px at 390 in large print without focusing the input. Returning partway through folding also works. |
+
+The default 3.7.0 reader's merged PaddleX configuration for `chinese_cht` reported precisely
+`PP-LCNet_x1_0_doc_ori`, `UVDoc`, `PP-LCNet_x1_0_textline_ori`, `PP-OCRv6_medium_det` and
+`PP-OCRv6_medium_rec`. These names matched the local preparation options. A first enhancement
+requested 824 ms after entering the magnifier took 1163 ms on the synthetic sample during preparation.
+A subsequent OCR took 3906 ms. A simulated online-only voice list kept playback off and showed a
+local-voice prompt. Restoring local voices allowed play. Starting enhancement stopped the reading.
+No listening assessment or physical phone testing. Browser playback stays gated with local voice
+controls, and no-command or programmatic tab visits can still incur cold initialization.
+
+`ci/serve_check.py --port 0` passed with 91 components in 8.21 s. The same script with
+`--port 8893 -- python -m findsee.app --voice --port 8893` passed with 178 components in 31.6 s.
+These startup checks ran at 1e6989d. The interruption fixes were served separately from the
+working tree with `-m findsee.mode1 --voice --port 8872`. Both browser sessions were closed.
+After the corrections, `FINDSEE_TEST_WORLD=1` and `-m pytest -q --tb=short` passed 1789 tests
+and 6 subtests in 73.18 s with the same upstream warning. Ruff E9,F63,F7,F82 passed.

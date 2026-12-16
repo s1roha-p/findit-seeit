@@ -888,6 +888,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
     }
     #mode2-settings:not(.floating-details) #mode2-preset-row { align-items: stretch; }
+    /* A resize may pin an expanded inline form before its ResizeObserver can reset the gear. */
+    #findsee-tabs #mode2-settings:not(.floating-details) #mode2-tuning { display: none; }
+    #findsee-tabs #mode2-settings:not(.floating-details) { height: auto !important; }
     #mode2-preset-row fieldset > .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #mode2-settings:not(.floating-details) #mode2-preset-row label {
         justify-content: center; padding-inline: 5px; min-height: var(--dock-button-height, 56px);

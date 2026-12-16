@@ -213,3 +213,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   can initialize as the user chooses a photo. The search card follows scroll distance,
   and both modes slide under the masthead. 1789 tests and 6 subtests passed in conda findsee.
   [Sample timings and browser checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:38Z - Review corrections for PR 14 (Codex MAIN, Part D)
+- (codex) Checked both reviews. Corrected tablet resizing, off-tab error visibility, search
+  restoration, navigation and cancelled animations. Verified the five OCR model names.
+  The final local run passed 1789 tests and 6 subtests plus Ruff E9,F63,F7,F82.
+  [Reproductions and limitations](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).

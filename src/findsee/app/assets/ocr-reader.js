@@ -44,7 +44,9 @@ button.addEventListener("click", event => {
     showHint("");
     const field = panel.querySelector("#read-text textarea");
     const visible = field?.value.trim();
-    if (!visible || !field.getClientRects().length || !visible.includes(notice)) return;
+    if (!visible || !field.getClientRects().length || !visible.includes(notice)) {
+        return showHint("請先按「辨識文字」，再播放結果。");
+    }
     const text = visible.endsWith(notice) ? visible.slice(0, -notice.length).trim() : visible;
     if (!text) return showHint("沒有辨識到文字，請換一張清楚的照片。");
     const voices = speech?.getVoices().filter(voice => voice.localService === true) || [];

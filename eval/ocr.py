@@ -97,7 +97,8 @@ def prepare_cached_ocr(device: str) -> None:
 def _open_cached_models(device: str, options: dict[str, str]) -> object:
     """Construct the fully local pipeline while holding the initialization lock."""
     # PaddleX can probe remote sources during import. Explicit directories also prevent
-    # a model lookup. Restore the caller's environment if an import or constructor fails.
+    # a model lookup. This flag is process-wide, including any subprocess spawned during
+    # initialization. Change it only for the cold load and restore it on success or failure.
     setting = "PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"
     unset = setting not in os.environ
     if unset:

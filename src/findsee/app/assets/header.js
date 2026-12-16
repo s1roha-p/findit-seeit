@@ -22,6 +22,7 @@ let travelFrame = 0;
 function cancelTravel() {
     cancelAnimationFrame(travelFrame);
     travelFrame = 0;
+    delete page.dataset.navigating;
 }
 for (const gesture of ["pointerdown", "wheel", "touchstart", "keydown"]) {
     page.addEventListener(gesture, cancelTravel, {capture: true, passive: true});
@@ -30,8 +31,12 @@ page.addEventListener("findsee-scroll", event => {
     cancelTravel();
     const target = event.target;
     const block = event.detail === "center" ? "center" : "start";
+    // Scrolling to an answer can move the document upwards. Ignore those synthetic offsets
+    // for search resizing until the browser dispatches its final scroll event next frame.
+    page.dataset.navigating = "";
     if (!allowMotion.matches) {
         target.scrollIntoView({block, behavior: "instant"});
+        travelFrame = requestAnimationFrame(cancelTravel);
         return;
     }
     // Search uses the document, while the magnifier scrolls within its full-height canvas.
@@ -41,7 +46,7 @@ page.addEventListener("findsee-scroll", event => {
     const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
     function step(now) {
         // Another tab may be showing, or the result may already have replaced the spinner.
-        if (!target.getClientRects().length) return;
+        if (!target.getClientRects().length) return cancelTravel();
         const box = target.getBoundingClientRect();
         const top = root === page ? page.getBoundingClientRect().top : 0;
         const reserve = parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0;
@@ -51,7 +56,7 @@ page.addEventListener("findsee-scroll", event => {
             root.scrollTop + box.top - top - inset));
         const progress = Math.min(1, Math.max(0, (now - start) / 290));
         root.scrollTop = from + (end - from) * (1 - (1 - progress) ** 3);
-        if (progress < 1) travelFrame = requestAnimationFrame(step);
+        travelFrame = requestAnimationFrame(progress < 1 ? step : cancelTravel);
     }
     travelFrame = requestAnimationFrame(step);
 });

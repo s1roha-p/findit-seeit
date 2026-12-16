@@ -95,6 +95,9 @@ Selecting the magnifier prepares PaddleOCR 3.7.0 on a worker only if the complet
 in `.cache/paddlex/official_models/`. It uses the two PP-LCNet classifiers, UVDoc and PP-OCRv6 medium
 detection and recognition. No image enters this step. The OCR button can still incur setup time if pressed
 immediately or if a model is missing. No extra packages are needed for preparation.
+On Windows with PaddleOCR 3.7.0, the default `chinese_cht` pipeline reported the same five model
+names as the prepared reader. The [local E0 check](../../work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md)
+compared the text on a single synthetic sample. Recheck these names when changing the OCR pin.
 
 For custom weights or optional vision use `python -m findsee.mode1 --voice` with `--whisper-model <folder>`
 or `--vision-model <tag>`. Only this entry point accepts those two options. The vision tag
