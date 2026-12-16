@@ -12,9 +12,10 @@
     FindSee
   </div>
   <div class="reading-controls">
-    <button type="button" aria-pressed="false" data-size>
+    <!-- The short phone caption and the full desktop caption share one accessible name. -->
+    <button type="button" aria-pressed="false" aria-label="大字" data-size>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19 8 5l6 14M4.2 14h7.6M16 10h6m-3-3v6"/></svg>
-      <span>大字</span>
+      <span>大<span class="size-suffix">字</span></span>
     </button>
     <!-- Desktop shows the label. A mobile header keeps the same accessible name when only the icon fits. -->
     <button type="button" data-guide aria-label="使用說明" title="使用說明" aria-haspopup="dialog">
@@ -49,7 +50,7 @@
       <li>想把圖片上的字轉成文字，按「辨識文字」。用藥請以藥師說明為準。</li>
       __READ_ALOUD__
     </ol>
-    <p>按上方「大字」可放大介面文字，再按一次就會恢復。在「全域設定」可選淺色或深色。</p>
+    <p>按上方「大<span class="size-suffix">字</span>」可放大介面文字，再按一次就會恢復。在「全域設定」可選淺色或深色。</p>
   </dialog>
   <!-- Theme and layout changes keep the same Gradio session, source image and results. -->
   <dialog aria-labelledby="settings-title">

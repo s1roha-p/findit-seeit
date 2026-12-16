@@ -1,10 +1,17 @@
-// One control toggles the floating form. Keep all Gradio inputs mounted, so a
-// user can correct a word or reuse a recording without starting over.
+// Keep the real Gradio fields mounted so typing, a picked item and a recording
+// survive the transition. A separate button can fade in as the form recedes.
 const card = element.closest("#find-hero");
 const searchPage = card.closest(".gradio-container");
+const form = element.closest("#find-form");
 const toggle = element.querySelector("[data-find-toggle]");
-const label = toggle.querySelector("span");
-const heading = label.textContent;
+const reopen = document.createElement("button");
+reopen.type = "button";
+reopen.dataset.findReopen = "";
+reopen.textContent = "重新查詢";
+reopen.setAttribute("aria-controls", form.id);
+reopen.setAttribute("aria-expanded", "false");
+reopen.inert = true;
+card.append(reopen);
 const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
 // Let Gradio move the highlighted option. Suppress the browser's simultaneous page scroll
 // so a keyboard user can dismiss the list and resume typing at the same place.
@@ -88,102 +95,132 @@ searchTab.addEventListener("click", event => {
     });
 }, true);
 
-let resize = null; // Only the latest request can own the height while a user changes direction.
-let reveal = null; // Keep the label and fields aligned with the moving edge of the card.
-let progress = 0; // The card moves continuously between full height (0) and compact (1).
-let target = 0; // Scroll position determines the destination, including intermediate heights.
+// Scroll gestures, searches and manual reopens share one reversible timeline. Its
+// position never resets when a gesture changes direction or turns into a click.
+let progress = 0; // 0 is the natural, fully expanded card. 1 is the single button.
+let target = 0;
 let frameId = 0;
 let previousTime = 0;
-let sizes = null; // Measure once per gesture, never repeatedly force layout in a scroll event.
-let origin = 24; // Start changing size after the header has begun moving out of view.
+let sizes = null; // Measure the real controls once per gesture, outside scroll events.
+let manual = null; // An explicit action owns motion until it finishes or is reversed.
+let origin = 24; // Leave a little travel before scrolling starts to change the card.
 
-function showCompactLabel(collapsed) {
-    card.classList.toggle("folded", collapsed);
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    label.textContent = collapsed ? "重新查詢" : heading;
-    toggle.title = collapsed ? "展開查詢" : "收合查詢";
-}
-function clearScrollSize() {
-    cancelAnimationFrame(frameId);
-    frameId = previousTime = 0;
-    sizes = null;
-    card.style.removeProperty("--query-height");
-    card.style.removeProperty("--query-padding");
-    delete card.dataset.sizing;
-}
-function fold(collapsed, focusInput = false) {
-    // Read the actual height on each device, including wrapped large text and optional voice controls.
-    const smooth = motion.matches && card.animate && (sizes || collapsed !== card.classList.contains("folded"));
-    const frame = () => ({
-        height: card.getBoundingClientRect().height + "px",
-        paddingBlock: getComputedStyle(card).paddingBlock,
-        borderRadius: getComputedStyle(card).borderRadius,
-        overflow: "clip"
-    });
-    const start = smooth ? frame() : null;
-    resize?.cancel();
-    reveal?.cancel();
-    clearScrollSize();
-    progress = target = collapsed ? 1 : 0;
-    // An explicit reopen lower down starts a new scroll range at the current position.
-    origin = collapsed ? 24 : Math.max(24, window.scrollY);
-    showCompactLabel(collapsed);
-    if (smooth) {
-        // Measure both endpoints, including large text. The compact button stays centered while
-        // shrinking and the full form unfolds from its top edge on the way back.
-        const end = frame();
-        const frames = [start, end].map(value => ({...value, alignItems: collapsed ? "center" : "start"}));
-        resize = card.animate(frames, {duration: 330, easing: "cubic-bezier(.32,0,.2,1)"});
-        const content = collapsed ? toggle : card.querySelector("#find-form");
-        reveal = content.animate([{opacity: .35, translate: "0 -5px"}, {opacity: 1, translate: "0 0"}],
-            {duration: 260, easing: "ease-out"});
+function clearMeasurements() {
+    // Release only our row styles. Gradio can change the set of visible fields while
+    // the user adjusts the layout or activates the optional audio file control.
+    if (!sizes) return;
+    for (const {node} of sizes.rows) {
+        node.style.removeProperty("--query-row");
+        node.inert = false;
     }
+    sizes = null;
+    delete card.dataset.sizing;
+    for (const name of ["height", "padding", "lift", "button", "fold"]) {
+        card.style.removeProperty("--query-" + name);
+    }
+}
+function settle(compact) {
+    // Hand layout back to the grid at rest. The open dropdown needs visible overflow
+    // and a newly enabled microphone or a wrapped large label can change its height.
+    progress = target = compact ? 1 : 0;
+    card.classList.toggle("folded", compact);
+    clearMeasurements();
+    reopen.inert = !compact;
+    toggle.setAttribute("aria-expanded", String(!compact));
+    const action = manual;
+    manual = null;
+    action?.finish(true);
+}
+function measureSearch() {
+    // The desktop illustration, large-print title and optional microphone all have
+    // different heights. Capture each row's natural lower edge once before shrinking.
+    card.classList.remove("folded");
+    const box = card.getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(card).paddingTop);
+    const rows = [];
+    for (const node of card.querySelectorAll("#find-form > *, #find-art")) {
+        const row = node.getBoundingClientRect();
+        if (row.height && !node.inert) {
+            rows.push({node, bottom: row.bottom - box.top - padding, height: row.height});
+        }
+    }
+    sizes = {full: box.height, small: reopen.offsetHeight, padding, rows, offset: card.scrollTop};
+    card.dataset.sizing = "";
+}
+function paintSearch(ratio) {
+    // Reserve space from the bottom up. The microphone and action row recede first,
+    // leaving the input and the rising reopen button visible at the halfway point.
+    const clamp = value => Math.min(1, Math.max(0, value));
+    const height = sizes.full + (sizes.small - sizes.full) * ratio;
+    const padding = sizes.padding * Math.max(.6, 1 - ratio);
+    const button = clamp((ratio - .30) / .25);
+    const lift = (height - sizes.small) * .5 * clamp((ratio - .5) / .36);
+    const room = height - padding - lift - sizes.small * clamp((ratio - .19) / .20);
+    card.style.setProperty("--query-height", height + "px");
+    card.style.setProperty("--query-padding", padding + "px");
+    // Keep the button anchored to the visible bottom of a short landscape card
+    // even when the user scrolled inside it to get to the microphone first.
+    card.style.setProperty("--query-lift", (lift - sizes.offset) + "px");
+    card.style.setProperty("--query-button", String(button));
+    card.style.setProperty("--query-fold", String(ratio));
+    // Every control stays usable until it fades. Hidden rows must not intercept a
+    // touch intended for the compact label or receive keyboard focus under it.
+    for (const row of sizes.rows) {
+        // Shrink from the top edge by exactly the space lost. Fade across the
+        // first 60% of that shrink, including the illustration on a wide screen.
+        const fit = clamp(1 + (room - row.bottom) / row.height);
+        const visible = Math.min(clamp((1 - ratio) * 4), clamp((fit - .4) / .6));
+        row.node.style.setProperty("--query-row", String(visible));
+        row.node.inert = visible < .45;
+    }
+    reopen.inert = button < .45;
+}
+function renderScrollSize(now) {
+    frameId = 0;
+    if (!card.getClientRects().length) return settle(target >= .5);
+    if (!sizes) measureSearch();
+    // Limit travel per frame even after a long task or a full wheel notch. Ease at
+    // both ends, with the same curve backwards, including an interrupted swipe.
+    const elapsed = Math.max(0, Math.min(32, now - previousTime));
+    previousTime = now;
+    const gap = target - progress;
+    const step = elapsed / 420;
+    progress = Math.abs(gap) <= step ? target : progress + Math.sign(gap) * step;
+    paintSearch(progress * progress * (3 - 2 * progress));
+    if (progress !== target) frameId = requestAnimationFrame(renderScrollSize);
+    else if (progress === 0 || progress === 1) settle(progress === 1);
+}
+function moveCard() {
+    // A user who requests reduced motion keeps the two resting layouts and no
+    // animation. Scrolling through their boundary doesn't leave a clipped form.
+    if (!motion.matches) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+        return settle(target >= .5);
+    }
+    if (frameId) return;
+    if (target === progress && (target === 0 || target === 1)) return settle(target === 1);
+    previousTime = performance.now();
+    frameId = requestAnimationFrame(renderScrollSize);
+}
+async function fold(collapsed, focusInput = false) {
+    // Cancel just the previous action's focus/navigation. Keep its on-screen size.
+    manual?.finish(false);
+    const action = {};
+    action.finished = new Promise(resolve => { action.finish = resolve; });
+    manual = action;
+    target = collapsed ? 1 : 0;
+    origin = collapsed ? 24 : Math.max(24, window.scrollY);
+    moveCard();
+    if (!await action.finished) return;
     if (!collapsed && focusInput) {
-        const input = card.querySelector("textarea");
+        const input = form.querySelector("textarea");
         input?.focus({preventScroll: true});
         input?.select();
     }
 }
-toggle.addEventListener("click", () => fold(!card.classList.contains("folded"), true));
-// Follow small scroll increments exactly. Ease large wheel steps over several frames so
-// even a fast swipe or Home key cannot replace the full card with a one-frame collapse.
-function renderScrollSize(now) {
-    frameId = 0;
-    if (!card.getClientRects().length) return clearScrollSize();
-    if (!sizes) {
-        resize?.cancel();
-        reveal?.cancel();
-        const compact = card.classList.contains("folded");
-        card.classList.remove("folded");
-        const full = card.getBoundingClientRect().height;
-        const padding = parseFloat(getComputedStyle(card).paddingTop);
-        card.classList.add("folded");
-        const small = card.getBoundingClientRect().height;
-        card.classList.toggle("folded", compact);
-        sizes = {full, small, padding};
-        card.dataset.sizing = "";
-    }
-    const elapsed = previousTime ? Math.min(50, now - previousTime) : 16;
-    previousTime = now;
-    const gap = target - progress;
-    progress += Math.abs(gap) < .002 ? gap : gap * (1 - Math.exp(-elapsed / 60));
-    const ratio = progress * progress * (3 - 2 * progress);
-    const height = sizes.full + (sizes.small - sizes.full) * ratio;
-    card.style.setProperty("--query-height", height + "px");
-    card.style.setProperty("--query-padding", (sizes.padding + (6 - sizes.padding) * ratio) + "px");
-    // The compact label and the real controls share one button. Keep a little hysteresis
-    // around their cross-over so a shaky finger does not repeatedly replace the label.
-    const compact = card.classList.contains("folded");
-    if (compact ? progress < .44 : progress > .56) {
-        showCompactLabel(!compact);
-        reveal?.cancel();
-        reveal = card.querySelector("#find-form").animate(
-            [{opacity: .15, translate: "0 6px"}, {opacity: 1, translate: "0 0"}],
-            {duration: 180, easing: "ease-out"});
-    }
-    if (progress !== target) frameId = requestAnimationFrame(renderScrollSize);
-    else if (progress === 0 || progress === 1) clearScrollSize();
-}
+toggle.addEventListener("click", () => fold(true));
+reopen.addEventListener("click", () => fold(false, true));
 let previousScroll = window.scrollY;
 function followScroll() {
     if (!card.isConnected) {
@@ -194,27 +231,30 @@ function followScroll() {
     const delta = position - previousScroll;
     previousScroll = position;
     if (!card.getClientRects().length || toggle.disabled || !delta) return;
-    // Preserve the compact card while a result scrolls into view, even when that means
-    // moving upwards past the normal expansion threshold. Track the offset either way.
-    if (searchPage.hasAttribute("data-navigating") || resize?.playState === "running") return;
-    // Leave open lists, recordings and their focus alone until an action actually completes.
+    // A deliberate trip to the answer may scroll upwards past the usual expansion
+    // threshold. Track its position without treating it as a gesture to reopen.
+    if (searchPage.hasAttribute("data-navigating") || manual) return;
     if (card.querySelector('[role="combobox"][aria-expanded="true"], .recording')) return;
     if (delta < 0) origin = Math.max(24, Math.min(origin, position));
     const fraction = Math.min(1, Math.max(0, (position - origin) / 144));
-    // A manual search folds the card immediately. Its downward trip to the result must
-    // never reopen it. Scrolling back towards the header again follows the same range.
-    target = delta > 0 ? Math.max(target, fraction) : Math.min(target, fraction);
-    if (target === progress && !sizes) return;
-    if (!motion.matches || !card.animate) {
-        if (target === 0 || target === 1) fold(target === 1);
-        return;
-    }
-    if (!frameId) frameId = requestAnimationFrame(renderScrollSize);
+    // Leave a manual fold in place on the way down to results. In reduced motion
+    // mode wait for an endpoint, as before, avoiding a toggle at every tiny reversal.
+    const next = delta > 0 ? Math.max(target, fraction) : Math.min(target, fraction);
+    if (next === target || (!motion.matches && next > 0 && next < 1)) return;
+    target = next;
+    moveCard();
 }
-// Recalculate natural heights when the device rotates or the reader changes text size.
+// A phone's browser bars can resize the viewport during a swipe. Remeasure
+// without treating that resize as a request to finish the gesture.
 function resetScrollSize() {
-    if (sizes) fold(card.classList.contains("folded"));
+    if (!sizes) return;
+    // Reapply the same fraction synchronously, before a full-height frame can paint.
+    clearMeasurements();
+    if (!card.getClientRects().length) return settle(target >= .5);
+    measureSearch();
+    paintSearch(progress * progress * (3 - 2 * progress));
 }
+motion.addEventListener("change", moveCard);
 window.addEventListener("resize", resetScrollSize, {passive: true});
 searchPage.querySelector("[data-size]")?.addEventListener("click", resetScrollSize);
 searchPage.addEventListener("change", event => {
@@ -247,9 +287,8 @@ async function showAnswer(pending) {
     } else {
         delete result.dataset.pending;
     }
-    if (resize?.playState === "running") {
-        try { await resize.finished; } catch { return; } // Reopening the form cancels this navigation.
-    }
+    // If a user has already reopened the card, an older answer must not steal focus.
+    if (manual && !await manual.finished) return;
     if (result.hasAttribute("data-pending") !== pending || !card.classList.contains("folded") ||
         !result.getClientRects().length) return;
     if (!pending) {
