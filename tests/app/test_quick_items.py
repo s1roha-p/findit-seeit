@@ -300,26 +300,28 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
     assert settings_row not in _ancestors(source)
 
-    # Left column: preset radio plus the enhance and OCR buttons; no tuning control there.
+    # The preset and tuning form use the same values inline and in the pop-up.
     preset_column = next(a for a in _ancestors(radio) if isinstance(a, gr.Column))
     assert preset_column.parent is settings_row and preset_column.elem_id == "mode2-preset-column"
     enhance = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u589e\u5f37\u5f71\u50cf")
     ocr = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)")
-    assert preset_column in _ancestors(enhance) and preset_column in _ancestors(ocr)
-    assert enhance.parent is ocr.parent  # One row of two buttons.
+    # Fixed actions are siblings of the scrollable panel. The arrow must stay reachable when it opens.
+    assert enhance.parent is ocr.parent and enhance.parent.elem_id == "read-actions"
+    assert enhance.parent.parent is settings_row.parent
+    arrow = next(b for b in blocks if getattr(b, "elem_id", None) == "tuning-arrow")
+    assert arrow.parent is enhance.parent and 'aria-controls="mode2-settings"' in arrow.html_template
+    assert 'aria-expanded="false"' in arrow.html_template and 'event.key === "Escape"' in arrow.js_on_load
     assert all(preset_column not in _ancestors(control) for control in tuning)
     # Both action events scroll to their result.
     # Navigation starts before inference. Do not also jump to Gradio's first output at completion.
     for action in ("_on_enhance_mode2", "_on_ocr_mode2"):
         assert all(not event.scroll_to_output and "scrollIntoView" in event.js for event in _fn(demo, action))
-    # The tuning column starts hidden; the gear flips it open and closed without touching control values.
+    # No Gradio callback is needed to open either view. One mounted tuning column is hidden by CSS.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
-    assert tuning_column.visible is False
-    toggle = _fn(demo, "_on_settings_toggle")[0]
-    assert toggle.outputs[1] is tuning_column and toggle.api_visibility == "private"
-    shown, update = toggle.fn(False)
-    assert shown is True and update["visible"] is True and "value" not in update
-    assert toggle.fn(True)[1]["visible"] is False
+    assert tuning_column.visible and all(tuning_column in _ancestors(control) for control in tuning)
+    assert "#mode2-settings:not(.floating-details, .inline-details) #mode2-tuning" in app_main.RESPONSIVE_CSS
+    assert 'classList.toggle("inline-details")' in arrow.js_on_load
+    assert 'classList.add("floating-details")' in arrow.js_on_load
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")

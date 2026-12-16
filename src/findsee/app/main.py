@@ -210,7 +210,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                       "\u9ede\u958b\u4e0b\u65b9\u7684\u300c\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167\u300d\uff0c\u52a0\u5165\u7167\u7247\u3001\u586b\u5beb\u62cd\u651d\u5730\u9ede\uff0c\u6309\u300c\u5075\u6e2c\u4e26\u5132\u5b58\u300d\u3002")
         header = (_ASSETS / "header.html").read_text(encoding="utf-8").replace("__FIRST_STEP__", first_step)
         # Show voice directions only for the corresponding controls present in this session.
-        header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u958b\u59cb\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\uff0c\u63a5\u8457\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
+        header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u78ba\u8a8d\u641c\u5c0b\u6b04\u7684\u6587\u5b57\u5f8c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
                                 if audio_enabled else "")
         header = header.replace("__READ_VOICE__", "<li>\u9ede\u300c\u8a9e\u97f3\u63a7\u5236\u300d\uff0c\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
@@ -271,6 +271,10 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                             label="\u8a9e\u97f3\u8f38\u5165", sources=["microphone", "upload"], show_label=False,
                             type="filepath", visible=audio_enabled, elem_id="find-voice", buttons=[],
                         )
+                        if audio_enabled and callable(synthesize_audio):
+                            # The editable search box owns the query. Keep a transcript for attribution only.
+                            prepared_speech = gr.State(value="")
+                            speech_hint = gr.Markdown("", elem_id="find-speech-hint", container=False)
                     # A decorative inline illustration adds no upload route, screen-reader noise or network requests.
                     gr.HTML(html_template=(_ASSETS / "still-life.html").read_text(encoding="utf-8"),
                             elem_id="find-art", min_width=0, scale=2, apply_default_css=False)
@@ -437,9 +441,13 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                             # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
                             mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
 
-                        # The selected preset and both actions follow the source. Advanced tuning opens below.
+                        # One set of controls serves both the inline form and the dock's pop-up panel.
                         with gr.Row(elem_id="mode2-settings"):
-                            # Narrow left column: the base preset radio, then the enhance and OCR buttons below it.
+                            gr.HTML(html_template=(
+                                '<h2 id="tuning-title">\u5f71\u50cf\u8a2d\u5b9a</h2>'
+                                '<button type="button" data-tuning-close>\u5b8c\u6210</button>'
+                            ), elem_id="tuning-heading", apply_default_css=False)
+                            # The preset and voice commands share the same six settings below.
                             with gr.Column(scale=1, min_width=320 if voice_controls else 240, elem_id="mode2-preset-column"):
                                 # Preset radio with a small settings button at its right end (user request 2026-12-15:
                                 # the detailed settings live behind a gear beside the presets, hidden until opened).
@@ -452,19 +460,9 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         scale=1,
                                     )
                                     # Gear plus a short word, so elders who do not know the icon still read \u300c\u8a2d\u5b9a\u300d.
-                                    mode2_settings_btn = gr.Button(
+                                    gr.Button(
                                         "\u2699 \u5f71\u50cf\u8a2d\u5b9a", size="sm", scale=0, min_width=72,
                                         elem_id="mode2-settings-toggle",
-                                    )
-                                # The fixed action bar stays inside this tab so it disappears when leaving Mode 2.
-                                with gr.Row(elem_id="read-actions"):
-                                    mode2_enhance_btn = gr.Button(
-                                        "\u589e\u5f37\u5f71\u50cf",
-                                        variant="primary",
-                                    )
-                                    mode2_ocr_btn = gr.Button(
-                                        "\u8fa8\u8b58\u6587\u5b57 (OCR)",
-                                        variant="secondary",
                                     )
                                 if voice_controls:
                                     # Optional commands stay beside the controls they change.
@@ -480,10 +478,9 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=True, interactive=False, elem_id="read-reply")
                             # The gear opens six optional settings below the presets, in the same order as the voice controls.
                             # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
-                            # Hidden until the gear is pressed (user request 2026-12-15); voice commands still update
-                            # these controls while hidden, and the preset radio still resets them.
-                            with gr.Column(scale=3, min_width=320, visible=False,
-                                           elem_id="mode2-tuning") as mode2_tuning_column:
+                            # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
+                            # CSS hides details until the gear or the arrow is activated in this browser.
+                            with gr.Column(scale=3, min_width=320, elem_id="mode2-tuning"):
                                 # A single vertical form gives every effect and explanation the full column width.
                                 gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
                                 mode2_zoom = gr.Slider(
@@ -531,6 +528,22 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                     step=0.1,
                                     value=init_blue,
                                 )
+
+                        # The dock stays outside the scrollable settings sheet. Its buttons remain available
+                        # while fine-tuning, and all three disappear automatically when switching tabs.
+                        with gr.Row(elem_id="read-actions"):
+                            mode2_enhance_btn = gr.Button("\u589e\u5f37\u5f71\u50cf", variant="primary")
+                            mode2_ocr_btn = gr.Button("\u8fa8\u8b58\u6587\u5b57 (OCR)", variant="secondary")
+                            gr.HTML(
+                                html_template=(
+                                    '<button type="button" aria-controls="mode2-settings" aria-expanded="false" '
+                                    'aria-label="\u5c55\u958b\u5f71\u50cf\u8a2d\u5b9a" title="\u5f71\u50cf\u8a2d\u5b9a">'
+                                    '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg>'
+                                    '</button>'
+                                ),
+                                js_on_load=(_ASSETS / "tuning.js").read_text(encoding="utf-8"),
+                                elem_id="tuning-arrow", min_width=0, scale=0, apply_default_css=False,
+                            )
 
                         # Let the user choose the moment that shows the desired text or object.
                         with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):
@@ -613,25 +626,37 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
             )
             return (answer.display_text, rgb_annotated, answer, "")
 
-        def _on_voice_ask(question: str, audio_filepath: str | None) -> tuple:
+        def _recognize_question(audio_filepath: str) -> tuple[str, str]:
+            """Return speech and a short recovery hint without logging a file path or transcript."""
+            try:
+                words = active_controller.backend.transcribe_audio(audio_filepath).text.strip()
+            except (OSError, ImportError, RuntimeError, ValueError) as exc:
+                _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
+                return "", "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\uff0c\u8acb\u518d\u8a66\u4e00\u6b21\u6216\u8f38\u5165\u7269\u54c1\u540d\u7a31\u3002"
+            return words, "" if words else "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
+
+        def _on_voice_input(audio_filepath: str | None) -> tuple:
+            """Transcribe a finished recording or opted-in upload once, without running a lookup."""
+            if not audio_filepath:
+                return gr.skip(), gr.skip(), "", ""
+            words, error = _recognize_question(audio_filepath)
+            # Clear the audio component to restore the one-tap recorder. Keep prior text on failure.
+            return (words or gr.skip(), None, words, error)
+
+        def _on_voice_ask(question: str, audio_filepath: str | None, prepared: str = "") -> tuple:
             """Make one spoken lookup and keep textual results available if synthesis fails.
 
             Returns the four text-query outputs (answer, RGB image, answer state, handoff status) followed by
             the three voice outputs (transcript, ``(rate, int16 samples)`` audio or None, voice status).
             Failures are logged by exception class only: no transcript, room name or file path (PR #3 review).
             """
-            spoken = ""  # Recognized text; stays "" for typed questions.
-            # Stage 1: speech recognition, only when the text box is empty and a recording exists.
+            # Browser recordings have already been transcribed. Never substitute stale text after an edit.
+            spoken = prepared if prepared and question == prepared else ""
+            # Direct API clients may still submit an audio file with an empty text field.
             if not (question or "").strip() and audio_filepath:
-                try:
-                    spoken = active_controller.backend.transcribe_audio(audio_filepath).text
-                except (OSError, ImportError, RuntimeError, ValueError) as exc:
-                    _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
-                    # "Speech recognition failed. Check the local Whisper model or type the question."
-                    return "", None, None, "", "", None, "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\u3002\u8acb\u6aa2\u67e5\u672c\u6a5f Whisper \u6a21\u578b\u6216\u6539\u7528\u6587\u5b57\u67e5\u8a62\u3002"
-                if not spoken:
-                    # "No speech recognized, please record again."
-                    return "", None, None, "", "", None, "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
+                spoken, error = _recognize_question(audio_filepath)
+                if error:
+                    return "", None, None, "", "", None, error
 
             # Stage 2: lookup. Same result state as text queries so the boxed image still opens in Mode 2.
             response = _on_ask_mode1(spoken or question, None)
@@ -876,6 +901,24 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
         query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
         query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
+        query_inputs = [mode1_question, mode1_audio]
+        if voice_outputs and audio_enabled:
+            # Listen to user input, not programmatic clears. Keep late ASR responses from overwriting edits
+            # by disabling the search form only while a recording is being processed.
+            query_inputs.append(prepared_speech)
+            mode1_audio.input(
+                fn=_on_voice_input, inputs=[mode1_audio],
+                outputs=[mode1_question, mode1_audio, prepared_speech, speech_hint],
+                js="""(file) => {
+                    if (file) document.querySelector("#find-hero").dispatchEvent(new Event("speech-start"));
+                    return [file];
+                }""", trigger_mode="once", show_progress="hidden", api_visibility="private",
+            ).then(
+                fn=None, js="""() => {
+                    document.querySelector("#find-hero").dispatchEvent(new Event("speech-end"));
+                    return [];
+                }""", show_progress="hidden", api_visibility="private",
+            )
         # All trigger types use the same fold and result behavior. The JS returns the original
         # values unchanged. The completion event runs on error too, so the pending notice clears.
         start_query = """(...args) => {
@@ -888,7 +931,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
         }"""
         for submit in (mode1_ask_btn.click, mode1_question.submit):
             submit(
-                fn=query_handler, inputs=[mode1_question, mode1_audio], outputs=query_outputs,
+                fn=query_handler, inputs=query_inputs, outputs=query_outputs,
                 js=start_query, trigger_mode="once", show_progress="hidden",
             ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
         # A selection and a built-in example share the lookup. Programmatic list resets never re-submit.
@@ -957,18 +1000,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 inputs=[mode2_source_image],
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
             )
-        # Gear button: show or hide the detailed settings. Per-browser state (bool, starts hidden), toggled on
-        # each press; the column update carries only visibility, so the control values are untouched.
-        settings_shown = gr.State(value=False)
-
-        def _on_settings_toggle(shown: bool) -> tuple:
-            """Flip the settings panel: returns (new shown flag, visibility update for the tuning column)."""
-            return (not shown, gr.update(visible=not shown))
-
-        mode2_settings_btn.click(
-            fn=_on_settings_toggle, inputs=[settings_shown], outputs=[settings_shown, mode2_tuning_column],
-            api_visibility="private", show_progress="hidden",
-        )
+        # Opening the inline gear or floating panel is local to the page (assets/tuning.js).
         # Only manual selections need a reset. Voice preset commands return all six values together.
         mode2_preset_radio.input(
             fn=_on_preset_change,

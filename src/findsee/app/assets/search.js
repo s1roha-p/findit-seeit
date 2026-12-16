@@ -30,23 +30,27 @@ const switchAudio = element.querySelector("[data-switch-audio]");
 if (switchAudio) {
     const source = () => card.querySelector("#find-voice");
     let recording = false;
-    let attached = false;
-    const clearTypedQuery = () => {
-        const input = card.querySelector("#find-query textarea");
-        if (input?.value) {
-            input.value = "";
-            input.dispatchEvent(new Event("input", {bubbles: true}));
-        }
-    };
+    // Until recognition succeeds, the previous question is still recoverable. Keep the status
+    // outside the inert form so assistive technology can announce the wait.
+    const pending = document.createElement("p");
+    pending.className = "speech-pending";
+    pending.setAttribute("role", "status");
+    card.append(pending);
+    card.addEventListener("speech-start", () => {
+        card.querySelector("#find-form").inert = true;
+        pending.textContent = "正在辨識語音，請稍候…";
+    });
+    card.addEventListener("speech-end", () => {
+        card.querySelector("#find-form").inert = false;
+        pending.textContent = "";
+    });
     const reflect = () => {
         const audio = source();
         if (!audio) return;
         const stop = audio.querySelector(".stop-button");
         const active = stop?.style.display === "flex";
         const ready = !!audio.querySelector("audio");
-        if ((!recording && active) || (!attached && ready)) clearTypedQuery();
         recording = active;
-        attached = ready;
         audio.classList.toggle("recording", active);
         audio.classList.toggle("ready", ready);
         // Provide the same accessible name as the visible recording state.

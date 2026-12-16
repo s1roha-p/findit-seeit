@@ -412,6 +412,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #mode2-tuning .info-text { color: var(--muted); font-weight: 500; line-height: 1.6; font-size: var(--note); }
 #mode2-tuning input[type=range] { min-height: 40px; accent-color: var(--leaf); }
 #mode2-tuning .wrap-inner { min-height: 48px; }
+#mode2-tuning [role=combobox] { padding-right: 34px; text-overflow: ellipsis; }
 #mode2-tuning > .block:first-child { padding: 12px !important; border-radius: 12px; background: #e8f5ea; }
 #mode2-preset-row { align-items: center; gap: 12px; }
 #mode2-preset-row .form, #mode2-preset-row fieldset { border: none; padding: 0; }
@@ -663,7 +664,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     width: min(550px, calc(100% - 48px));
     z-index: 50;
     display: grid;
-    grid-template-columns: 0.9fr 1.1fr;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) 52px;
     gap: 12px;
     background: white;
     border: 1px solid #bdd7cb;
@@ -672,6 +673,41 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
 }
 #findsee-tabs #read-actions button { min-width: 0; padding: 12px 6px; min-height: 56px; }
+/* The third target is a small chevron with a full-size touch area. The panel keeps the
+   original preset and all settings mounted and uses the available height above this dock. */
+#findsee-tabs #tuning-arrow { align-self: stretch; min-width: 0 !important; display: flex; }
+#tuning-arrow .html-container, #tuning-arrow .html-container > div { width: 100%; height: 100%; }
+#findsee-tabs #tuning-arrow button {
+    display: grid; place-items: center; width: 100%; height: 100%; padding: 0;
+    border: 1px solid #97bcac; border-radius: 14px; color: var(--leaf); background: #e7f4ee;
+    cursor: pointer;
+}
+#tuning-arrow svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+#findsee-tabs #tuning-arrow button[aria-expanded=true] { background: var(--leaf); color: #fff; }
+#tuning-arrow button[aria-expanded=true] svg { transform: rotate(180deg); }
+#findsee-tabs #mode2-settings:not(.floating-details, .inline-details) #mode2-tuning,
+#findsee-tabs #mode2-settings:not(.floating-details) #tuning-heading,
+#findsee-tabs #mode2-settings.floating-details :is(#mode2-settings-toggle, #read-voice) { display: none; }
+#findsee-tabs #mode2-settings.floating-details {
+    position: fixed; z-index: 49; right: max(24px, calc(50% - 560px));
+    bottom: var(--panel-bottom); max-height: calc(100dvh - var(--panel-bottom) - 14px);
+    width: min(550px, calc(100% - 48px)); min-width: 0 !important; overflow-y: auto;
+    overscroll-behavior: contain; flex-flow: column nowrap; gap: 14px;
+    background: white; border: 1px solid #aacdc0; border-radius: 20px;
+    padding: 0 18px 18px; box-shadow: 0 8px 44px #143a3440;
+}
+#mode2-settings.floating-details > * { flex: none !important; }
+#findsee-tabs #tuning-heading {
+    position: sticky; top: 0; z-index: 5; background: white; padding-block: 10px;
+    display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line);
+}
+#tuning-heading h2 { color: var(--ink); font-size: var(--action); font-weight: bold; }
+#tuning-heading .html-container { width: 100%; }
+#tuning-heading .html-container > div { display: flex; align-items: center; justify-content: space-between; }
+#tuning-heading button {
+    min-height: 44px; padding: 6px 22px; background: var(--leaf); color: #fff; border-radius: 14px;
+    font-weight: 700; font-size: var(--note); cursor: pointer;
+}
 #findsee-tabs :is(#read-text, #read-status) { scroll-margin-block: 18px; }
 #findsee-tabs #read-text textarea { font-size: var(--action); line-height: 1.65; }
 #findsee-tabs #find-quick .icon-wrap { display: flex; align-items: center; justify-content: center; transform: none; }
@@ -679,6 +715,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 
 @container findsee (max-width: 700px) {
     #findsee-tabs #read-actions {
+        grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr) 44px;
         left: 50%;
         transform: translateX(-50%);
         right: auto;
@@ -689,6 +726,10 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
         border-radius: 18px;
     }
     #findsee-tabs #read-actions button { font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px; }
+    #findsee-tabs #mode2-settings.floating-details {
+        left: 0; right: 0; margin-inline: auto; padding-inline: 12px;
+        width: min(calc(100cqw + 8px), 100vw - 16px);
+    }
 }
 
 /* Gradio gives the image a fixed height. Reserve the caption's real height
@@ -897,7 +938,13 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #find-voice.ready .icon-button-wrapper button { width: 46px; height: 46px; }
 #find-voice .upload-container { height: auto !important; }
 #find-voice.ready .play-pause-button { color: var(--leaf); width: 44px; height: 44px; }
-#find-voice.ready .controls::after { content: "已錄好，請按查詢位置"; font-size: var(--note); color: var(--ink); }
+#find-voice.ready .controls::after { content: "已錄好"; font-size: var(--note); color: var(--ink); }
+#find-speech-hint:not(:has(p)), #find-hero .speech-pending:empty { display: none; }
+#find-speech-hint p { font-size: var(--note); color: #8c3925; }
+#find-hero .speech-pending:not(:empty) {
+    position: absolute; inset: 0; display: grid; place-items: center; z-index: 3;
+    padding: 12px; background: #eef9f1f5; color: var(--leaf); font-size: var(--action); font-weight: 700;
+}
 #find-voice.ready .icon-button-wrapper { top: 5px; right: 4px; }
 #find-voice .upload-container { background: white; min-height: 90px; }
 #find-voice [data-testid=upload-text] { font-size: 0; }
