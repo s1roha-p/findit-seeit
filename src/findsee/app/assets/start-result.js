@@ -3,6 +3,8 @@
     const output = document.querySelector("#mode2-result");
     const actions = document.querySelector("#read-actions");
     const notice = output.querySelector("#read-progress p");
+    // A new task gets its own status. A previous error must not leave the next success open.
+    output.querySelector("#read-status-toggle button")?.setAttribute("aria-expanded", "false");
     output.dataset.pending = "__TASK__";
     actions.inert = true;
     notice.textContent = "__TASK__" === "ocr" ? "正在辨識文字，請稍候…" : "正在增強影像，請稍候…";

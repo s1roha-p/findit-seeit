@@ -300,8 +300,11 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     settings_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row) and a.elem_id == "mode2-settings")
     for control in tuning:
         assert settings_row in _ancestors(control)
-    # Both columns can stack on a narrow window.
-    columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is settings_row]
+    # Both columns share a scrollable body. The heading stays outside it and cannot cover sliders.
+    body = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-settings-body")
+    title = next(b for b in blocks if getattr(b, "elem_id", None) == "tuning-heading")
+    assert body.parent is title.parent is settings_row
+    columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is body]
     assert len(columns) == 2 and all(column.min_width for column in columns)
     # The image viewers are not inside the settings row.
     source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
@@ -309,7 +312,7 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
 
     # The preset and tuning form use the same values inline and in the pop-up.
     preset_column = next(a for a in _ancestors(radio) if isinstance(a, gr.Column))
-    assert preset_column.parent is settings_row and preset_column.elem_id == "mode2-preset-column"
+    assert preset_column.parent is body and preset_column.elem_id == "mode2-preset-column"
     enhance = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u589e\u5f37\u5f71\u50cf")
     ocr = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)")
     # Fixed actions are siblings of the scrollable panel. The arrow must stay reachable when it opens.
@@ -346,11 +349,34 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert "height: 100dvh;" in viewport and "margin-bottom:" not in viewport
     assert "scroll-padding-bottom: var(--dock-space)" in viewport
     assert "[role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space)" in css
-    # Limit the translucent backdrop to the two rounded, fixed groups. Text stays sharp.
-    for group in ("#read-actions", "#mode2-settings:not(.floating-details)"):
-        fixed = css.split(f"#findsee-tabs {group} {{", 1)[1].split("}", 1)[0]
-        assert "position: fixed" in fixed and "backdrop-filter: blur(" in fixed
-        assert "background: var(--dock-surface" in fixed
+    # Desktop retains its original tray. The compact container, including the simulated
+    # phone layout, exposes the photo through the gaps between the three buttons.
+    base, desktop = css.split("#findsee-tabs #read-actions {", 1)
+    fixed = desktop.split("}", 1)[0]
+    assert "position: fixed" in fixed and "background: var(--dock-surface" in fixed
+    assert "backdrop-filter: blur(" in fixed
+    compact = desktop.split("@container findsee (max-width: 700px)", 1)[1]
+    mobile_bar = compact.split("#findsee-tabs #read-actions {", 1)[1].split("}", 1)[0]
+    assert "background: transparent" in mobile_bar and "box-shadow: none" in mobile_bar
+    assert "pointer-events: none" in mobile_bar and "pointer-events: auto" in compact
+    # Each layout has a single path to the same settings. The short and long preset
+    # labels fill equal grid tracks, leaving the gear a separate touch target.
+    assert "display: none" in desktop.split("#findsee-tabs #tuning-arrow {", 1)[1].split("}", 1)[0]
+    assert "#tuning-arrow { display: flex; }" in compact
+    assert "#mode2-settings:not(.floating-details) { display: none; }" in compact
+    assert "#mode2-preset-row fieldset > .wrap { grid-template-columns: repeat(2, minmax(0, 1fr))" in desktop
+    assert "width: 100%" in base.split("#mode2-preset-row label {", 1)[1].split("}", 1)[0]
+    # Both floating areas extend the soft backdrop beyond their edges without capturing taps.
+    halo = base.split("#findsee-tabs #read-actions::before {", 1)[1].split("}", 1)[0]
+    assert "#find-hero.folded::before," in base and "inset: -" in halo
+    assert "backdrop-filter: blur(" in halo and "pointer-events: none" in halo
+    assert '#read-actions::before { content: ""; }' in compact
+    # Gradio's default wrapping used to place the sliders to the right of the presets.
+    assert "flex-flow: column nowrap" in css.split("#mode2-settings-body {", 1)[1].split("}", 1)[0]
+    scroller = css.split(".floating-details #mode2-settings-body {", 1)[1].split("}", 1)[0]
+    assert "overflow-y: auto" in scroller and "overflow-x: hidden" in scroller
+    assert "moveSheet(true)" in arrow.js_on_load and "moveSheet(false)" in arrow.js_on_load
+    assert "motion.matches" in arrow.js_on_load and "body.scrollTop = 0" in arrow.js_on_load
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
@@ -401,6 +427,12 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     enhanced = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-enhanced")
     ocr_text = next(b for b in blocks if getattr(b, "label", None) == "\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)")
     status = next(b for b in blocks if isinstance(b, gr.Textbox) and b.label == "\u72c0\u614b")
+    # The small disclosure owns the name. Retain the real status textbox as the third
+    # output so no OCR text, status or medication warning passes through an HTML template.
+    toggle = next(b for b in blocks if getattr(b, "elem_id", None) == "read-status-toggle")
+    assert 'aria-expanded="false"' in toggle.html_template and 'aria-controls="read-status"' in toggle.html_template
+    assert status.show_label is False and status.elem_id == "read-status"
+    assert toggle.parent in _ancestors(status) and toggle.parent.elem_id == "read-status-panel"
     for block in (enhanced, ocr_text, status):
         assert result in _ancestors(block)
     # Reading order inside the block: image (with zoom tools) first, then OCR text, then status.
@@ -428,6 +460,7 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
             assert event.outputs == [enhanced, ocr_text, status]
     jumps = [event for event in demo.fns.values() if event.js and "#read-text" in event.js]
     assert all("#read-status" in jump.js and not jump.inputs and not jump.outputs for jump in jumps)
+    assert all("target === status" in jump.js and '#read-status-toggle button' in jump.js for jump in jumps)
     assert {jump.trigger_after for jump in jumps} == {
         event._id for name in ("_on_ocr_mode2", "_on_enhance_mode2") for event in _fn(demo, name)
     }
@@ -480,7 +513,10 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert "#find-library > .gr-accordion > button.label-wrap.open" in search and "other.click()" in search
     # Motion is optional. Results follow the settled card and controls keep responding during a press.
     animated = css.split("@media (prefers-reduced-motion: no-preference)", 1)[1]
-    assert "findsee-mode" in animated and "display 200ms allow-discrete" in animated
+    assert "findsee-mode" in animated and "[role=tablist]:has([data-tab-id=mode2]" in animated
+    assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
+    assert "[data-resizing]" in css and "paddingBlock: getComputedStyle(card).paddingBlock" in search
+    assert "--solid: #116755" in css and "--solid: #8ecaff" in css.split("[data-theme=dark]", 1)[1]
     assert "allowMotion.matches" in header.js_on_load and "button.animate" in header.js_on_load
     assert "await resize.finished" in search and "showAnswer(true)" in search
     assert "findsee-scroll" in search and "findsee-scroll" in header.js_on_load

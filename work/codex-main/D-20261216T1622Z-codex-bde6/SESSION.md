@@ -145,3 +145,21 @@ Windows conda findsee E0, no data. Four tests failed before the fixes. Afterward
 `-m pytest -q tests/test_start_launcher.py tests/eval/test_ocr_device.py tests/eval/test_ocr.py tests/app/test_main.py --tb=short`
 passed 119 tests. No real Python 3.8/3.9 launch or Paddle GPU available. Native aborts outside Python
 exception handling remain untested.
+
+## 18:05Z controls and status
+
+Windows, conda findsee, loopback 8872, T3 browser E0. The 390 by 844 view initially put the
+details in a second column 666 px across. With wrapping off, the presets and all six controls
+share one scroll area under the 65 px header. At scroll offset 400 its top and the header
+bottom both measured 79 px. A first-open measurement also found a panel expanding to just
+18 px before its fields mounted. Waiting one animation frame gave a 722 px target and a
+partial 220 px opening. Closing, switching siblings, reversing the search card motion and
+switching tabs all exercised the actual controls. The search went from 226 px to 56 px and back.
+
+After deduplicating the controls, both presets measured 256 by 48 at 360 by 780 and 280 by 48
+at 390 by 844. The desktop pair measured 266 by 56 at 1280 by 800 with the tray retained, no
+arrow, and focus returning to the gear after resizing the open phone sheet. Checked both themes.
+Successful sample enhancement left status folded at 44 px. No source opened the guidance.
+The first app test run had one stale selector assertion. After updating the responsive layout
+checks, `-m pytest -q tests/app/test_quick_items.py tests/app/test_main.py --tb=short` passed 42.
+No physical phone, camera, human recording or real prescription was used.

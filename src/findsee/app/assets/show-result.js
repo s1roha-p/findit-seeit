@@ -14,9 +14,18 @@
         const status = result.querySelector("#read-status");
         const target = task === "ocr" && text.getClientRects().length ? text :
             task === "image" && image.querySelector("img") ? image : status;
+        // When there is no result, the status is the only guidance. Reveal it before
+        // navigating, even if this user never opens routine completion messages.
+        if (target === status) {
+            const toggle = result.querySelector("#read-status-toggle button");
+            toggle?.setAttribute("aria-expanded", "true");
+            toggle?.focus({preventScroll: true});
+        }
         if (!target?.getClientRects().length) return;
-        target.setAttribute("tabindex", "-1");
-        target.focus({preventScroll: true});
+        if (target !== status) {
+            target.setAttribute("tabindex", "-1");
+            target.focus({preventScroll: true});
+        }
         // The result can expand after the progress notice. Ease to its final position once laid out.
         target.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true}));
     }));

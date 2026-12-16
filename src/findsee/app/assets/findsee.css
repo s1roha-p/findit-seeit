@@ -8,7 +8,7 @@ gradio-app:has(.gradio-container[data-theme=dark] #findsee-tabs),
 body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container[data-theme=dark]:has(#findsee-tabs) {
     color-scheme: dark;
-    background: #0f1e1c !important;
+    background: #0b1426 !important;
 }
 
 .gradio-container:has(#findsee-tabs) {
@@ -99,22 +99,24 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     font-family: var(--font);
 }
 .gradio-container.large-print:has(#findsee-tabs) { --note: 23px; --action: 25px; }
-/* Bright labels, restrained panel colors and a single high-contrast primary action in the dark theme. */
+/* Navy page and slate-blue reading surfaces. Keep warm warnings, section colors and photo
+   pixels distinct. These overrides apply only when the user explicitly selects dark mode. */
 .gradio-container[data-theme=dark]:has(#findsee-tabs) {
-    --ink: #eef9f5;
-    --muted: #c1d8d0;
-    --leaf: #92e6c9;
-    --surface: #192e2b;
-    --field: #112522;
-    --soft: #29463f;
-    --line: #37564d;
-    --hero: linear-gradient(112deg, #183e35, #213c34);
-    --solid: #88e2bf;
-    --solid-hover: #a9f0d7;
-    --on-solid: #0c3026;
+    --ink: #f0f6ff;
+    --muted: #c2d3ed;
+    --leaf: #a7d6ff;
+    --surface: #152540;
+    --field: #0f1c33;
+    --soft: #233b5b;
+    --line: #3e5679;
+    --hero: linear-gradient(112deg, #19385f, #1c3054);
+    --solid: #8ecaff;
+    --solid-hover: #b8deff;
+    --on-solid: #092345;
+    --neutral-500: #91aaca;
     --focus-ring: #ffd37b;
-    --blue-panel: #223c57;
-    --blue-text: #bfddff;
+    --blue-panel: #203f6c;
+    --blue-text: #c1e1ff;
     --amber-panel: #493720;
     --amber-text: #ffda99;
     --red-panel: #5b2a2e;
@@ -127,6 +129,11 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     --pink-text: #ffcedd;
     --teal-panel: #194446;
     --teal-text: #a5efec;
+}
+/* Blue highlights on the search card and selected preset. Keep the photo section's mint tint. */
+.gradio-container[data-theme=dark] :is(#find-hero, #find-results, #mode2-settings, .masthead) {
+    --green-panel: #224771;
+    --green-text: #c2e4ff;
 }
 .gradio-container .main:has(#findsee-tabs) { padding: 0; }
 .gradio-container main:has(#findsee-tabs) > .column { gap: 0; }
@@ -455,6 +462,14 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     transform: rotate(180deg) !important;
 }
 #findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 18px 18px; }
+/* Gradio immediately hides a closed accordion. Keep its real body measurable only during
+   the height animation, then give the display and dropdown overflow back to Gradio. */
+#find-library > .gr-accordion > [data-resizing] {
+    display: block !important;
+    overflow: clip;
+    min-height: 0;
+    pointer-events: none;
+}
 #findsee-tabs .gr-accordion > button.label-wrap::before {
     content: "";
     width: 28px;
@@ -482,6 +497,10 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs .source-selection button svg { width: 22px; height: 22px; }
 #findsee-tabs #mode2-sample-row button { width: 100%; flex-grow: 1 !important; }
 #mode2-settings { flex-direction: column; }
+/* Gradio wraps a height-limited column into a second column by default. Keep the sliders
+   below the presets, even when the sheet is much shorter than the detailed settings. */
+#mode2-settings-body { width: 100%; min-width: 0 !important; flex-flow: column nowrap !important; }
+#mode2-settings-body > .column { flex: none !important; width: 100%; min-width: 0 !important; }
 #mode2-tuning { min-width: 0 !important; }
 #mode2-tuning .form { flex-direction: column; }
 #mode2-tuning .form > .block { width: 100%; min-width: 0 !important; padding: 16px; }
@@ -504,8 +523,17 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #mode2-preset-row .form, #mode2-preset-row fieldset {
     border: 0; padding: 0; min-width: 0 !important; background: transparent;
 }
+/* Both conditions get the same target size even when their translated names differ
+   in length. Keep the gear in its own column so it never narrows just one option. */
+#mode2-preset-row fieldset > .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+}
 #mode2-preset-row label {
     display: flex;
+    width: 100%;
+    min-width: 0;
     min-height: 48px;
     border-radius: 12px;
     align-items: center;
@@ -764,11 +792,28 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 /* Gradio positions its image labels and tools above the photo. Contain their stacking
    order so they pass under both groups without covering or intercepting the buttons. */
 #read-source, #mode2-result { isolation: isolate; }
-/* Tint only the rounded frames. Leave buttons opaque and the rest of the image sharp.
-   Older browsers without blur or color mixing retain the solid theme surface. */
+/* The folded search and mobile buttons soften the background slightly beyond their edges. The transparent
+   layer is behind the controls, so the labels stay sharp and gaps still pass clicks through.
+   Fade the upper and lower edges rather than drawing a solid tray over the photo. */
+#findsee-tabs #find-hero.folded::before { content: ""; }
+#findsee-tabs #find-hero.folded::before,
+#findsee-tabs #read-actions::before {
+    position: absolute;
+    inset: -18px -16px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 28px;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    --blur-fade: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+    -webkit-mask-image: var(--blur-fade);
+    mask-image: var(--blur-fade);
+}
+/* Keep a solid fallback on devices without backdrop filters. */
 @supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) and (background: color-mix(in srgb, white, transparent)) {
     .gradio-container:has(#read-actions) {
         --dock-surface: color-mix(in srgb, var(--surface) 74%, transparent);
+        --mobile-button-opacity: 94%;
     }
 }
 #findsee-tabs #read-actions {
@@ -778,7 +823,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     width: min(550px, calc(100% - 48px));
     z-index: 50;
     display: grid;
-    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) 52px;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
     gap: 12px;
     background: var(--dock-surface, var(--surface));
     -webkit-backdrop-filter: blur(4px);
@@ -792,9 +837,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     min-width: 0; padding: var(--dock-button-inset, 12px) 6px;
     min-height: var(--dock-button-height, 56px); align-self: stretch;
 }
-/* The third target is a small chevron with a full-size touch area. The panel keeps the
-   original preset and all settings mounted and uses the available height above this dock. */
-#findsee-tabs #tuning-arrow { align-self: stretch; min-width: 0 !important; display: flex; }
+/* The desktop picker already exposes the gear. Mobile gets the chevron instead, and
+   reuses the same mounted controls when it opens the sheet above the bottom buttons. */
+#findsee-tabs #tuning-arrow { align-self: stretch; min-width: 0 !important; display: none; }
 #tuning-arrow .html-container, #tuning-arrow .html-container > div { width: 100%; height: 100%; }
 #findsee-tabs #tuning-arrow button {
     display: grid; place-items: center; width: 100%; height: 100%; padding: 0;
@@ -812,7 +857,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 @container findsee (min-width: 960px) {
     #findsee-tabs #read-actions {
         width: min(44cqw, 510px);
-        grid-template-columns: minmax(0, .81fr) minmax(0, 1.19fr) 52px;
+        grid-template-columns: minmax(0, .81fr) minmax(0, 1.19fr);
     }
     #findsee-tabs #read-actions button { font-size: min(var(--action), 2.22cqw); }
     /* Anchor both the expanded and collapsed picker to the same desktop edge. */
@@ -836,8 +881,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
     }
     #mode2-settings:not(.floating-details) #mode2-preset-row { align-items: stretch; }
+    #mode2-preset-row fieldset > .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #mode2-settings:not(.floating-details) #mode2-preset-row label {
-        flex: 1 1 auto; justify-content: center; padding-inline: 5px; min-height: var(--dock-button-height, 56px);
+        justify-content: center; padding-inline: 5px; min-height: var(--dock-button-height, 56px);
     }
     #mode2-settings:not(.floating-details) #mode2-preset-row label span { font-size: min(var(--note), 1.88cqw); }
     /* Keep the radio group's name available to screen readers without adding a second dock line. */
@@ -849,14 +895,24 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     position: fixed; z-index: 49; right: var(--preset-right, max(24px, 50% - 560px));
     bottom: var(--preset-bottom, var(--panel-bottom));
     max-height: calc(100dvh - var(--preset-bottom, var(--panel-bottom)) - 14px);
-    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow-y: auto;
-    overscroll-behavior: contain; flex-flow: column nowrap; gap: 14px;
+    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow: hidden;
+    flex-flow: column nowrap; gap: 0;
     background: var(--surface); border: 0; border-radius: 20px;
     padding: 0 18px 18px; box-shadow: 0 8px 44px #143a3440;
 }
-#mode2-settings.floating-details > * { flex: none !important; }
+/* The header never overlaps the controls. Its sibling owns scrolling and clips the entire
+   width, including the gutter beside a slider and the scrollbar on short screens. */
+#findsee-tabs #mode2-settings.floating-details #mode2-settings-body {
+    flex: 1 1 auto !important;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 4px 6px;
+    scroll-padding-block: 12px;
+}
 #findsee-tabs #tuning-heading {
-    position: sticky; top: 0; z-index: 5; background: var(--surface); padding-block: 10px;
+    flex: none !important; background: var(--surface); padding-block: 10px;
     display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line);
 }
 #tuning-heading h2 { color: var(--ink); font-size: var(--action); font-weight: bold; }
@@ -872,7 +928,16 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #find-quick .dropdown-arrow { position: static; transform: none; }
 
 @container findsee (max-width: 700px) {
+    #findsee-tabs #mode2-settings:not(.floating-details) { display: none; }
+    #findsee-tabs #tuning-arrow { display: flex; }
+    /* Only the compact layout loses the tray. The phone override on a desktop uses this
+       same container width. A touch between buttons should reach the picture behind them. */
     #findsee-tabs #read-actions {
+        background: transparent;
+        box-shadow: none;
+        pointer-events: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
         grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr) 44px;
         left: 50%;
         transform: translateX(-50%);
@@ -881,9 +946,21 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         bottom: max(10px, env(safe-area-inset-bottom));
         gap: 8px;
         padding: var(--dock-inset, 8px) 8px;
-        border-radius: 18px;
     }
-    #findsee-tabs #read-actions button { font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px; }
+    #findsee-tabs #read-actions::before { content: ""; }
+    #findsee-tabs #read-actions button {
+        font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px;
+        pointer-events: auto;
+        box-shadow: 0 3px 12px #143a3430, 0 1px 3px #143a341a;
+    }
+    #findsee-tabs #read-actions button.primary,
+    #findsee-tabs #read-actions #tuning-arrow button[aria-expanded=true] {
+        background: color-mix(in srgb, var(--solid) var(--mobile-button-opacity, 100%), transparent);
+    }
+    #findsee-tabs #read-actions button.primary:hover { background: var(--solid-hover); }
+    #findsee-tabs #read-actions #tuning-arrow button[aria-expanded=false] {
+        background: color-mix(in srgb, var(--soft) var(--mobile-button-opacity, 100%), transparent);
+    }
     #findsee-tabs #mode2-settings.floating-details {
         left: 0; right: 0; margin-inline: auto; padding-inline: 12px;
         width: min(calc(100cqw + 8px), 100vw - 16px);
@@ -1029,8 +1106,18 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     grid-template-columns: minmax(0,1fr);
     padding: 6px 18px;
     border-radius: 16px;
-    background: var(--green-panel);
+    background: transparent;
     box-shadow: 0 3px 12px #163c3218;
+}
+/* Paint the solid search card after its wider blur so even its rounded edge stays sharp. */
+#findsee-tabs #find-hero.folded::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--green-panel);
 }
 #find-hero.folded #find-art, #find-hero.folded #find-form > :not(#find-title),
 #find-hero.folded #find-title p, #find-results:not([data-pending]) #find-pending,
@@ -1135,6 +1222,11 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #read-actions button.secondary, #findsee-tabs #mode2-settings-toggle {
     background: var(--blue-panel); color: var(--blue-text); border: 0;
 }
+@container findsee (max-width: 700px) {
+    #findsee-tabs #read-actions button.secondary {
+        background: color-mix(in srgb, var(--blue-panel) var(--mobile-button-opacity, 100%), transparent);
+    }
+}
 #findsee-tabs #scene-load:hover, #findsee-tabs #mode2-sample-row button:hover,
 #findsee-tabs #read-actions button.secondary:hover, #findsee-tabs #mode2-settings-toggle:hover { filter: brightness(.94); }
 
@@ -1197,8 +1289,46 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #command-actions button { min-width: 0 !important; padding-inline: 8px; }
 #findsee-tabs #command-cancel { background: var(--entry); color: var(--blue-text); }
 
-/* The result and its status form one prominent block. Only style the interface, never alter
-   the pixels shown by the magnifier or change the medication warning or the OCR text. */
+/* Keep OCR prominent. Routine completion details default to a small disclosure, whereas
+   missing-image and failure guidance is explicitly opened by the result handler. */
+#mode2-result[data-pending] #read-status-panel,
+#read-status-panel:not(:has(textarea:not(:placeholder-shown))) { display: none; }
+#read-status-panel {
+    display: grid;
+    grid-template-rows: auto 0fr;
+    gap: 0;
+    min-width: 0 !important;
+}
+#read-status-panel > .form {
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    border: 0;
+    box-shadow: none;
+}
+#read-status-panel:has(button[aria-expanded=true]) { grid-template-rows: auto 1fr; }
+#read-status-panel:has(button[aria-expanded=true]) > .form { visibility: visible; }
+#read-status-toggle button {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 14px;
+    background: var(--violet-panel);
+    color: var(--violet-text);
+    font: 700 var(--note)/1.4 var(--font);
+    border-radius: 14px;
+    cursor: pointer;
+}
+#read-status-toggle button span {
+    width: 10px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+#read-status-toggle button[aria-expanded=true] span { transform: rotate(45deg); }
+/* Only style the interface. Never alter image pixels, the medication warning or OCR text. */
 #mode2-result .form:has(#read-text), #mode2-result :is(#read-text, #read-status) {
     background: var(--violet-panel); border: 0; box-shadow: none;
     --block-label-text-color: var(--violet-text);
@@ -1211,10 +1341,11 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #mode2-result #read-text label > span { color: var(--violet-text); font-weight: 750; font-size: var(--action); }
 
 /* Increase the contrast of small, fixed-color icons only. Photos and camera pixels are unaffected. */
-.gradio-container[data-theme=dark] .wordmark > svg { filter: brightness(1.8); }
-.gradio-container[data-theme=dark] .label-wrap .icon { filter: brightness(2); }
+.gradio-container[data-theme=dark] .wordmark > svg { filter: hue-rotate(51deg) brightness(2.3); }
+.gradio-container[data-theme=dark] .label-wrap .icon { filter: hue-rotate(51deg) brightness(2.4); }
 .gradio-container[data-theme=dark] #find-title [data-find-toggle]::after,
-.gradio-container[data-theme=dark] #find-title [data-find-toggle]::before,
+.gradio-container[data-theme=dark] #find-title [data-find-toggle]::before { filter: hue-rotate(51deg) brightness(2.5); }
+/* The microphone artwork is already blue. It only needs more luminance on navy. */
 .gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
 .gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
 
@@ -1238,18 +1369,24 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         border-radius: inherit;
         background: var(--solid);
         box-shadow: 0 2px 4px #173d3030;
-        transition: left 180ms ease-in-out, right 180ms ease-in-out 45ms;
+        /* Stretch toward the selected label before retracting the opposite end. The same
+           shape can reverse in flight on another press, with no jump across the gap. */
+        transition: left 290ms cubic-bezier(.25,.75,.3,1), right 270ms cubic-bezier(.5,0,.24,1) 95ms,
+            scale 160ms ease-out;
     }
     #findsee-tabs [role=tablist]:has([data-tab-id=mode2][aria-selected=true])::before {
         left: calc(44% + 3px);
         right: 5px;
-        transition-delay: 45ms, 0ms;
+        transition: left 270ms cubic-bezier(.5,0,.24,1) 95ms, right 290ms cubic-bezier(.25,.75,.3,1),
+            scale 160ms ease-out;
     }
+    #findsee-tabs [role=tablist]:has([role=tab]:active)::before { scale: .98 .92; }
     #findsee-tabs [role=tablist] [role=tab] {
         background: transparent;
         box-shadow: none;
-        transition: color 70ms linear 70ms;
+        transition: color 80ms linear 155ms;
     }
+    #findsee-tabs [role=tablist] [role=tab][aria-selected=true] { transition-delay: 45ms; }
     /* A fresh panel fades in whenever Gradio reveals it, including a photo handoff. */
     @keyframes findsee-mode {
         from { opacity: .55; }
@@ -1272,38 +1409,12 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         from { opacity: .7; translate: 0 -6px; }
         to   { opacity: 1; translate: 0 0; }
     }
-    #findsee-tabs .gr-accordion > [data-testid=accordion-content],
-    #mode2-settings.floating-details, #mode2-settings.details-open #mode2-tuning {
+    #read-workspace .gr-accordion > [data-testid=accordion-content] {
         animation: findsee-reveal 170ms ease-out;
     }
-    /* Animate the natural height, including large print and long forms. Keep the simpler
-       reveal above for browsers without automatic size and discrete display transitions. */
-    @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
-        #find-library > .gr-accordion > [data-testid=accordion-content] {
-            animation: none;
-            interpolate-size: allow-keywords;
-            height: auto;
-            /* Clip just while expanding. A dropdown can extend outside the settled body. */
-            overflow: visible;
-            transition: height 200ms ease-out, opacity 160ms ease-out, padding-block 200ms ease-out,
-                display 200ms allow-discrete, overflow 200ms step-end allow-discrete;
-        }
-        #find-library > .gr-accordion > [data-testid=accordion-content][style*="display: none"] {
-            height: 0;
-            padding-block: 0;
-            opacity: 0;
-            overflow: clip;
-            pointer-events: none;
-        }
-        @starting-style {
-            #find-library > .gr-accordion > [data-testid=accordion-content] {
-                height: 0;
-                padding-block: 0;
-                opacity: 0;
-                overflow: clip;
-            }
-        }
-    }
+    #read-status-panel { transition: grid-template-rows 220ms ease-out; }
+    #read-status-panel > .form { transition: visibility 220ms; }
+    #read-status-toggle button span { transition: transform 180ms ease-out; }
     .masthead dialog[open], #command-review[open] { animation: findsee-dialog 160ms ease-out; }
     #findsee-tabs :is(.label-wrap .icon, #tuning-arrow svg), #find-title [data-find-toggle]::after {
         transition: transform 180ms ease-out;

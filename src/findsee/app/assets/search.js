@@ -15,9 +15,58 @@ card.addEventListener("keydown", event => {
 // Each library section uses Gradio's own toggle. Closing a sibling this way preserves the
 // mounted fields and selections, including unsaved names and the editable quick list.
 const searchTab = card.closest('[role="tabpanel"]');
+const resizing = new WeakMap(); // One reversible height change per section, no copies of user inputs.
+function resizeSection(trigger, opening) {
+    const body = trigger.nextElementSibling;
+    if (!body?.matches('[data-testid="accordion-content"]')) return;
+    trigger.setAttribute("aria-expanded", String(opening));
+    body.inert = !opening;
+    // Read the in-flight dimensions first. A second click can reverse a half-open section.
+    const current = body.getBoundingClientRect().height;
+    const opacity = current ? getComputedStyle(body).opacity : "0";
+    resizing.get(body)?.cancel();
+    resizing.delete(body);
+    delete body.dataset.resizing;
+    if (!motion.matches || !body.animate) return;
+    body.dataset.resizing = "";
+    // Gradio mounts each panel's fields on its first open. Wait for that update before
+    // measuring, still within the first paint. Measuring in the click handler would
+    // animate just the padding and then snap to the height of the newly mounted form.
+    if (opening) {
+        requestAnimationFrame(() => {
+            if (trigger.classList.contains("open") && !resizing.has(body)) {
+                animateSection(body, true, current, opacity);
+            }
+        });
+    } else {
+        animateSection(body, false, current, opacity);
+    }
+}
+function animateSection(body, opening, current, opacity) {
+    // The actual Gradio content stays mounted when the collapsed body is hidden again.
+    const full = body.getBoundingClientRect().height;
+    const style = getComputedStyle(body);
+    // Collapse padding with the content, avoiding a last-frame snap on either layout.
+    const frame = (height, alpha) => ({
+        height: height + "px", opacity: alpha,
+        paddingTop: parseFloat(style.paddingTop) * height / (full || 1) + "px",
+        paddingBottom: parseFloat(style.paddingBottom) * height / (full || 1) + "px"
+    });
+    const change = body.animate([frame(current, opacity), frame(opening ? full : 0, opening ? 1 : 0)],
+        {duration: 300, easing: "cubic-bezier(.35,0,.2,1)"});
+    resizing.set(body, change);
+    change.onfinish = () => {
+        if (resizing.get(body) !== change) return;
+        delete body.dataset.resizing;
+        resizing.delete(body);
+    };
+}
 searchTab.addEventListener("click", event => {
     const trigger = event.target.closest("#find-library > .gr-accordion > button.label-wrap");
-    if (!trigger || trigger.classList.contains("open")) return;
+    if (!trigger) return;
+    const opening = !trigger.classList.contains("open");
+    resizeSection(trigger, opening);
+    if (!opening) return;
     for (const other of searchTab.querySelectorAll("#find-library > .gr-accordion > button.label-wrap.open")) {
         other.click();
     }
@@ -26,8 +75,8 @@ searchTab.addEventListener("click", event => {
     requestAnimationFrame(async () => {
         const library = trigger.closest("#find-library");
         if (!library) return;
-        const changes = library.getAnimations({subtree: true}).filter(a => a.transitionProperty === "height");
-        await Promise.allSettled(changes.map(a => a.finished));
+        const bodies = library.querySelectorAll("[data-resizing]");
+        await Promise.allSettled(Array.from(bodies, body => resizing.get(body)?.finished));
         if (!trigger.classList.contains("open") || !trigger.getClientRects().length) return;
         const bounds = trigger.getBoundingClientRect();
         if (bounds.top < card.getBoundingClientRect().bottom || bounds.bottom > window.innerHeight) {
@@ -37,22 +86,32 @@ searchTab.addEventListener("click", event => {
 }, true);
 
 let resize = null; // Only the latest request can own the height while a user changes direction.
+let reveal = null; // Keep the label and fields aligned with the moving edge of the card.
 function fold(collapsed, focusInput = false) {
     // Read the actual height on each device, including wrapped large text and optional voice controls.
     const smooth = motion.matches && card.animate && collapsed !== card.classList.contains("folded");
-    const start = smooth ? card.getBoundingClientRect().height : 0;
+    const frame = () => ({
+        height: card.getBoundingClientRect().height + "px",
+        paddingBlock: getComputedStyle(card).paddingBlock,
+        borderRadius: getComputedStyle(card).borderRadius,
+        overflow: "clip"
+    });
+    const start = smooth ? frame() : null;
     resize?.cancel();
+    reveal?.cancel();
     card.classList.toggle("folded", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
     label.textContent = collapsed ? "重新查詢" : heading;
     toggle.title = collapsed ? "展開查詢" : "收合查詢";
     if (smooth) {
-        // Clip only during the short transition. Restore natural sizing and open dropdowns afterwards.
-        const end = card.getBoundingClientRect().height;
-        resize = card.animate([
-            {height: start + "px", overflow: "clip", alignItems: "start"},
-            {height: end + "px", overflow: "clip", alignItems: "start"}
-        ], {duration: 190, easing: "cubic-bezier(.2,.7,.3,1)"});
+        // Measure both endpoints, including large text. The compact button stays centered while
+        // shrinking and the full form unfolds from its top edge on the way back.
+        const end = frame();
+        const frames = [start, end].map(value => ({...value, alignItems: collapsed ? "center" : "start"}));
+        resize = card.animate(frames, {duration: 330, easing: "cubic-bezier(.32,0,.2,1)"});
+        const content = collapsed ? toggle : card.querySelector("#find-form");
+        reveal = content.animate([{opacity: .35, translate: "0 -5px"}, {opacity: 1, translate: "0 0"}],
+            {duration: 260, easing: "ease-out"});
     }
     if (!collapsed && focusInput) {
         const input = card.querySelector("textarea");
@@ -61,8 +120,8 @@ function fold(collapsed, focusInput = false) {
     }
 }
 toggle.addEventListener("click", () => fold(!card.classList.contains("folded"), true));
-// Fold once the card reaches the top. Use separate thresholds for expanding and collapsing so
-// the height change cannot repeatedly toggle the panel. Never summon a mobile keyboard on scroll.
+// Start while the header is leaving the screen. Use separate thresholds so reversing a
+// gesture can ease back to full size without a bounce or opening the mobile keyboard.
 let previousScroll = window.scrollY;
 function followScroll() {
     if (!card.isConnected) {
@@ -74,9 +133,9 @@ function followScroll() {
     previousScroll = position;
     if (!card.getClientRects().length || toggle.disabled || !delta) return;
     const collapsed = card.classList.contains("folded");
-    if (position <= 2 && delta < 0 && collapsed) {
+    if (position <= 12 && delta < 0 && collapsed) {
         fold(false);
-    } else if (!collapsed && delta > 0 && position > 48 && card.getBoundingClientRect().top <= 10) {
+    } else if (!collapsed && delta > 0 && position > 48) {
         // Leave a held-open quick picker available until the user actually selects a row.
         if (!card.querySelector('[role="combobox"][aria-expanded="true"]')) fold(true);
     }

@@ -493,76 +493,79 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 '<h2 id="tuning-title">\u5f71\u50cf\u8a2d\u5b9a</h2>'
                                 '<button type="button" data-tuning-close>\u5b8c\u6210</button>'
                             ), elem_id="tuning-heading", apply_default_css=False)
-                            # The adjacent gear reveals the six detailed settings in either view.
-                            with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
-                                # Preset radio with a small settings button at its right end (user request 2026-12-15:
-                                # the detailed settings live behind a gear beside the presets, hidden until opened).
-                                with gr.Row(elem_id="mode2-preset-row"):
-                                    mode2_preset_radio = gr.Radio(
-                                        # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
-                                        label="\u8996\u89ba\u6a21\u5f0f (Preset)",
-                                        choices=preset_choices,
-                                        value=_DEFAULT_PRESET_NAME,
-                                        scale=1,
+                            # Scroll only the settings, leaving the heading and Done button in their
+                            # own row. A moving slider cannot slide behind the header or steal its clicks.
+                            with gr.Column(min_width=240, elem_id="mode2-settings-body"):
+                                # The adjacent gear reveals the six detailed settings in either view.
+                                with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
+                                    # Preset radio with a small settings button at its right end (user request 2026-12-15:
+                                    # the detailed settings live behind a gear beside the presets, hidden until opened).
+                                    with gr.Row(elem_id="mode2-preset-row"):
+                                        mode2_preset_radio = gr.Radio(
+                                            # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
+                                            label="\u8996\u89ba\u6a21\u5f0f (Preset)",
+                                            choices=preset_choices,
+                                            value=_DEFAULT_PRESET_NAME,
+                                            scale=1,
+                                        )
+                                        # Reserve one touch target beside the presets in both the inline and popup views.
+                                        # tuning.js supplies the action name and the expanded state for assistive technology.
+                                        gr.Button(
+                                            "\u2699", size="sm", scale=0, min_width=48,
+                                            elem_id="mode2-settings-toggle",
+                                        )
+                                # The gear opens six optional settings below the presets, in the same order as the voice controls.
+                                # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
+                                # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
+                                # The arrow shows the presets first. Only the gear expands these additional controls.
+                                with gr.Column(scale=3, min_width=320, elem_id="mode2-tuning"):
+                                    # A single vertical form gives every effect and explanation the full column width.
+                                    gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
+                                    mode2_zoom = gr.Slider(
+                                        label="\u653e\u5927\u500d\u7387",
+                                        info="\u5b57\u592a\u5c0f\u5c31\u8abf\u9ad8\uff0c\u756b\u9762\u6703\u653e\u5927\u4e2d\u592e\u3002\u770b\u4e0d\u5230\u56db\u5468\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=1.0,
+                                        maximum=4.0,
+                                        step=0.25,
+                                        value=init_zoom,
                                     )
-                                    # Reserve one touch target beside the presets in both the inline and popup views.
-                                    # tuning.js supplies the action name and the expanded state for assistive technology.
-                                    gr.Button(
-                                        "\u2699", size="sm", scale=0, min_width=48,
-                                        elem_id="mode2-settings-toggle",
+                                    mode2_clahe = gr.Slider(
+                                        label="\u5c0d\u6bd4\u5ea6",
+                                        info="\u5b57\u592a\u6de1\u5c31\u8abf\u9ad8\uff0c\u8b93\u6df1\u6dfa\u66f4\u5206\u660e\u3002\u80cc\u666f\u592a\u523a\u773c\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=0.5,
+                                        maximum=8.0,
+                                        step=0.5,
+                                        value=init_clahe,
                                     )
-                            # The gear opens six optional settings below the presets, in the same order as the voice controls.
-                            # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
-                            # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
-                            # The arrow shows the presets first. Only the gear expands these additional controls.
-                            with gr.Column(scale=3, min_width=320, elem_id="mode2-tuning"):
-                                # A single vertical form gives every effect and explanation the full column width.
-                                gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
-                                mode2_zoom = gr.Slider(
-                                    label="\u653e\u5927\u500d\u7387",
-                                    info="\u5b57\u592a\u5c0f\u5c31\u8abf\u9ad8\uff0c\u756b\u9762\u6703\u653e\u5927\u4e2d\u592e\u3002\u770b\u4e0d\u5230\u56db\u5468\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
-                                    minimum=1.0,
-                                    maximum=4.0,
-                                    step=0.25,
-                                    value=init_zoom,
-                                )
-                                mode2_clahe = gr.Slider(
-                                    label="\u5c0d\u6bd4\u5ea6",
-                                    info="\u5b57\u592a\u6de1\u5c31\u8abf\u9ad8\uff0c\u8b93\u6df1\u6dfa\u66f4\u5206\u660e\u3002\u80cc\u666f\u592a\u523a\u773c\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
-                                    minimum=0.5,
-                                    maximum=8.0,
-                                    step=0.5,
-                                    value=init_clahe,
-                                )
-                                mode2_sharpen = gr.Slider(
-                                    label="\u5b57\u9ad4\u92b3\u5229\u5316",
-                                    info="\u5b57\u908a\u6a21\u7cca\u5c31\u8abf\u9ad8\u3002\u5b57\u65c1\u51fa\u73fe\u767d\u908a\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
-                                    minimum=0.0,
-                                    maximum=3.0,
-                                    step=0.25,
-                                    value=init_sharpen,
-                                )
-                                mode2_display = gr.Dropdown(
-                                    label="\u986f\u793a\u6a21\u5f0f",
-                                    info="\u770b\u7167\u7247\u9078\u300c\u4e00\u822c\u300d\u3002\u767d\u5e95\u523a\u773c\u53ef\u8a66\u300c\u9ed1\u5e95\u9ec3\u5b57\u300d\uff0c\u756b\u9762\u504f\u9ec3\u53ef\u8a66\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u3002",
-                                    choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
-                                    value=init_display,
-                                )
-                                mode2_denoise = gr.Dropdown(
-                                    label="\u53bb\u9664\u96dc\u8a0a",
-                                    info="\u6709\u5c0f\u9ed1\u9ede\u53ef\u9078\u300c\u53bb\u9846\u7c92\u96dc\u9ede\u300d\u3002\u60f3\u4fdd\u7559\u7b46\u756b\u5c31\u8a66\u300c\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a\u300d\u3002",
-                                    choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
-                                    value=init_denoise,
-                                )
-                                mode2_blue_gain = gr.Slider(
-                                    # Avoids the zh-TW word for "blue light", which elders link to eye damage.
-                                    label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
-                                    info="\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548\u3002\u504f\u9ec3\u5c31\u8abf\u9ad8\uff0c\u504f\u85cd\u5c31\u8abf\u4f4e\u3002",
-                                    minimum=1.0,
-                                    maximum=2.5,
-                                    step=0.1,
-                                    value=init_blue,
-                                )
+                                    mode2_sharpen = gr.Slider(
+                                        label="\u5b57\u9ad4\u92b3\u5229\u5316",
+                                        info="\u5b57\u908a\u6a21\u7cca\u5c31\u8abf\u9ad8\u3002\u5b57\u65c1\u51fa\u73fe\u767d\u908a\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=0.0,
+                                        maximum=3.0,
+                                        step=0.25,
+                                        value=init_sharpen,
+                                    )
+                                    mode2_display = gr.Dropdown(
+                                        label="\u986f\u793a\u6a21\u5f0f",
+                                        info="\u770b\u7167\u7247\u9078\u300c\u4e00\u822c\u300d\u3002\u767d\u5e95\u523a\u773c\u53ef\u8a66\u300c\u9ed1\u5e95\u9ec3\u5b57\u300d\uff0c\u756b\u9762\u504f\u9ec3\u53ef\u8a66\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u3002",
+                                        choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
+                                        value=init_display,
+                                    )
+                                    mode2_denoise = gr.Dropdown(
+                                        label="\u53bb\u9664\u96dc\u8a0a",
+                                        info="\u6709\u5c0f\u9ed1\u9ede\u53ef\u9078\u300c\u53bb\u9846\u7c92\u96dc\u9ede\u300d\u3002\u60f3\u4fdd\u7559\u7b46\u756b\u5c31\u8a66\u300c\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a\u300d\u3002",
+                                        choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
+                                        value=init_denoise,
+                                    )
+                                    mode2_blue_gain = gr.Slider(
+                                        # Avoids the zh-TW word for "blue light", which elders link to eye damage.
+                                        label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
+                                        info="\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548\u3002\u504f\u9ec3\u5c31\u8abf\u9ad8\uff0c\u504f\u85cd\u5c31\u8abf\u4f4e\u3002",
+                                        minimum=1.0,
+                                        maximum=2.5,
+                                        step=0.1,
+                                        value=init_blue,
+                                    )
 
                         # The dock stays outside the scrollable settings sheet. Its buttons remain available
                         # while fine-tuning, and all three disappear automatically when switching tabs.
@@ -638,11 +641,25 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                             interactive=False,
                             lines=4, placeholder=" ", elem_classes="empty-status", elem_id="read-text",
                         )
-                        mode2_status = gr.Textbox(
-                            label="\u72c0\u614b",
-                            interactive=False,
-                            lines=1, placeholder=" ", elem_classes="empty-status", elem_id="read-status",
-                        )
+                        # Keep routine status compact and the actual message mounted. This lets the
+                        # client reveal missing-image guidance or a failure before moving focus.
+                        with gr.Column(min_width=0, elem_id="read-status-panel"):
+                            gr.HTML(
+                                html_template=(
+                                    '<button type="button" aria-controls="read-status" aria-expanded="false">'
+                                    '\u72c0\u614b<span aria-hidden="true"></span></button>'
+                                ),
+                                js_on_load=(
+                                    'const button = element.querySelector("button");'
+                                    'button.addEventListener("click", () => button.setAttribute("aria-expanded",'
+                                    ' String(button.getAttribute("aria-expanded") !== "true")));'
+                                ),
+                                elem_id="read-status-toggle", apply_default_css=False,
+                            )
+                            mode2_status = gr.Textbox(
+                                label="\u72c0\u614b", show_label=False, interactive=False,
+                                lines=1, placeholder=" ", elem_classes="empty-status", elem_id="read-status",
+                            )
 
         # -----------------------------------------------------------------------------------------------
         # Event handler callbacks (all RGB <-> BGR conversions happen strictly at this boundary).

@@ -202,3 +202,8 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   Added mode and result transitions, one open library section at a time, shorter phone layouts and
   a fix for closing the quick list. Tested with the T3 browser on Windows and conda findsee.
   1780 tests and 6 subtests passed. [E0 notes](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:05Z - Magnifier controls and feedback (Codex MAIN, Part D)
+- (codex) Equal preset targets, mobile-only arrow, desktop tray, independent scrolling under the
+  settings header, compact status, navy dark theme and motion fixes. The T3 browser covered
+  both layouts and 42 focused tests passed. [Checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).

@@ -52,13 +52,14 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
 - **智慧放大鏡 (Mode 2)** opens a sample with **載入示範藥袋** or accepts a picture. Choose a preset and
   press **增強影像**. On wide screens the presets sit to the left of the bottom action buttons.
   The bottom controls stay visible, take less space as you scroll down and return to full size at the top.
-  The up arrow opens the preset picker. Tap the gear beside the presets to show six adjustments
-  and their explanations. **完成** closes the panel. **辨識文字 (OCR)** starts scrolling to the
-  result as processing begins. The violet panel shows the recognized text and status.
+  On phones, tap the up arrow beside the two floating buttons to choose a preset. On desktop,
+  choose directly from the visible presets. Tap the gear for six adjustments and their explanations.
+  **完成** closes the floating settings. **辨識文字 (OCR)** moves to the result as processing begins.
+  Recognized text stays visible in violet. Tap **狀態** for details. Errors open automatically.
 
 **大字** enlarges the text. Choose **使用說明** on desktop or the question mark on mobile for help.
 In **全域設定**, choose **淺色**
-(light, the default) or **深色** (dark). Short transitions follow your device's reduced-motion preference.
+(light, the default) or **深色** (navy blue). Short transitions follow your device's reduced-motion preference.
 Changing the interface theme leaves photos and their colors untouched. Choose automatic layout,
 desktop or a phone view that fits the window height. This browser remembers your choices.
 Opening a section in **照片與紀錄** closes the previous section. On desktop, the buttons stay in pairs
