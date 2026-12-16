@@ -210,7 +210,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                       "\u9ede\u958b\u4e0b\u65b9\u7684\u300c\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167\u300d\uff0c\u52a0\u5165\u7167\u7247\u3001\u586b\u5beb\u62cd\u651d\u5730\u9ede\uff0c\u6309\u300c\u5075\u6e2c\u4e26\u5132\u5b58\u300d\u3002")
         header = (_ASSETS / "header.html").read_text(encoding="utf-8").replace("__FIRST_STEP__", first_step)
         # Show voice directions only for the corresponding controls present in this session.
-        header = header.replace("__FIND_VOICE__", "<li>\u7528\u8aaa\u7684\uff1a\u6e05\u7a7a\u6587\u5b57\u6b04\uff0c\u9ede\u300c\u8a9e\u97f3\u8f38\u5165\u300d\uff0c\u9304\u97f3\u5f8c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
+        header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u958b\u59cb\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\uff0c\u63a5\u8457\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
                                 if audio_enabled else "")
         header = header.replace("__READ_VOICE__", "<li>\u9ede\u300c\u8a9e\u97f3\u63a7\u5236\u300d\uff0c\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
@@ -226,8 +226,16 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # State the source of sightings up front, particularly in the offline sample app.
                         hint = ("\u96e2\u7dda\u793a\u7bc4\uff1a\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u9ede\u9078\u4e0b\u65b9\u7684\u7bc4\u4f8b\u3002"
                                 if active_controller.is_stub else "\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u5f9e\u300c\u5feb\u901f\u67e5\u8a62\u300d\u76f4\u63a5\u9078\u53d6\u3002")
-                        gr.HTML(html_template=f"<h1>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</h1><p>{hint}</p>", elem_id="find-title",
-                                apply_default_css=False)
+                        # Keep alternative audio upload discoverable without hiding recording in a menu.
+                        switch = '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button>' if audio_enabled else ""
+                        gr.HTML(
+                            html_template=(
+                                '<h1><button type="button" data-find-toggle aria-expanded="true" title="\u6536\u5408\u67e5\u8a62">'
+                                f'<span>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</span></button></h1><p>{hint}{switch}</p>'
+                            ),
+                            elem_id="find-title", apply_default_css=False,
+                            js_on_load=(_ASSETS / "search.js").read_text(encoding="utf-8"),
+                        )
                         with gr.Row(elem_id="mode1-question-row"):
                             mode1_question = gr.Textbox(
                                 label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c", show_label=False, container=False,
@@ -258,19 +266,19 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 min_width=160,  # px
                             )
 
-                        # Keep the typed path usable when a browser has no microphone or permission.
-                        with gr.Accordion("\u8a9e\u97f3\u8f38\u5165", open=False, visible=audio_enabled, elem_id="find-voice"):
-                            gr.Markdown("\u5148\u6e05\u7a7a\u6587\u5b57\u6b04\uff0c\u9304\u97f3\u6216\u4e0a\u50b3\u8a9e\u97f3\u5f8c\uff0c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002\u6709\u6587\u5b57\u6642\u6703\u512a\u5148\u67e5\u8a62\u6587\u5b57\u3002")
-                            mode1_audio = gr.Audio(
-                                label="\u8a9e\u97f3\u8f38\u5165\uff08\u6587\u5b57\u7559\u7a7a\u6642\u4f7f\u7528\uff09", sources=["microphone", "upload"],
-                                type="filepath", visible=audio_enabled,
-                            )
+                        # Native Gradio media controls request the microphone only after an explicit tap.
+                        mode1_audio = gr.Audio(
+                            label="\u8a9e\u97f3\u8f38\u5165", sources=["microphone", "upload"], show_label=False,
+                            type="filepath", visible=audio_enabled, elem_id="find-voice",
+                        )
                     # A decorative inline illustration adds no upload route, screen-reader noise or network requests.
                     gr.HTML(html_template=(_ASSETS / "still-life.html").read_text(encoding="utf-8"),
                             elem_id="find-art", min_width=0, scale=2, apply_default_css=False)
 
                 # The result region stays empty until a query returns an answer or a useful error.
                 with gr.Column(elem_id="find-results"):
+                    gr.HTML(html_template='<p role="status">\u6b63\u5728\u67e5\u8a62\uff0c\u8acb\u7a0d\u5019\u2026</p>',
+                            elem_id="find-pending", apply_default_css=False)
                     # Place a compact replay control alongside the result heading. The invisible
                     # Gradio audio output still uses the existing local, expiring media route.
                     if callable(synthesize_audio):
@@ -639,9 +647,8 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
         def _on_quick_pick(item_name: str | None) -> tuple:
             """Ask for the item picked in the quick-search list, exactly as the old quick buttons did.
 
-            Returns (question text, answer text, RGB image or None, answer state, handoff status, one None per
-            voice output so the previous transcript and playback are cleared, then a list update clearing the
-            selection so the same item can be picked again).
+            Return the same search outputs as the typed path. Replace the prior recording's answer
+            with the new result and clear the selection so the same item can be picked again.
             """
             if not item_name:
                 # Nothing picked (selection cleared): leave every output as it is.
@@ -649,12 +656,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
             if item_name not in quick_items.allowed:
                 # Only labels the search understands can be asked; anything else is a tampered request.
                 raise gr.Error("\u8acb\u5f9e\u6e05\u55ae\u4e2d\u9078\u64c7\u7269\u54c1\u3002")
-            answer: Mode1Answer = active_controller.ask_mode1(item_name)
-            rgb_annotated: np.ndarray | None = (
-                bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
-            )
-            return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs),
-                    gr.update(value=None))
+            return (item_name, *query_handler(item_name, None), gr.update(value=None))
 
         def _quick_view(items: tuple[str, ...] | list[str]) -> tuple:
             """Return (state list, quick-search list update, editor value) for a quick-search list."""
@@ -873,33 +875,28 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
         query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
         query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
-        # All query paths, including the example buttons below the results, share one landing point.
-        # Only scroll when an answer actually appears. Clearing stale output should not move the page.
-        mode1_answer_box.change(
-            fn=None, api_visibility="private", show_progress="hidden",
-            js="""() => {
-                requestAnimationFrame(() => {
-                    const answer = document.querySelector("#find-results");
-                    if (answer?.getClientRects().length) answer.scrollIntoView({block: "start"});
-                });
-                return [];
-            }""",
-        )
-        mode1_ask_btn.click(
-            fn=query_handler,
-            inputs=[mode1_question, mode1_audio],
-            outputs=query_outputs,
-        )
-        mode1_question.submit(
-            fn=query_handler,
-            inputs=[mode1_question, mode1_audio],
-            outputs=query_outputs,
-        )
-        # A selection and a built-in example use the same lookup. Clearing the selector must not re-submit.
+        # All trigger types use the same fold and result behavior. The JS returns the original
+        # values unchanged. The completion event runs on error too, so the pending notice clears.
+        start_query = """(...args) => {
+            document.querySelector("#find-hero").dispatchEvent(new Event("find-start"));
+            return args;
+        }"""
+        finish_query = """() => {
+            requestAnimationFrame(() => document.querySelector("#find-hero").dispatchEvent(new Event("find-finish")));
+            return [];
+        }"""
+        for submit in (mode1_ask_btn.click, mode1_question.submit):
+            submit(
+                fn=query_handler, inputs=[mode1_question, mode1_audio], outputs=query_outputs,
+                js=start_query, trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
+        # A selection and a built-in example share the lookup. Programmatic list resets never re-submit.
         pick_outputs = [mode1_question, *query_outputs, quick_pick]
-        quick_pick.input(fn=_on_quick_pick, inputs=[quick_pick], outputs=pick_outputs, api_visibility="private")
-        for example, label in examples:
-            example.click(fn=_on_quick_pick, inputs=[label], outputs=pick_outputs, api_visibility="private")
+        for select, source in [(quick_pick.input, quick_pick), *((button.click, state) for button, state in examples)]:
+            select(
+                fn=_on_quick_pick, inputs=[source], outputs=pick_outputs, api_visibility="private",
+                js=start_query, trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
 
         # Outputs shared by the editor actions: state, the quick-search list, the editor value.
         quick_view_outputs = [quick_items_state, quick_pick, quick_editor]

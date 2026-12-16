@@ -348,6 +348,15 @@ def test_voice_transcript_label_is_distinct_from_ocr(isolated_data: Path) -> Non
     assert player.inputs == [answer] and not player.outputs and player.api_visibility == "private"
     header = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "findsee-header")
     assert 'id="auto-answer"' in header.html_template and 'value="phone"' in header.html_template
+    # A new browser shows just the microphone. The optional upload control is shared by both modes.
+    assert 'id="allow-voice-files">' in header.html_template
+    assert "voiceFiles.checked = recall(\"voiceFiles\") === \"on\"" in header.js_on_load
+    assert ".gradio-container:not(.voice-files) [data-switch-audio]" in app_main.RESPONSIVE_CSS
+    assert ".gradio-container:not(.voice-files) #mode2-command .source-selection" in app_main.RESPONSIVE_CSS
+    # Keyboard submit, the search button and quick selections share the same folding behaviour.
+    starts = [event for event in demo.fns.values() if event.js and "find-start" in event.js]
+    finishes = [event for event in demo.fns.values() if event.js and "find-finish" in event.js]
+    assert len(starts) >= 3 and {event._id for event in starts} == {event.trigger_after for event in finishes}
     assert "\u8fa8\u8b58\u6587\u5b57" not in labels
     ocr = [b for b in demo.blocks.values() if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)"]
     assert len(ocr) == 1

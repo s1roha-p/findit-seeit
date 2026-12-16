@@ -17,7 +17,7 @@ for (const close of element.querySelectorAll("[data-close]")) {
     close.addEventListener("click", () => close.closest("dialog").close());
 }
 
-// These two preferences contain no media, questions or OCR. Storage may be disabled on a shared PC.
+// These preferences contain no media, questions or OCR. Storage may be disabled on a shared PC.
 function remember(key, value) {
     try { localStorage.setItem("findsee." + key, value); } catch { /* Keep using the page preference. */ }
 }
@@ -25,6 +25,20 @@ function recall(key) {
     try { return localStorage.getItem("findsee." + key); } catch { return null; }
 }
 const autoplay = settings.querySelector("#auto-answer");
+const voiceFiles = settings.querySelector("#allow-voice-files");
+voiceFiles.checked = recall("voiceFiles") === "on";
+page.classList.toggle("voice-files", voiceFiles.checked);
+voiceFiles.addEventListener("change", () => {
+    page.classList.toggle("voice-files", voiceFiles.checked);
+    remember("voiceFiles", voiceFiles.checked ? "on" : "off");
+    if (!voiceFiles.checked) {
+        // Return any open audio file picker to the recorder. Do not disturb an active microphone.
+        for (const audio of page.querySelectorAll("#find-voice, #mode2-command")) {
+            const picker = audio.querySelector(".source-selection");
+            if (picker?.firstElementChild?.classList.contains("selected")) picker.lastElementChild.click();
+        }
+    }
+});
 autoplay.checked = recall("autoAnswer") !== "off";
 autoplay.addEventListener("change", () => {
     remember("autoAnswer", autoplay.checked ? "on" : "off");
@@ -32,6 +46,7 @@ autoplay.addEventListener("change", () => {
 });
 element.querySelector("[data-settings]").addEventListener("click", () => {
     autoplay.parentElement.hidden = !page.querySelector("#answer-heading");
+    voiceFiles.parentElement.hidden = !page.querySelector("#find-voice, #read-voice");
 });
 
 // The page itself changes width. No iframe, navigation, second camera, or extra server session.

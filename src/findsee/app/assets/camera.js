@@ -110,6 +110,9 @@ async function update(token) {
 }
 
 async function begin() {
+    // Leave room for the preview on a phone. A folded search bar stays one tap away.
+    document.querySelector("#find-hero:not(.folded) [data-find-toggle]")?.click();
+    panel.scrollIntoView({block: "start", behavior: "instant"});
     const token = ++generation;
     start.hidden = true;
     stop.hidden = false;
