@@ -269,7 +269,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # Native Gradio media controls request the microphone only after an explicit tap.
                         mode1_audio = gr.Audio(
                             label="\u8a9e\u97f3\u8f38\u5165", sources=["microphone", "upload"], show_label=False,
-                            type="filepath", visible=audio_enabled, elem_id="find-voice",
+                            type="filepath", visible=audio_enabled, elem_id="find-voice", buttons=[],
                         )
                     # A decorative inline illustration adds no upload route, screen-reader noise or network requests.
                     gr.HTML(html_template=(_ASSETS / "still-life.html").read_text(encoding="utf-8"),
@@ -472,7 +472,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         gr.Markdown("\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002")
                                         command_audio = gr.Audio(
                                             label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
-                                            interactive=True, elem_id="mode2-command",
+                                            interactive=True, elem_id="mode2-command", buttons=[],
                                         )
                                         command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4")
                                         command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
@@ -611,7 +611,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
             rgb_annotated: np.ndarray | None = (
                 bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
             )
-            return (answer.answer_text, rgb_annotated, answer, "")
+            return (answer.display_text, rgb_annotated, answer, "")
 
         def _on_voice_ask(question: str, audio_filepath: str | None) -> tuple:
             """Make one spoken lookup and keep textual results available if synthesis fails.
@@ -635,9 +635,10 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
             # Stage 2: lookup. Same result state as text queries so the boxed image still opens in Mode 2.
             response = _on_ask_mode1(spoken or question, None)
-            # Stage 3: speech synthesis of the answer text; the text and photo stay if it fails.
+            # Stage 3: speak only the summary. The original dated description stays on screen.
+            # Do not derive speech from visible text, OCR, medicine instructions or optional visual detail.
             try:
-                audio = synthesize_audio(response[0])
+                audio = synthesize_audio(response[2].spoken_text)
             except (OSError, RuntimeError, ValueError, wave.Error, EOFError) as exc:
                 _LOGGER.warning("Voice answer synthesis failed (%s)", type(exc).__name__)
                 # "Cannot play the spoken answer, check the local speech engine."

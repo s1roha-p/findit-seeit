@@ -91,7 +91,8 @@ def test_history_browsing_clears_the_previous_voice_answer(monkeypatch, tmp_path
         # Two distinct 80x80 BGR photos give the remote a two-photo history.
         backend.index_photo(np.full((80, 80, 3), 40 if room == "a" else 200, np.uint8), room)
     monkeypatch.setattr(backend, "transcribe_audio", lambda source: Transcript("remote"))
-    monkeypatch.setattr(backend, "synthesize_audio", lambda text: (16000, np.zeros(4, np.int16)))
+    synthesize = Mock(return_value=(16000, np.zeros(4, np.int16)))
+    monkeypatch.setattr(backend, "synthesize_audio", synthesize)
     app = build_app(AppController(backend=backend))
     events = {event.api_name: event for event in app.fns.values() if event.api_name}
     ask = next(event for event in app.fns.values() if getattr(event.fn, "__name__", "") == "_on_voice_ask")
@@ -99,8 +100,19 @@ def test_history_browsing_clears_the_previous_voice_answer(monkeypatch, tmp_path
     # A spoken lookup fills all seven outputs, including playable audio.
     answer = ask.fn("", "fixture.wav")
     assert answer[2].sighting.snapshot.location == "b" and answer[5] is not None
+    # Only the short sentence is synthesized. The dated upload description remains visible on line two.
+    summary = f"{remote}\u6700\u5f8c\u51fa\u73fe\u5728b\u3002"
+    assert answer[0] == summary + "\n" + answer[2].answer_text
+    synthesize.assert_called_once_with(summary)
+    # The same boundary applies to typed and quick-select lookups.
+    assert ask.fn(remote, None)[0] == answer[0]
+    assert events.get("older_sighting") is not None
+    quick = next(event for event in app.fns.values() if getattr(event.fn, "__name__", "") == "_on_quick_pick")
+    assert quick.fn(remote)[1] == answer[0]
+    assert [call.args for call in synthesize.call_args_list] == [(summary,)] * 3
     older = events["older_sighting"]
     result = older.fn(answer[2])
     assert len(result) == len(older.outputs) == 7
     assert result[2].sighting.snapshot.location == "a"
+    assert "\u6700\u5f8c\u51fa\u73fe\u5728" not in result[0]  # An older capture is not the latest location.
     assert result[4:] == (None, None, None)

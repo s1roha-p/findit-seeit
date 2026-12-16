@@ -52,7 +52,8 @@ if (switchAudio) {
         // Provide the same accessible name as the visible recording state.
         audio.querySelector(".record-button")?.setAttribute("aria-label", "語音輸入");
         stop?.setAttribute("aria-label", "錄音中，按一下停止");
-        audio.querySelector(".icon-button-wrapper button")?.setAttribute("aria-label", "清除語音");
+        const clear = audio.querySelector('.icon-button-wrapper button[title="Clear"]');
+        clear?.setAttribute("aria-label", "清除語音");
         toggle.disabled = switchAudio.disabled = active;
         for (const row of card.querySelectorAll("#mode1-quick-row, #mode1-question-row")) row.inert = active;
         const label = audio.querySelector(".upload-container") ? "改用麥克風" : "上傳語音檔";

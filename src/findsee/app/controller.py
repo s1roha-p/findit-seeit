@@ -242,6 +242,25 @@ class Mode1Answer:
     source_bgr: np.ndarray | None
     is_stub: bool
 
+    @property
+    def spoken_text(self) -> str:
+        """Speak only the item and recorded place for a hit, preserving uncertainty and no-hit guidance."""
+        if self.sighting is None:
+            return self.answer_text  # A missing result has no location to announce.
+        # Derive this from the matched record, never by splitting text or reading the optional description.
+        detection = self.sighting.detection
+        location = self.sighting.snapshot.location
+        # Use Part A's existing confidence boundary. A weak prediction must sound uncertain, too.
+        verb = "\u6700\u5f8c\u53ef\u80fd\u51fa\u73fe\u5728" if detection.score < 0.5 else "\u6700\u5f8c\u51fa\u73fe\u5728"
+        return f"{detection.label}{verb}{location}\u3002"
+
+    @property
+    def display_text(self) -> str:
+        """Show the short answer and the original dated sentence only on a latest-sighting lookup."""
+        if self.sighting is None:
+            return self.answer_text
+        return f"{self.spoken_text}\n{self.answer_text}"
+
 
 @dataclass(frozen=True)
 class HandoffResult:

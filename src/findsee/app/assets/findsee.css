@@ -491,9 +491,20 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     min-height: 50px;
 }
 .masthead .layout-options label:has(:checked) { background: #e9f5ee; font-weight: bold; }
-.masthead dialog input { width: 22px; height: 22px; accent-color: var(--leaf); appearance: auto; flex: none; }
-.masthead dialog form button { width: 100%; background: var(--leaf); color: white; margin-top: 16px; }
-.masthead dialog form button:hover { background: #084e40; }
+/* Gradio's reset targets native form controls. Keep selection and the confirmation legible in dialogs. */
+#findsee-header dialog input {
+    appearance: none; flex: none; width: 24px; height: 24px;
+    border-radius: 6px; border: 2px solid #588379; background: #fff;
+}
+#findsee-header dialog input[type=radio] { border-radius: 50%; }
+#findsee-header dialog input[type=radio]:checked { border: 7px solid var(--leaf); }
+#findsee-header dialog input[type=checkbox]:checked {
+    border-color: var(--leaf);
+    background: var(--leaf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10l5 5 9-10' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E") center/cover;
+}
+#findsee-header dialog .settings-done { width: 100%; background: var(--leaf); color: white; margin-top: 16px; }
+#findsee-header dialog .settings-done:hover { background: #084e40; }
+@media (forced-colors: active) { #findsee-header dialog input { appearance: auto; } }
 .masthead .reading-controls button { white-space: nowrap; }
 .gradio-container.large-print .masthead { min-height: 90px; }
 .gradio-container.large-print #findsee-tabs > .tab-wrapper {
@@ -855,30 +866,38 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #find-voice :is(.mic-select, .pause-button, .timestamps, .waveform-container, .control-wrapper, .settings-wrapper,
     .resume-button, .stop-button-paused, .microphone, [data-testid=recording-waveform], .skip, .rewind),
 #find-voice:not(.ready) .icon-button-wrapper { display: none !important; }
-#find-voice .record-button, #find-voice .stop-button {
+/* Both tabs use the same recording action. Only the enabled file selector can switch sources. */
+#mode2-command :is(.mic-select, .pause-button, .timestamps, .resume-button, .stop-button-paused,
+    [data-testid=recording-waveform]) { display: none !important; }
+#mode2-command .controls .wrapper { width: 100%; }
+:is(#find-voice, #mode2-command) .record-button, :is(#find-voice, #mode2-command) .stop-button {
     align-items: center; justify-content: center; gap: 10px;
     padding: 10px 12px; min-height: 56px; width: 100%; margin: 0;
     border-radius: 14px; border: 1px solid #9ebedb; font-size: 0; color: #214f7e; background: #edf6ff;
 }
-#find-voice .record-button { display: flex; }
-#find-voice .record-button::before, #find-voice .stop-button::before {
+:is(#find-voice, #mode2-command) .record-button { display: flex; }
+:is(#find-voice, #mode2-command) .record-button::before, :is(#find-voice, #mode2-command) .stop-button::before {
     content: ""; width: 26px; height: 26px; margin: 0;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23215684' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6'/%3E%3C/svg%3E") center/contain no-repeat;
 }
-#find-voice .record-button::after { content: "語音輸入"; font-size: var(--action); font-weight: bold; }
-#find-voice .stop-button { color: #982322; background: #ffe9e6; border-color: #b4534f; }
-#find-voice .stop-button::before {
+:is(#find-voice, #mode2-command) .record-button::after { content: "語音輸入"; font-size: var(--action); font-weight: bold; }
+:is(#find-voice, #mode2-command) .stop-button { color: #982322; background: #ffe9e6; border-color: #b4534f; }
+:is(#find-voice, #mode2-command) .stop-button::before {
     background: #c02126; border-radius: 50%; width: 17px; height: 17px; flex: none;
     animation: recording-pulse 1.3s ease-in-out infinite alternate;
 }
-#find-voice .stop-button::after { content: "錄音中，按一下停止"; font-size: var(--action); font-weight: bold; }
+:is(#find-voice, #mode2-command) .stop-button::after { content: "錄音中，按一下停止"; font-size: var(--action); font-weight: bold; }
 @keyframes recording-pulse { from { opacity: 1; } to { opacity: .22; } }
-@media (prefers-reduced-motion: reduce) { #find-voice .stop-button::before { animation: none; } }
-#find-voice .record-button:focus-visible, #find-voice .stop-button:focus-visible { outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { :is(#find-voice, #mode2-command) .stop-button::before { animation: none; } }
+:is(#find-voice, #mode2-command) .record-button:focus-visible, :is(#find-voice, #mode2-command) .stop-button:focus-visible { outline-offset: -4px; }
 #find-voice.ready { background: white !important; }
-#find-voice.ready .controls { min-height: 54px; padding: 0 46px 0 8px; gap: 6px; }
+#find-voice.ready .controls { min-height: 58px; padding: 0 52px 0 8px; gap: 6px; flex-direction: row; }
+#find-voice.ready .controls .wrapper { width: auto; flex: none; }
+#find-voice.ready .controls::after { line-height: 1.4; }
+#find-voice.ready .icon-button-wrapper button { width: 46px; height: 46px; }
+#find-voice .upload-container { height: auto !important; }
 #find-voice.ready .play-pause-button { color: var(--leaf); width: 44px; height: 44px; }
-#find-voice.ready .controls::after { content: "已錄好，請按「查詢位置」"; font-size: var(--note); color: var(--ink); }
+#find-voice.ready .controls::after { content: "已錄好，請按查詢位置"; font-size: var(--note); color: var(--ink); }
 #find-voice.ready .icon-button-wrapper { top: 5px; right: 4px; }
 #find-voice .upload-container { background: white; min-height: 90px; }
 #find-voice [data-testid=upload-text] { font-size: 0; }
