@@ -196,3 +196,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   themes, desktop panels, magnifier voice review, mobile help and reduced motion. Windows conda findsee,
   1780 tests + 6 subtests passed. E0 [session](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
   Pushed to `part-d/elder-friendly-ui` for team review.
+
+## 2026-12-16T17:38Z - Floating magnifier and search navigation (Codex MAIN, Part D)
+- (codex) Both floating groups leave the rest of the canvas visible. Buttons match their panels.
+  Added mode and result transitions, one open library section at a time, shorter phone layouts and
+  a fix for closing the quick list. Tested with the T3 browser on Windows and conda findsee.
+  1780 tests and 6 subtests passed. [E0 notes](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).

@@ -100,3 +100,29 @@ Moved the measured end padding to the tab content itself and checked the result 
 - Read computed styles for the photo, video, personal items and quick editor buttons. The main actions
   followed their respective mint, lavender, rose and teal surfaces. Open panels still coexisted here.
 - `-m pytest -q tests/app/test_quick_items.py --tb=short` passed 28 tests after the final adjustment.
+
+## Follow-up at 2026-12-16T17:22Z — transitions and quick search
+
+Baseline f408d6c. Windows 10, T3 browser, Gradio 6.32.0. Same project environment, scratch data and
+`-m findsee.mode1 --voice --port 8872`. All checks are E0 without a dataset, people or a live camera.
+
+- Reproduced a 144 px page movement at 320×700 on dismissing the quick picker. The input event sent an
+  empty value and still started the search UI. A failing test for changing the binding to select passed
+  after that change, but Enter stopped submitting. Kept input, guarded both hooks, suppressed native arrow
+  key page scrolling, and ignored duplicate starts on pointer selection. A tap outside with an existing
+  answer kept scroll at zero and focus in the text field. Selecting 手機 and using ArrowDown and Enter
+  for 老花眼鏡 each gave one start and one finish on the final build.
+- Native smooth scrolling completed in zero frames on this host despite the no-preference motion setting.
+  With the shared 290 ms animation the final 390×844 search had intermediate positions from 7 to 143 px,
+  ending at 144 px. Interrupting result navigation with a wheel event held the position at 698 px.
+  The reduced-motion path uses native instant scrolling. The browser reported no preference in this pass.
+- A first accordion transition let contents spill out while unfolding. Clipping until the height settles
+  fixed it. Nine panel changes 38 ms apart left only the final panel visible, with a synthetic draft preserved.
+  Rapid tab switching ended on the correct tab with the other controls hidden. Checked 320×620 large print,
+  390×844, 1280×800 and its dark phone preview. Both mobile introductions were hidden, the upload switch
+  remained usable when enabled, and the medication warning remained visible. No horizontal overflow.
+- Enhancement with no image focused the guidance. The built-in sample showed progress before real OCR,
+  then focused the text. Status ended at 681 px, above the controls at 709 px. No command speech was produced.
+- `FINDSEE_TEST_WORLD=1` and `-m pytest -q --tb=short` passed 1780 tests and 6 subtests in 74.38 s.
+  Same upstream torch warning. The first unquoted Ruff selector was split by PowerShell and failed.
+  `-m ruff check --select "E9,F63,F7,F82" src tests eval ci scripts start.py` and `git diff --check` passed.

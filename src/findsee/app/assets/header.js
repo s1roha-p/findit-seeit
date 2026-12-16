@@ -4,6 +4,58 @@ const sizeButton = element.querySelector("[data-size]");
 const guide = element.querySelector('[aria-labelledby="guide-title"]');
 const settings = element.querySelector('[aria-labelledby="settings-title"]');
 
+// Give mouse, touch and keyboard activation the same brief press and release. Capture before
+// Gradio disables a busy control, without delaying its action or reacting to scripted clicks.
+const allowMotion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+page.addEventListener("click", event => {
+    const button = event.target.closest("button, [role=button]");
+    if (!event.isTrusted || !allowMotion.matches || !button?.animate ||
+        button.matches(':disabled, [aria-disabled="true"]')) return;
+    // Animate scale independently of existing icon rotation, tab positioning and focus rings.
+    button.animate([{scale: "1"}, {scale: ".975", offset: .32}, {scale: "1"}],
+        {duration: 180, easing: "ease-out"});
+}, true);
+
+// This host can complete a native smooth scroll in one frame even with motion enabled.
+// Run one short scroll for the whole app, always yielding to a new user gesture.
+let travelFrame = 0;
+function cancelTravel() {
+    cancelAnimationFrame(travelFrame);
+    travelFrame = 0;
+}
+for (const gesture of ["pointerdown", "wheel", "touchstart", "keydown"]) {
+    page.addEventListener(gesture, cancelTravel, {capture: true, passive: true});
+}
+page.addEventListener("findsee-scroll", event => {
+    cancelTravel();
+    const target = event.target;
+    const block = event.detail === "center" ? "center" : "start";
+    if (!allowMotion.matches) {
+        target.scrollIntoView({block, behavior: "instant"});
+        return;
+    }
+    // Search uses the document, while the magnifier scrolls within its full-height canvas.
+    const root = getComputedStyle(page).overflowY === "auto" ? page : document.scrollingElement;
+    const from = root.scrollTop;
+    const start = performance.now();
+    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    function step(now) {
+        // Another tab may be showing, or the result may already have replaced the spinner.
+        if (!target.getClientRects().length) return;
+        const box = target.getBoundingClientRect();
+        const top = root === page ? page.getBoundingClientRect().top : 0;
+        const reserve = parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0;
+        const inset = block === "center" ? (root.clientHeight - reserve - box.height) / 2 : margin;
+        // Follow the final position as the search card folds and the bottom controls compact.
+        const end = Math.max(0, Math.min(root.scrollHeight - root.clientHeight,
+            root.scrollTop + box.top - top - inset));
+        const progress = Math.min(1, Math.max(0, (now - start) / 290));
+        root.scrollTop = from + (end - from) * (1 - (1 - progress) ** 3);
+        if (progress < 1) travelFrame = requestAnimationFrame(step);
+    }
+    travelFrame = requestAnimationFrame(step);
+});
+
 // One pressed state drives both the font scale and the accessible state of the toggle.
 sizeButton.addEventListener("click", () => {
     const large = page.classList.toggle("large-print");

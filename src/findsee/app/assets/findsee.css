@@ -688,16 +688,19 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     #findsee-tabs [role=tab] { font-size: min(var(--action), 5.45cqw); }
     #find-hero {
         grid-template-columns: minmax(0, 1fr);
-        padding: 22px 18px 18px;
+        padding: 18px;
         border-radius: 22px;
         position: relative;
     }
     #find-form { gap: 12px; }
-    #find-art { position: absolute; width: min(28%, 132px); right: 10px; top: 6px; }
-    #find-title h1 { padding: 7px 0 max(14px, 4cqw); }
-    #findsee-tabs #find-title h1 { font-size: min(6.9cqw, 36px); }
-    #findsee-tabs #find-title p { margin-top: 6px; }
+    /* Start at the task on a phone. The safety notice lives outside the magnifier intro.
+       Keep the collapsed search toggle and the optional file source available. */
+    #find-art, #read-title, #find-hero:not(.folded) #find-title h1, #find-title .query-hint,
+    .gradio-container:not(.voice-files) #find-hero:not(.folded) #find-title,
+    #find-hero:not(.folded) #find-title:not(:has([data-switch-audio])) { display: none; }
+    #findsee-tabs #find-title p { margin: 0; }
     #find-title { margin-bottom: 0; }
+    #find-hero:not(.folded) #find-title { order: 1; text-align: center; }
     #find-query textarea {
         font-size: var(--note);
         min-height: 56px;
@@ -716,8 +719,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     #find-examples button::before { width: 48px; height: 48px; border-radius: 14px; }
     #findsee-tabs .gr-accordion > button.label-wrap { padding: 12px 14px; }
     #findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 12px 12px; }
-    #findsee-tabs #read-title h1 { font-size: calc(var(--action) * 1.45); }
-    #read-title, #demo-title { margin-top: 3px; }
+    #demo-title { margin-top: 3px; }
     #read-actions { gap: 10px; }
     #findsee-tabs #read-actions button { flex-basis: auto; }
     #findsee-tabs .zoom-tools { gap: 6px; }
@@ -1000,7 +1002,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 /* On short desktop pages, folding can remove the entire scrollbar and send the browser
    straight back to the top. Keep one viewport below the masthead until the user returns there. */
 #findsee-tabs [role=tabpanel]:has(#find-hero.folded) { min-height: calc(100dvh - 8px); }
-#find-library :is(.block, .gr-accordion), #find-results { scroll-margin-top: 84px; }
+#find-library :is(.block, .gr-accordion, button.label-wrap), #find-results { scroll-margin-top: 84px; }
 #findsee-tabs #find-hero {
     position: sticky;
     top: 8px;
@@ -1045,7 +1047,6 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 @container findsee (max-width: 700px) {
     #find-title [data-find-toggle] { gap: 0; }
     #find-title [data-find-toggle]::after { width: 21px; }
-    #find-art { width: 23%; top: 14px; }
 }
 @media (max-height: 530px) {
     #findsee-tabs #find-hero:not(.folded) { max-height: 72dvh; overflow-y: auto; }
@@ -1217,9 +1218,52 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
 .gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
 
-/* Use short, local transitions. Moving a whole tab would also move its fixed controls. Never
-   animate the image, the result scroll destination or a live recording's start and stop. */
+/* Keep the navigation and reading surface in place. Transforming a tab would anchor the
+   fixed buttons to that tab instead of the screen. Only the two titles move a few pixels. */
 @media (prefers-reduced-motion: no-preference) {
+    /* One rounded selection slides and grows to fit the longer magnifier label. The leading
+       edge starts first, then the trailing edge catches up. Actual tab buttons stay put. */
+    #findsee-tabs [role=tablist] {
+        display: grid;
+        grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+        position: relative;
+        isolation: isolate;
+    }
+    #findsee-tabs [role=tablist]::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        z-index: -1;
+        inset: 5px calc(56% + 1px) 5px 5px;
+        border-radius: inherit;
+        background: var(--solid);
+        box-shadow: 0 2px 4px #173d3030;
+        transition: left 180ms ease-in-out, right 180ms ease-in-out 45ms;
+    }
+    #findsee-tabs [role=tablist]:has([data-tab-id=mode2][aria-selected=true])::before {
+        left: calc(44% + 3px);
+        right: 5px;
+        transition-delay: 45ms, 0ms;
+    }
+    #findsee-tabs [role=tablist] [role=tab] {
+        background: transparent;
+        box-shadow: none;
+        transition: color 70ms linear 70ms;
+    }
+    /* A fresh panel fades in whenever Gradio reveals it, including a photo handoff. */
+    @keyframes findsee-mode {
+        from { opacity: .55; }
+        to { opacity: 1; }
+    }
+    @keyframes findsee-title {
+        from { translate: var(--title-shift) 0; }
+        to { translate: 0 0; }
+    }
+    #findsee-tabs > [role=tabpanel] { animation: findsee-mode 210ms ease-out; }
+    #find-title { --title-shift: -12px; }
+    #read-title { --title-shift: 12px; }
+    #find-title, #read-title { animation: findsee-title 220ms ease-out; }
+
     @keyframes findsee-reveal {
         from { opacity: .68; translate: 0 5px; }
         to   { opacity: 1; translate: 0 0; }
@@ -1231,6 +1275,34 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     #findsee-tabs .gr-accordion > [data-testid=accordion-content],
     #mode2-settings.floating-details, #mode2-settings.details-open #mode2-tuning {
         animation: findsee-reveal 170ms ease-out;
+    }
+    /* Animate the natural height, including large print and long forms. Keep the simpler
+       reveal above for browsers without automatic size and discrete display transitions. */
+    @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+        #find-library > .gr-accordion > [data-testid=accordion-content] {
+            animation: none;
+            interpolate-size: allow-keywords;
+            height: auto;
+            /* Clip just while expanding. A dropdown can extend outside the settled body. */
+            overflow: visible;
+            transition: height 200ms ease-out, opacity 160ms ease-out, padding-block 200ms ease-out,
+                display 200ms allow-discrete, overflow 200ms step-end allow-discrete;
+        }
+        #find-library > .gr-accordion > [data-testid=accordion-content][style*="display: none"] {
+            height: 0;
+            padding-block: 0;
+            opacity: 0;
+            overflow: clip;
+            pointer-events: none;
+        }
+        @starting-style {
+            #find-library > .gr-accordion > [data-testid=accordion-content] {
+                height: 0;
+                padding-block: 0;
+                opacity: 0;
+                overflow: clip;
+            }
+        }
     }
     .masthead dialog[open], #command-review[open] { animation: findsee-dialog 160ms ease-out; }
     #findsee-tabs :is(.label-wrap .icon, #tuning-arrow svg), #find-title [data-find-toggle]::after {

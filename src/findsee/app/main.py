@@ -230,12 +230,14 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # State the source of sightings up front, particularly in the offline sample app.
                         hint = ("\u96e2\u7dda\u793a\u7bc4\uff1a\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u9ede\u9078\u4e0b\u65b9\u7684\u7bc4\u4f8b\u3002"
                                 if active_controller.is_stub else "\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u5f9e\u300c\u5feb\u901f\u67e5\u8a62\u300d\u76f4\u63a5\u9078\u53d6\u3002")
-                        # Keep alternative audio upload discoverable without hiding recording in a menu.
+                        # Keep the upload option separate from the instructions so phones can hide the
+                        # introductory text without losing the optional audio source or the reopen button.
                         switch = '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button>' if audio_enabled else ""
                         gr.HTML(
                             html_template=(
                                 '<h1><button type="button" data-find-toggle aria-expanded="true" title="\u6536\u5408\u67e5\u8a62">'
-                                f'<span>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</span></button></h1><p>{hint}{switch}</p>'
+                                f'<span>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</span></button></h1>'
+                                f'<p><span class="query-hint">{hint}</span>{switch}</p>'
                             ),
                             elem_id="find-title", apply_default_css=False,
                             js_on_load=(_ASSETS / "search.js").read_text(encoding="utf-8") + "\n" + recorder_js,
@@ -243,7 +245,8 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         with gr.Row(elem_id="mode1-question-row"):
                             mode1_question = gr.Textbox(
                                 label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c", show_label=False, container=False,
-                                placeholder="\u4f8b\u5982\uff1a\u773c\u93e1\u5728\u54ea\u88e1\uff1f", min_width=280, elem_id="find-query",
+                                # The sample question fits narrow screens without a separate example prefix.
+                                placeholder="\u773c\u93e1\u5728\u54ea\u88e1\uff1f", min_width=280, elem_id="find-query",
                             )
 
                         # Per-session copy of the quick-search list (list[str], list order); save/reset replace it.
@@ -983,13 +986,33 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 fn=query_handler, inputs=query_inputs, outputs=query_outputs,
                 js=start_query, trigger_mode="once", show_progress="hidden",
             ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
-        # A selection and a built-in example share the lookup. Programmatic list resets never re-submit.
+        # Gradio sends an empty input when the quick list loses focus, but its select event
+        # misses keyboard choices. Use input and guard both hooks. A dismissal must neither
+        # fold the form nor finish a separate search that just started from the submit button.
+        start_pick = """(...args) => {
+            if (!args[0]) return args;
+            const card = document.querySelector("#find-hero");
+            // A pointer selection can also emit an input on blur before the request finishes.
+            if (card.dataset.quickPending) return args;
+            card.dataset.quickPending = "yes";
+            card.dispatchEvent(new Event("find-start"));
+            return args;
+        }"""
+        finish_pick = """() => {
+            const card = document.querySelector("#find-hero");
+            if (!card.dataset.quickPending) return [];
+            delete card.dataset.quickPending;
+            requestAnimationFrame(() => card.dispatchEvent(new Event("find-finish")));
+            return [];
+        }"""
         pick_outputs = [mode1_question, *query_outputs, quick_pick]
         for select, source in [(quick_pick.input, quick_pick), *((button.click, state) for button, state in examples)]:
+            # Demo example buttons pass a server-side State, so only the dropdown can test its value here.
+            is_picker = source is quick_pick
             select(
                 fn=_on_quick_pick, inputs=[source], outputs=pick_outputs, api_visibility="private",
-                js=start_query, trigger_mode="once", show_progress="hidden",
-            ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
+                js=start_pick if is_picker else start_query, trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish_pick if is_picker else finish_query, api_visibility="private", show_progress="hidden")
 
         # Outputs shared by the editor actions: state, the quick-search list, the editor value.
         quick_view_outputs = [quick_items_state, quick_pick, quick_editor]

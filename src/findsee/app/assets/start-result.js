@@ -7,6 +7,7 @@
     actions.inert = true;
     notice.textContent = "__TASK__" === "ocr" ? "正在辨識文字，請稍候…" : "正在增強影像，請稍候…";
     notice.focus({preventScroll: true});
-    notice.scrollIntoView({block: "center", behavior: "instant"});
+    // Begin moving before inference, even on the first request. Respect the device motion setting.
+    notice.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true, detail: "center"}));
     return args;
 }

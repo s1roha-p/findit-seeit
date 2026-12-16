@@ -44,7 +44,8 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
      list under **編輯快速查詢**).
 
   The search card folds on submit or when scrolling down. Scroll back to the top or press **重新查詢**
-  to reopen it. Press **放大看** to magnify the boxed item.
+  to reopen it. Tap outside **快速查詢** to dismiss the list without searching.
+  Press **放大看** to magnify the boxed item.
   **載入示範場景** adds sample photos to this computer's search history. Remove them under **管理上傳的照片**.
   To demonstrate live detection on this computer, use **開啟相機**. The browser preview shows numbered boxes
   and a matching legend. It creates no search history. Keep people out of view and press **停止預覽** when done.
@@ -52,15 +53,17 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
   press **增強影像**. On wide screens the presets sit to the left of the bottom action buttons.
   The bottom controls stay visible, take less space as you scroll down and return to full size at the top.
   The up arrow opens the preset picker. Tap the gear beside the presets to show six adjustments
-  and their explanations. **完成** closes the panel. **辨識文字 (OCR)** jumps to the result area
-  immediately and shows progress, then the recognized text and status in a violet panel.
+  and their explanations. **完成** closes the panel. **辨識文字 (OCR)** starts scrolling to the
+  result as processing begins. The violet panel shows the recognized text and status.
 
 **大字** enlarges the text. Choose **使用說明** on desktop or the question mark on mobile for help.
 In **全域設定**, choose **淺色**
 (light, the default) or **深色** (dark). Short transitions follow your device's reduced-motion preference.
 Changing the interface theme leaves photos and their colors untouched. Choose automatic layout,
 desktop or a phone view that fits the window height. This browser remembers your choices.
-On desktop, the photo and history buttons stay in pairs. Their contents open below both buttons.
+Opening a section in **照片與紀錄** closes the previous section. On desktop, the buttons stay in pairs
+and the selected section opens below both buttons. On phones, the search box and magnifier safety
+notice appear directly below the tabs. The question mark opens the instructions.
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
 Mode 1 then answers from built-in examples and has no upload.

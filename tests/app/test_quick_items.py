@@ -198,6 +198,14 @@ def test_demo_app_has_editor_and_quick_list(isolated_data: Path) -> None:
     pick = _pick_list(demo)
     assert pick.label == "\u5feb\u901f\u67e5\u8a62" and _choices(pick) == list(DEMO_DEFAULTS)
     assert pick.value in (None, [])  # nothing selected until the user picks
+    # Gradio sends an empty input when the list loses focus. Dismissing it must not run
+    # either of the search UI hooks, even if the previous result is still visible.
+    pick_events = [event for event in _fn(demo, "_on_quick_pick") if event.inputs == [pick]]
+    assert len(pick_events) == 1 and pick_events[0].targets == [(pick._id, "input")]
+    pick_event = pick_events[0]
+    assert pick_event.js.index("if (!args[0]) return args") < pick_event.js.index("find-start")
+    finish, = [event for event in demo.fns.values() if event.trigger_after == pick_event._id]
+    assert finish.js.index("if (!card.dataset.quickPending)") < finish.js.index("find-finish")
     # The ask button and the list share one row (the list is "beside" the button).
     ask = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u67e5\u8a62\u4f4d\u7f6e")
     assert ask.parent in _ancestors(pick)  # Gradio wraps the dropdown in a Form inside the same Row
@@ -314,7 +322,7 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     # Both action events scroll to their result.
     # Navigation starts before inference. Do not also jump to Gradio's first output at completion.
     for action in ("_on_enhance_mode2", "_on_ocr_mode2"):
-        assert all(not event.scroll_to_output and "scrollIntoView" in event.js for event in _fn(demo, action))
+        assert all(not event.scroll_to_output and "findsee-scroll" in event.js for event in _fn(demo, action))
     # No Gradio callback is needed to open either view. One mounted tuning column is hidden by CSS.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
     assert tuning_column.visible and all(tuning_column in _ancestors(control) for control in tuning)
@@ -462,10 +470,22 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     for name, tint in (("size", "green"), ("guide", "amber"), ("settings", "blue")):
         rule = css.split(f".reading-controls [data-{name}] {{", 1)[1].split("}", 1)[0]
         assert f"background: var(--{tint}-panel)" in rule
-    # Avoid moving the result while the inference request begins or when reduced motion is enabled.
-    assert "(prefers-reduced-motion: no-preference)" in css
-    assert "motion.matches" in by_id["find-title"].js_on_load
-    assert "fold(true, false, false)" in by_id["find-title"].js_on_load
+    # The phone starts with the input. The collapsed card still provides its reopen button.
+    phone_css = css.split("@container findsee (max-width: 700px) {", 1)[1]
+    assert "#read-title, #find-hero:not(.folded) #find-title h1" in phone_css
+    assert "#find-title .query-hint" in phone_css and 'class="query-hint"' in by_id["find-title"].html_template
+    assert by_id["find-query"].placeholder == "\u773c\u93e1\u5728\u54ea\u88e1\uff1f"
+    # Restrict automatic closing to top-level search panels. Keep native clicks and their form state.
+    search = by_id["find-title"].js_on_load
+    assert "#find-library > .gr-accordion > button.label-wrap.open" in search and "other.click()" in search
+    # Motion is optional. Results follow the settled card and controls keep responding during a press.
+    animated = css.split("@media (prefers-reduced-motion: no-preference)", 1)[1]
+    assert "findsee-mode" in animated and "display 200ms allow-discrete" in animated
+    assert "allowMotion.matches" in header.js_on_load and "button.animate" in header.js_on_load
+    assert "await resize.finished" in search and "showAnswer(true)" in search
+    assert "findsee-scroll" in search and "findsee-scroll" in header.js_on_load
+    assert "cancelAnimationFrame(travelFrame)" in header.js_on_load and "if (!allowMotion.matches)" in header.js_on_load
+    assert all("findsee-scroll" in event.js for event in demo.fns.values() if event.js and "#read-text" in event.js)
     # Automatic folding must not focus the search field and summon a phone keyboard.
     assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
     assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load

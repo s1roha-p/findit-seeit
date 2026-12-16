@@ -17,7 +17,8 @@
         if (!target?.getClientRects().length) return;
         target.setAttribute("tabindex", "-1");
         target.focus({preventScroll: true});
-        target.scrollIntoView({block: "start", behavior: "instant"});
+        // The result can expand after the progress notice. Ease to its final position once laid out.
+        target.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true}));
     }));
     return [];
 }
