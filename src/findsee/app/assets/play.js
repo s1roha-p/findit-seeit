@@ -1,5 +1,5 @@
 (answer) => {
-    // Only Gradio's Mode 1 Audio.change event supplies this file. Stop a previous
+    // Only this tab's Audio.change event supplies a locally synthesized reply. Stop a previous
     // answer immediately, including when a new photo or history navigation clears it.
     const button = document.querySelector("[data-answer-play]");
     if (!button) return [];
@@ -18,7 +18,13 @@
     const update = () => {
         if (button.player === audio) label.textContent = audio.paused ? "播放語音回答" : "停止播放";
     };
-    const play = () => audio.play().catch(update);
+    const play = () => {
+        // Do not let a location and a command confirmation play over one another.
+        document.querySelectorAll(".answer-heading button").forEach(other => {
+            if (other !== button) other.player?.pause();
+        });
+        audio.play().catch(update);
+    };
     audio.onplay = audio.onpause = audio.onended = update;
     button.onclick = () => {
         if (audio.paused) play();
@@ -26,6 +32,6 @@
     };
     button.hidden = false;
     update();
-    if (document.querySelector("#auto-answer")?.checked) play();
+    if (document.querySelector("#auto-answer")?.checked && button.getClientRects().length) play();
     return [];
 }

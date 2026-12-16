@@ -31,20 +31,19 @@ def voice_ui(tmp_path, monkeypatch):
 
 def _ask(ui, text, source=None, zoom=2.0):
     """Run the bound command from a cataract profile with an optional manual zoom override."""
-    controller, event = ui
-    controller.backend.transcribe_command.return_value.text = text
-    return event.fn("stub.wav", source, "cataract", zoom, 3.0, 1.0, "color_precomp", "bilateral", 1.3)
+    _, event = ui
+    return event.fn(text, source, "cataract", zoom, 3.0, 1.0, "color_precomp", "bilateral", 1.3)
 
 
 def test_private_control_layout_and_ranges(voice_ui):
     """Command audio sits with the preset. Every voice step agrees with the actual slider."""
     _, event = voice_ui
     assert event.api_visibility == "private"
-    audio, source, preset, zoom, contrast, sharpen, display, denoise, gain = event.inputs
-    assert isinstance(audio, gr.Audio) and audio.sources == ["microphone", "upload"]
+    text, source, preset, zoom, contrast, sharpen, display, denoise, gain = event.inputs
+    assert isinstance(text, gr.Textbox) and text.interactive and text.elem_id == "command-text"
     assert isinstance(source, gr.Image) and isinstance(preset, gr.Radio)
-    assert all(not isinstance(widget, gr.Textbox) for widget in event.inputs)  # No OCR text input.
-    parent = audio.parent
+    assert all(not isinstance(widget, gr.Textbox) for widget in event.inputs[1:])  # No OCR text input.
+    parent = text.parent
     while parent is not None and parent.elem_id != "mode2-preset-column":
         parent = parent.parent
     assert parent is not None and parent.min_width
@@ -63,10 +62,10 @@ def test_voice_off_for_demo_and_text_only(tmp_path, monkeypatch):
 def test_settings_and_tts_failure(voice_ui):
     """Operate on the actual slider value, restore preset defaults and retain changes if TTS fails."""
     controller, event = voice_ui
-    status, player, audio, source, preset, zoom, contrast, sharpen, display, denoise, gain = event.outputs[:11]
+    status, player, source, preset, zoom, contrast, sharpen, display, denoise, gain = event.outputs[:10]
     updates = _ask(voice_ui, "\u653e\u5927\u4e00\u9ede", zoom=3.5)
     assert updates[zoom] == 3.75 and "3.75" in updates[status]
-    assert source not in updates and updates[audio] is None
+    assert source not in updates and player.autoplay is False
     controller.backend.synthesize_audio.side_effect = RuntimeError("private")
     updates = _ask(voice_ui, "\u9ec3\u6591\u90e8\u75c5\u8b8a")
     assert [updates[key] for key in (preset, zoom, contrast, sharpen, display, denoise, gain)] == [
@@ -98,7 +97,23 @@ def test_no_medication_or_ocr_readout(voice_ui):
     assert updates[enhanced].shape == image.shape and updates[ocr] == ""
     assert updates[status] == "\u5df2\u589e\u5f37\u5f71\u50cf\u3002" and updates[player] is not None
     assert secret_text not in str(controller.backend.synthesize_audio.call_args_list)
-    controller.backend.transcribe_command.side_effect = RuntimeError(secret_text)
-    failed = _ask(voice_ui, "\u589e\u5f37\u5f71\u50cf", image)
-    assert "\u7121\u6cd5\u8fa8\u8b58" in failed[status] and secret_text not in failed[status]
-    assert secret_text not in str(controller.backend.synthesize_audio.call_args_list)
+    controller.backend.transcribe_command.assert_not_called()  # Execution uses confirmed text only.
+
+
+def test_prepare_command_does_not_execute_or_read_text(voice_ui):
+    """Audio only fills the command field. The shared autoplay switch governs a private confirmation player."""
+    controller, _ = voice_ui
+    demo = build_app(controller=controller)
+    prepare, = [event for event in demo.fns.values() if getattr(event.fn, "__name__", "") == "_on_command_input"]
+    audio, = prepare.inputs
+    assert isinstance(audio, gr.Audio) and audio.sources == ["microphone", "upload"]
+    assert prepare.api_visibility == "private" and prepare.outputs[0].elem_id == "command-text"
+    controller.backend.transcribe_command.return_value.text = "\u653e\u5927\u4e09\u500d"
+    assert prepare.fn("synthetic.wav") == ("\u653e\u5927\u4e09\u500d", None, "", None)
+    controller.backend.transcribe_command.side_effect = RuntimeError("private")
+    failed = prepare.fn("broken.wav")
+    assert failed[:2] == ("", None) and "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557" in failed[2] and "private" not in failed[2]
+    controller.backend.synthesize_audio.assert_not_called()
+    player, = [event for event in demo.fns.values() if event.js and "data-command-play" in event.js]
+    assert player.inputs == [prepare.outputs[-1]] and not player.outputs and player.api_visibility == "private"
+    assert "#auto-answer" in player.js and "new Audio(" in player.js

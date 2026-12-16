@@ -206,13 +206,17 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
         # The guide describes the selected backend. Only static, trusted content enters HTML templates.
         audio_enabled = not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True)
+        # A shared recorder and compact player give both modes the same controls and browser preferences.
+        recorder_js = (_ASSETS / "recorder.js").read_text(encoding="utf-8")
+        player_html = (_ASSETS / "play.html").read_text(encoding="utf-8")
+        player_js = (_ASSETS / "play.js").read_text(encoding="utf-8")
         first_step = ("\u793a\u7bc4\u6a21\u5f0f\u5df2\u5099\u59a5\u85e5\u888b\u3001\u8001\u82b1\u773c\u93e1\u548c\u9059\u63a7\u5668\u7684\u7167\u7247\u3002" if active_controller.is_stub else
                       "\u9ede\u958b\u4e0b\u65b9\u7684\u300c\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167\u300d\uff0c\u52a0\u5165\u7167\u7247\u3001\u586b\u5beb\u62cd\u651d\u5730\u9ede\uff0c\u6309\u300c\u5075\u6e2c\u4e26\u5132\u5b58\u300d\u3002")
         header = (_ASSETS / "header.html").read_text(encoding="utf-8").replace("__FIRST_STEP__", first_step)
         # Show voice directions only for the corresponding controls present in this session.
         header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u78ba\u8a8d\u641c\u5c0b\u6b04\u7684\u6587\u5b57\u5f8c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
                                 if audio_enabled else "")
-        header = header.replace("__READ_VOICE__", "<li>\u9ede\u300c\u8a9e\u97f3\u63a7\u5236\u300d\uff0c\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
+        header = header.replace("__READ_VOICE__", "<li>\u9ede\u300c\u8a9e\u97f3\u63a7\u5236\u300d\uff0c\u9304\u4e0b\u6307\u4ee4\u3002\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
         gr.HTML(html_template=header, js_on_load=(_ASSETS / "header.js").read_text(encoding="utf-8"),
                 elem_id="findsee-header", apply_default_css=False)
@@ -234,7 +238,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 f'<span>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</span></button></h1><p>{hint}{switch}</p>'
                             ),
                             elem_id="find-title", apply_default_css=False,
-                            js_on_load=(_ASSETS / "search.js").read_text(encoding="utf-8"),
+                            js_on_load=(_ASSETS / "search.js").read_text(encoding="utf-8") + "\n" + recorder_js,
                         )
                         with gr.Row(elem_id="mode1-question-row"):
                             mode1_question = gr.Textbox(
@@ -269,7 +273,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # Native Gradio media controls request the microphone only after an explicit tap.
                         mode1_audio = gr.Audio(
                             label="\u8a9e\u97f3\u8f38\u5165", sources=["microphone", "upload"], show_label=False,
-                            type="filepath", visible=audio_enabled, elem_id="find-voice", buttons=[],
+                            type="filepath", interactive=True, visible=audio_enabled, elem_id="find-voice", buttons=[],
                         )
                         if audio_enabled and callable(synthesize_audio):
                             # The editable search box owns the query. Keep a transcript for attribution only.
@@ -286,7 +290,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                     # Place a compact replay control alongside the result heading. The invisible
                     # Gradio audio output still uses the existing local, expiring media route.
                     if callable(synthesize_audio):
-                        gr.HTML(html_template=(_ASSETS / "play.html").read_text(encoding="utf-8"),
+                        gr.HTML(html_template=player_html,
                                 elem_id="answer-heading", apply_default_css=False)
                     mode1_answer_box = gr.Textbox(
                         label="\u67e5\u8a62\u7d50\u679c",
@@ -307,7 +311,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # Only Mode 1 answers reach this browser-only player. Never connect OCR or medicine text.
                         voice_outputs[1].change(
                             fn=None, inputs=[voice_outputs[1]], api_visibility="private",
-                            js=(_ASSETS / "play.js").read_text(encoding="utf-8"), show_progress="hidden",
+                            js=player_js, show_progress="hidden",
                         )
                     # Display the photo, history controls and handoff only for a matching sighting.
                     mode1_image = gr.Image(
@@ -467,15 +471,33 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 if voice_controls:
                                     # Optional commands stay beside the controls they change.
                                     with gr.Accordion("\u8a9e\u97f3\u63a7\u5236", open=False, elem_id="read-voice"):
-                                        gr.Markdown("\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002")
+                                        gr.HTML(html_template=(
+                                            '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002'
+                                            '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button></p>'
+                                        ), js_on_load=recorder_js, elem_id="command-prompt", apply_default_css=False)
+                                        command_text = gr.Textbox(
+                                            label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=True, lines=1,
+                                            placeholder="\u4f8b\u5982\uff1a\u653e\u5927\u4e00\u9ede", elem_id="command-text",
+                                        )
                                         command_audio = gr.Audio(
                                             label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
-                                            interactive=True, elem_id="mode2-command", buttons=[],
+                                            show_label=False, interactive=True, elem_id="mode2-command", buttons=[],
                                         )
-                                        command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4")
+                                        command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4", elem_id="command-run")
+                                        # This separate player can only receive the allowlisted command reply below.
+                                        gr.HTML(html_template=player_html.replace("\u67e5\u8a62\u7d50\u679c", "\u64cd\u4f5c\u7d50\u679c").replace(
+                                            "data-answer-play", "data-command-play",
+                                        ), elem_id="command-heading", apply_default_css=False)
                                         command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
-                                                                    placeholder=" ", elem_classes="empty-status")
-                                        command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=True, interactive=False, elem_id="read-reply")
+                                                                    show_label=False, placeholder=" ", elem_id="command-status",
+                                                                    elem_classes="empty-status")
+                                        command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=False, interactive=False,
+                                                                 visible="hidden", elem_id="read-reply")
+                                        command_reply.change(
+                                            fn=None, inputs=[command_reply], api_visibility="private",
+                                            js=player_js.replace("data-answer-play", "data-command-play"),
+                                            show_progress="hidden",
+                                        )
                             # The gear opens six optional settings below the presets, in the same order as the voice controls.
                             # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
                             # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
@@ -626,10 +648,11 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
             )
             return (answer.display_text, rgb_annotated, answer, "")
 
-        def _recognize_question(audio_filepath: str) -> tuple[str, str]:
+        def _recognize_question(audio_filepath: str, *, magnifier: bool = False) -> tuple[str, str]:
             """Return speech and a short recovery hint without logging a file path or transcript."""
             try:
-                words = active_controller.backend.transcribe_audio(audio_filepath).text.strip()
+                transcribe = transcribe_command if magnifier else active_controller.backend.transcribe_audio
+                words = transcribe(audio_filepath).text.strip()
             except (OSError, ImportError, RuntimeError, ValueError) as exc:
                 _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
                 return "", "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\uff0c\u8acb\u518d\u8a66\u4e00\u6b21\u6216\u8f38\u5165\u7269\u54c1\u540d\u7a31\u3002"
@@ -902,23 +925,28 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
         query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
         query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
         query_inputs = [mode1_question, mode1_audio]
+
+        def bind_recorder(audio, handler, outputs, region: str) -> None:
+            """Transcribe only user input and restore the same button on success or failure."""
+            audio.input(
+                fn=handler, inputs=[audio], outputs=outputs,
+                js="""(file) => {
+                    if (file) document.querySelector("#REGION").dispatchEvent(new Event("speech-start"));
+                    return [file];
+                }""".replace("REGION", region), trigger_mode="once", show_progress="hidden", api_visibility="private",
+            ).then(
+                fn=None, js="""() => {
+                    document.querySelector("#REGION").dispatchEvent(new Event("speech-end"));
+                    return [];
+                }""".replace("REGION", region), show_progress="hidden", api_visibility="private",
+            )
+
         if voice_outputs and audio_enabled:
             # Listen to user input, not programmatic clears. Keep late ASR responses from overwriting edits
             # by disabling the search form only while a recording is being processed.
             query_inputs.append(prepared_speech)
-            mode1_audio.input(
-                fn=_on_voice_input, inputs=[mode1_audio],
-                outputs=[mode1_question, mode1_audio, prepared_speech, speech_hint],
-                js="""(file) => {
-                    if (file) document.querySelector("#find-hero").dispatchEvent(new Event("speech-start"));
-                    return [file];
-                }""", trigger_mode="once", show_progress="hidden", api_visibility="private",
-            ).then(
-                fn=None, js="""() => {
-                    document.querySelector("#find-hero").dispatchEvent(new Event("speech-end"));
-                    return [];
-                }""", show_progress="hidden", api_visibility="private",
-            )
+            bind_recorder(mode1_audio, _on_voice_input,
+                          [mode1_question, mode1_audio, prepared_speech, speech_hint], "find-hero")
         # All trigger types use the same fold and result behavior. The JS returns the original
         # values unchanged. The completion event runs on error too, so the pending notice clears.
         start_query = """(...args) => {
@@ -1030,24 +1058,27 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
             from findsee.voice.mode2_commands import HELP, apply_command, parse_command
 
-            def _on_magnifier_command(path, source, preset, zoom, contrast, sharpen, display, denoise, gain):
+            def _on_command_input(path: str | None) -> tuple:
+                """Stage an editable command and clear any previous confirmation. Never execute or speak here."""
+                if not path:
+                    return gr.skip(), gr.skip(), gr.skip(), gr.skip()
+                words, error = _recognize_question(path, magnifier=True)
+                return words, None, error, None
+
+            bind_recorder(command_audio, _on_command_input,
+                          [command_text, command_audio, command_status, command_reply], "read-voice")
+
+            def _on_magnifier_command(text, source, preset, zoom, contrast, sharpen, display, denoise, gain):
                 """Apply one command and speak only allowlisted feedback. Never read OCR or medicine text aloud.
 
                 The output dictionary leaves unrelated controls untouched. No OCR textbox, result status or
                 transcript is a speech input, and enhancement always uses the no-OCR callback.
                 """
                 updates = {}  # Gradio skips outputs absent from this mapping, including unrelated image state.
-                try:
-                    # Decode once. An empty input or an unknown utterance gets the same fixed spoken help.
-                    command = parse_command(transcribe_command(path).text) if path else None
-                except (OSError, ImportError, RuntimeError, ValueError) as exc:
-                    _LOGGER.warning("Magnifier transcription failed (%s)", type(exc).__name__)
-                    command = None
-                    reply = "\u7121\u6cd5\u8fa8\u8b58\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u97f3\u6a94\u6216\u672c\u6a5f\u8a9e\u97f3\u6a21\u578b\u3002"
-                else:
-                    reply = HELP
+                # Only the allowlisted operation can determine the spoken response. Raw text is never echoed.
+                command = parse_command(text) if text else None
+                reply = HELP
                 if command is not None:
-                    updates[command_audio] = None  # Ready for the next recording after a recognized operation.
                     if command.action == "sample":
                         # Clear any previous OCR and preview exactly as the manual sample button does.
                         image, _, _, status = _on_load_sample()
@@ -1084,10 +1115,11 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 updates[command_status] = reply
                 return updates
 
-            # Keep this UI-only listener private. Neither raw OCR nor the result status is an input.
-            command_button.click(
-                fn=_on_magnifier_command, inputs=[command_audio, *mode2_inputs],
-                outputs=[command_status, command_reply, command_audio, *mode2_inputs,
+            # Keep this UI-only listener private. The confirmed command is the only text input.
+            gr.on(
+                triggers=[command_button.click, command_text.submit],
+                fn=_on_magnifier_command, inputs=[command_text, *mode2_inputs],
+                outputs=[command_status, command_reply, *mode2_inputs,
                          mode2_enhanced_image, mode2_ocr_output, mode2_status],
                 api_visibility="private", trigger_mode="once", show_progress="minimal",
             )

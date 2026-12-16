@@ -1,0 +1,62 @@
+// Both tabs use Gradio's native recording and file validation. This view never starts
+// a microphone. It exposes one accessible button during recording and a same-size wait label.
+function connectRecorder() {
+    const region = element.closest("#find-hero, #read-voice");
+    const switchAudio = element.querySelector("[data-switch-audio]");
+    if (!switchAudio) return true; // Text-only mode.
+    const audio = region?.querySelector("#find-voice, #mode2-command");
+    if (!audio) return false; // On the hidden magnifier tab components can arrive out of order.
+    const tab = region.closest('[role="tabpanel"]');
+    const toggle = region.querySelector("[data-find-toggle]");
+    const pending = document.createElement("span");
+    pending.setAttribute("role", "status");
+    pending.className = "speech-pending";
+    audio.append(pending);
+    let processing = false;
+    let active = false;
+
+    // A clip is transcribed immediately after stop. It never needs its own playback toolbar.
+    function reflect() {
+        const stop = audio.querySelector(".stop-button");
+        active = stop?.style.display === "flex";
+        // Gradio creates its playback controls one render before the audio element on some browsers.
+        const busy = processing || (!active && !!audio.querySelector("audio, .play-pause-button"));
+        audio.classList.toggle("recording", !!active);
+        audio.classList.toggle("transcribing", busy);
+        const progress = busy ? "正在辨識…" : "";
+        if (pending.textContent !== progress) pending.textContent = progress;
+        audio.querySelector(".record-button")?.setAttribute("aria-label", "語音輸入");
+        stop?.setAttribute("aria-label", "錄音中，按一下停止");
+        // Protect edits during the handoff. Only the explicit submission button triggers a search or command.
+        if (toggle) toggle.disabled = active || busy;
+        for (const row of region.querySelectorAll("#mode1-quick-row, #mode1-question-row, #command-text, #command-run")) {
+            row.inert = active || busy;
+        }
+        const label = audio.querySelector(".upload-container") ? "改用麥克風" : "上傳語音檔";
+        if (switchAudio.textContent !== label) switchAudio.textContent = label;
+        switchAudio.disabled = active || busy;
+        if (active && !audio.getClientRects().length) stop.click();
+    }
+    region.addEventListener("speech-start", () => { processing = true; reflect(); });
+    region.addEventListener("speech-end", () => { processing = false; reflect(); });
+    switchAudio.addEventListener("click", () => {
+        audio.querySelector(".source-selection button:not(.selected)")?.click();
+    });
+    const observer = new MutationObserver(reflect);
+    observer.observe(region, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"]});
+    if (tab) observer.observe(tab, {attributes: true, attributeFilter: ["style", "hidden"]});
+    // End capture when the user leaves the tab, hides the app or collapses the command accordion.
+    const close = () => {
+        if (active && document.hidden) audio.querySelector(".stop-button")?.click();
+        if (!region.isConnected) document.removeEventListener("visibilitychange", close);
+    };
+    document.addEventListener("visibilitychange", close);
+    reflect();
+    return true;
+}
+if (!connectRecorder()) {
+    const mount = new MutationObserver(() => {
+        if (connectRecorder()) mount.disconnect();
+    });
+    mount.observe(document.body, {childList: true, subtree: true});
+}

@@ -410,9 +410,16 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     # Narrow windows OR any portrait window (height >= width) get the single-column phone layout.
     assert "@media (max-width: 700px), (orientation: portrait)" in css
     assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: nowrap" in css
+    # Gradio field labels have z-index 40. Confine library content to its own layer below sticky search.
+    assert "#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }" in css
+    assert "overflow-anchor: none" in css
+    assert ".gr-accordion { border: 0; box-shadow: none; background: var(--tint, white)" in css
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}
+    # Automatic folding must not focus the search field and summon a phone keyboard.
+    assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
+    assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load
     # Mode 2 settings columns and the result column wrap instead of squeezing.
     assert by_id["mode2-preset-column"].min_width and by_id["mode2-result"].min_width
     settings_columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is by_id["mode2-settings"]]

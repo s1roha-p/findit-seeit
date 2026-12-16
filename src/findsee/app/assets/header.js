@@ -42,31 +42,14 @@ voiceFiles.addEventListener("change", () => {
 autoplay.checked = recall("autoAnswer") !== "off";
 autoplay.addEventListener("change", () => {
     remember("autoAnswer", autoplay.checked ? "on" : "off");
-    if (!autoplay.checked) page.querySelector("[data-answer-play]")?.player?.pause();
+    if (!autoplay.checked) {
+        for (const button of page.querySelectorAll("[data-answer-play], [data-command-play]")) button.player?.pause();
+    }
 });
 element.querySelector("[data-settings]").addEventListener("click", () => {
     autoplay.parentElement.hidden = !page.querySelector("#answer-heading");
     voiceFiles.parentElement.hidden = !page.querySelector("#find-voice, #read-voice");
 });
-
-// Gradio may mount the magnifier microphone only after opening its accordion. Keep its
-// accessible labels synchronized with the visible zh-TW controls when that happens.
-function labelCommandAudio() {
-    const input = page.querySelector("#mode2-command");
-    if (!input) return;
-    const names = [
-        [".record-button", "語音輸入"], [".stop-button", "錄音中，按一下停止"],
-        ['button[title="Clear"]', "清除語音"], [".source-selection button:first-child", "上傳語音檔"],
-        [".source-selection button:last-child", "改用麥克風"],
-    ];
-    for (const [selector, name] of names) input.querySelector(selector)?.setAttribute("aria-label", name);
-    const stop = input.querySelector(".stop-button");
-    if (stop?.style.display === "flex" && (!input.getClientRects().length || document.hidden)) stop.click();
-}
-const observer = new MutationObserver(labelCommandAudio);
-observer.observe(page, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"]});
-document.addEventListener("visibilitychange", labelCommandAudio);
-labelCommandAudio();
 
 // The page itself changes width. No iframe, navigation, second camera, or extra server session.
 for (const choice of settings.querySelectorAll("input[name=findsee-layout]")) {

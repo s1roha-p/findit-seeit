@@ -836,10 +836,15 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 
 /* A floating form preserves the query when collapsed. The first line remains
    a keyboard-operable control throughout the search, even on a short screen. */
+/* Gradio uses absolute labels above the ordinary form controls. Keep them in their own
+   stacking context below the floating search bar, including the demo scene and upload forms. */
+#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }
+#findsee-tabs:has(#find-hero) { overflow-anchor: none; }
+#find-library :is(.block, .gr-accordion), #find-results { scroll-margin-top: 84px; }
 #findsee-tabs #find-hero {
     position: sticky;
     top: 8px;
-    z-index: 35;
+    z-index: 51;
     box-shadow: 0 3px 12px #163c3210;
 }
 #find-title [data-find-toggle] {
@@ -893,24 +898,20 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     display: flex; gap: 12px; align-items: center;
     margin-top: 10px; padding: 12px; border: 1px solid #82aa9d; border-radius: 12px; cursor: pointer;
 }
-#find-title [data-switch-audio] { color: var(--leaf); text-decoration: underline; font-weight: 700; min-height: 44px; }
+:is(#find-title, #command-prompt) [data-switch-audio] { color: var(--leaf); text-decoration: underline; font-weight: 700; min-height: 44px; }
 .gradio-container:not(.voice-files) [data-switch-audio],
 .gradio-container:not(.voice-files) #mode2-command .source-selection,
-#find-voice .source-selection { display: none; }
-#findsee-tabs #find-voice {
-    background: transparent; padding: 0; border: 0; border-radius: 14px; box-shadow: none;
+:is(#find-voice, #mode2-command) .source-selection { display: none; }
+#findsee-tabs :is(#find-voice, #mode2-command) {
+    min-height: 56px; background: transparent; padding: 0; border: 0; border-radius: 14px; box-shadow: none;
 }
-#find-voice .audio-container, #find-voice .component-wrapper, #find-voice .controls,
-#find-voice .controls .wrapper {
+:is(#find-voice, #mode2-command) :is(.audio-container, .component-wrapper, .controls, .controls .wrapper) {
     min-height: 0; width: 100%; gap: 0; padding: 0; margin: 0; border: none; background: transparent;
 }
-#find-voice :is(.mic-select, .pause-button, .timestamps, .waveform-container, .control-wrapper, .settings-wrapper,
+:is(#find-voice, #mode2-command) :is(.mic-select, .pause-button, .timestamps, .waveform-container, .control-wrapper, .settings-wrapper,
     .resume-button, .stop-button-paused, .microphone, [data-testid=recording-waveform], .skip, .rewind),
-#find-voice:not(.ready) .icon-button-wrapper { display: none !important; }
+:is(#find-voice, #mode2-command) .icon-button-wrapper { display: none !important; }
 /* Both tabs use the same recording action. Only the enabled file selector can switch sources. */
-#mode2-command :is(.mic-select, .pause-button, .timestamps, .resume-button, .stop-button-paused,
-    [data-testid=recording-waveform]) { display: none !important; }
-#mode2-command .controls .wrapper { width: 100%; }
 :is(#find-voice, #mode2-command) .record-button, :is(#find-voice, #mode2-command) .stop-button {
     align-items: center; justify-content: center; gap: 10px;
     padding: 10px 12px; min-height: 56px; width: 100%; margin: 0;
@@ -931,40 +932,44 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 @keyframes recording-pulse { from { opacity: 1; } to { opacity: .22; } }
 @media (prefers-reduced-motion: reduce) { :is(#find-voice, #mode2-command) .stop-button::before { animation: none; } }
 :is(#find-voice, #mode2-command) .record-button:focus-visible, :is(#find-voice, #mode2-command) .stop-button:focus-visible { outline-offset: -4px; }
-#find-voice.ready { background: white !important; }
-#find-voice.ready .controls { min-height: 58px; padding: 0 52px 0 8px; gap: 6px; flex-direction: row; }
-#find-voice.ready .controls .wrapper { width: auto; flex: none; }
-#find-voice.ready .controls::after { line-height: 1.4; }
-#find-voice.ready .icon-button-wrapper button { width: 46px; height: 46px; }
-#find-voice .upload-container { height: auto !important; }
-#find-voice.ready .play-pause-button { color: var(--leaf); width: 44px; height: 44px; }
-#find-voice.ready .controls::after { content: "已錄好"; font-size: var(--note); color: var(--ink); }
-#find-speech-hint:not(:has(p)), #find-hero .speech-pending:empty { display: none; }
-#find-speech-hint p { font-size: var(--note); color: #8c3925; }
-#find-hero .speech-pending:not(:empty) {
-    position: absolute; inset: 0; display: grid; place-items: center; z-index: 3;
-    padding: 12px; background: #eef9f1f5; color: var(--leaf); font-size: var(--action); font-weight: 700;
+/* Audio input has exactly three equal-height states. Never show the interim clip player. */
+:is(#find-voice, #mode2-command) .speech-pending:empty,
+:is(#find-voice, #mode2-command).transcribing .audio-container,
+:is(#find-voice, #mode2-command) .audio-container:has(.play-pause-button) { display: none !important; }
+:is(#find-voice, #mode2-command) .speech-pending:not(:empty) {
+    display: grid; place-items: center; width: 100%; min-height: 56px; box-sizing: border-box;
+    background: #edf6ff; color: #214f7e; border: 1px solid #9ebedb; border-radius: 14px;
+    font-size: var(--action); font-weight: 700;
 }
-#find-voice.ready .icon-button-wrapper { top: 5px; right: 4px; }
-#find-voice .upload-container { background: white; min-height: 90px; }
-#find-voice [data-testid=upload-text] { font-size: 0; }
-#find-voice [data-testid=upload-text]::after { content: "選擇語音檔"; font-size: var(--action); }
+#find-speech-hint:not(:has(p)), #read-voice:not(:has(#command-status textarea:not(:placeholder-shown))) #command-heading { display: none; }
+#find-speech-hint p { font-size: var(--note); color: #8c3925; }
+#command-prompt p { font-size: var(--note); line-height: 1.6; color: var(--ink); }
+#command-text textarea, #command-status textarea { font-size: var(--action); }
+#findsee-tabs #command-run { color: white; background: var(--leaf); }
+:is(#find-voice, #mode2-command) .upload-container { background: white; min-height: 90px; height: auto !important; }
+:is(#find-voice, #mode2-command) [data-testid=upload-text] { font-size: 0; }
+:is(#find-voice, #mode2-command) [data-testid=upload-text]::after { content: "選擇語音檔"; font-size: var(--action); }
 #find-hero:has(.recording) #mode1-quick-row { opacity: .6; }
 
-/* A recognizable icon and word always accompany the color. Open panels keep a
-   tinted title and a neutral working area. Destructive actions retain their warnings. */
-#recent-panel { --tint: #e8f3ff; --edge: #bbd5ef; --accent: #22547f; }
-#photo-panel { --tint: #e1f5e8; --edge: #abdbc2; --accent: #146043; }
-#video-panel { --tint: #f1ecff; --edge: #d6c9f0; --accent: #574381; }
-#manage-panel { --tint: #fff2dc; --edge: #ebcfa2; --accent: #78460f; }
-#personal-panel { --tint: #fcebef; --edge: #eec6d2; --accent: #84435b; }
-#quick-editor { --tint: #e2f4f4; --edge: #b2dada; --accent: #125c60; }
-#read-voice { --tint: #e8f3ff; --edge: #bbd5ef; --accent: #22547f; }
-#read-workspace > .gr-accordion { --tint: #f1ecff; --edge: #d6c9f0; --accent: #574381; }
-#findsee-tabs .gr-accordion { border-color: var(--edge, var(--line)); }
+/* A recognizable icon and word always accompany the color. Expanded panels keep
+   their title color through the body, with neutral fields for entering data. Destructive actions retain their warnings. */
+#recent-panel { --tint: #e8f3ff; --accent: #22547f; }
+#photo-panel { --tint: #e1f5e8; --accent: #146043; }
+#video-panel { --tint: #f1ecff; --accent: #574381; }
+#manage-panel { --tint: #fff2dc; --accent: #78460f; }
+#personal-panel { --tint: #fcebef; --accent: #84435b; }
+#quick-editor { --tint: #e2f4f4; --accent: #125c60; }
+#read-voice { --tint: #e8f3ff; --accent: #22547f; }
+#read-workspace > .gr-accordion { --tint: #f1ecff; --accent: #574381; }
+#findsee-tabs .gr-accordion { border: 0; box-shadow: none; background: var(--tint, white); }
 #findsee-tabs .gr-accordion > button.label-wrap { background: var(--tint, white); color: var(--accent, var(--ink)); }
 #findsee-tabs .gr-accordion > button.label-wrap:hover { background: color-mix(in srgb, var(--tint, white), var(--accent, var(--leaf)) 9%); }
-#findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding-top: 16px; }
+#findsee-tabs .gr-accordion > [data-testid=accordion-content] {
+    padding-top: 6px; border: 0; box-shadow: none; background: var(--tint, white);
+}
+#findsee-tabs .gr-accordion:has(> [data-testid=accordion-content]:not([style*="display: none"])) > button.label-wrap {
+    background: var(--tint, white);
+}
 #findsee-tabs .gr-accordion > button.label-wrap::before { background: currentColor; mask: var(--symbol, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7q0-2 2-2h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM10 9l5 3-5 3Z'/%3E%3C/svg%3E")) center/contain no-repeat; }
 #findsee-tabs #scene-load, #findsee-tabs #mode2-sample-row button {
     background: #fff3dc; color: #71410d; border-color: #d5af77;
