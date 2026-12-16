@@ -24,7 +24,7 @@ def detector(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
 
 
 @pytest.mark.parametrize("mode", [None, "local", "demo"])
-def test_upload_routing(mode, detector, monkeypatch, capsys):
+def test_upload_routing(mode, detector, monkeypatch, caplog):
     """Check both the advertised mode and actual upload actions wired by the CLI."""
     build = app_main.build_app  # Preserve the real builder while observing its result.
     actions = set()  # Collect callback suffixes, ignoring private handler prefixes.
@@ -42,7 +42,7 @@ def test_upload_routing(mode, detector, monkeypatch, capsys):
     if mode is not None:
         argv.extend(["--mode1", mode])  # Exercise each explicit choice too.
     assert app_main.main(argv) == 0
-    output = capsys.readouterr().out  # Inspect only user-visible standard output.
+    output = caplog.text  # The one startup record reports the mode that was actually mounted.
     if local:
         detector.assert_called_once()
         assert "requested=local" in output and "effective=local" in output

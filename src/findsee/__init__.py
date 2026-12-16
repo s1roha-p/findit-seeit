@@ -12,5 +12,7 @@ This top-level module intentionally imports nothing, so ``import findsee`` has n
 in heavy optional dependencies (OpenCV, model libraries) until a sub-package is imported explicitly.
 """
 
+from __future__ import annotations  # start.py imports this package on Python 3.8 before environment handoff.
+
 # Nothing is re-exported at the top level; import from the sub-packages directly (e.g. ``findsee.mode2``).
 __all__: list[str] = []

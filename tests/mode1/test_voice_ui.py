@@ -30,6 +30,39 @@ def test_voice_ask_returns_transcript_and_playback(monkeypatch, tmp_path):
     np.testing.assert_array_equal(speech[1], pcm)
 
 
+def test_finished_recording_populates_editable_question_once(monkeypatch, tmp_path):
+    """Finishing an input updates the search field without submitting, speaking or re-transcribing edits."""
+    from unittest.mock import Mock
+
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path / "data"))
+    backend = VoiceBackend(MemoryStore())
+    recognize = Mock(return_value=Transcript("\u624b\u6a5f\u5728\u54ea\u88e1\uff1f"))
+    speak = Mock(return_value=(16000, np.zeros(4, np.int16)))
+    monkeypatch.setattr(backend, "transcribe_audio", recognize)
+    monkeypatch.setattr(backend, "synthesize_audio", speak)
+    app = build_app(AppController(backend=backend))
+    events = {getattr(event.fn, "__name__", ""): event for event in app.fns.values()}
+    prepare, ask = events["_on_voice_input"], events["_on_voice_ask"]
+    assert prepare.api_visibility == "private" and prepare.outputs[:3] == ask.inputs
+    assert prepare.inputs == [ask.inputs[1]]
+    question, cleared, prepared, hint = prepare.fn("synthetic.wav")
+    assert question == prepared == "\u624b\u6a5f\u5728\u54ea\u88e1\uff1f" and cleared is None and hint == ""
+    speak.assert_not_called()
+    assert ask.fn(question, cleared, prepared)[4] == prepared
+    # A correction in the search field takes priority over the original recognition.
+    corrected = ask.fn("\u9059\u63a7\u5668", cleared, prepared)
+    assert corrected[2].query.item == "\u9059\u63a7\u5668" and not corrected[4]
+    recognize.assert_called_once_with("synthetic.wav")
+
+    # Neither an empty recording nor a failed engine may replace useful typed text or expose file paths.
+    recognize.return_value = Transcript("")
+    empty = prepare.fn("empty.wav")
+    assert empty[0] == gr.skip() and empty[2] == "" and "\u91cd\u65b0\u9304\u97f3" in empty[3]
+    recognize.side_effect = RuntimeError("private-path")
+    failed = prepare.fn("broken.wav")
+    assert failed[0] == gr.skip() and "private-path" not in failed[3]
+
+
 def test_indexing_actions_clear_the_previous_voice_answer(monkeypatch, tmp_path):
     """After a voice answer, every action that changes the memory resets transcript, audio and voice status.
 
@@ -91,7 +124,8 @@ def test_history_browsing_clears_the_previous_voice_answer(monkeypatch, tmp_path
         # Two distinct 80x80 BGR photos give the remote a two-photo history.
         backend.index_photo(np.full((80, 80, 3), 40 if room == "a" else 200, np.uint8), room)
     monkeypatch.setattr(backend, "transcribe_audio", lambda source: Transcript("remote"))
-    monkeypatch.setattr(backend, "synthesize_audio", lambda text: (16000, np.zeros(4, np.int16)))
+    synthesize = Mock(return_value=(16000, np.zeros(4, np.int16)))
+    monkeypatch.setattr(backend, "synthesize_audio", synthesize)
     app = build_app(AppController(backend=backend))
     events = {event.api_name: event for event in app.fns.values() if event.api_name}
     ask = next(event for event in app.fns.values() if getattr(event.fn, "__name__", "") == "_on_voice_ask")
@@ -99,8 +133,19 @@ def test_history_browsing_clears_the_previous_voice_answer(monkeypatch, tmp_path
     # A spoken lookup fills all seven outputs, including playable audio.
     answer = ask.fn("", "fixture.wav")
     assert answer[2].sighting.snapshot.location == "b" and answer[5] is not None
+    # Only the short sentence is synthesized. The dated upload description remains visible on line two.
+    summary = f"{remote}\u6700\u5f8c\u51fa\u73fe\u5728b\u3002"
+    assert answer[0] == summary + "\n" + answer[2].answer_text
+    synthesize.assert_called_once_with(summary)
+    # The same boundary applies to typed and quick-select lookups.
+    assert ask.fn(remote, None)[0] == answer[0]
+    assert events.get("older_sighting") is not None
+    quick = next(event for event in app.fns.values() if getattr(event.fn, "__name__", "") == "_on_quick_pick")
+    assert quick.fn(remote)[1] == answer[0]
+    assert [call.args for call in synthesize.call_args_list] == [(summary,)] * 3
     older = events["older_sighting"]
     result = older.fn(answer[2])
     assert len(result) == len(older.outputs) == 7
     assert result[2].sighting.snapshot.location == "a"
+    assert "\u6700\u5f8c\u51fa\u73fe\u5728" not in result[0]  # An older capture is not the latest location.
     assert result[4:] == (None, None, None)

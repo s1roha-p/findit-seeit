@@ -29,24 +29,26 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     # One None per extra output; Gradio clears a Textbox or Audio component when it receives None.
     clear_outputs = list(clear_outputs)
     voice_clear: tuple = tuple(None for _ in clear_outputs)
-    # Explain that the demo writes to the same local history as uploaded photos.
-    with gr.Row():
-        scene_button = gr.Button("\u8f09\u5165\u793a\u7bc4\u5834\u666f", variant="primary", scale=0)
-        scene_status = gr.Textbox(
-            label="\u793a\u7bc4\u5834\u666f", value="\u5c07\u793a\u7bc4\u7167\u7247\u52a0\u5165\u9019\u53f0\u96fb\u8166\u7684\u7d00\u9304\uff0c\u518d\u8a66\u8457\u63d0\u554f\u3002", interactive=False,
-        )
-    gr.Markdown("\u7167\u7247\u4f86\u6e90\uff1aWikimedia Commons\uff08CC\uff0f\u516c\u6709\u9818\u57df\uff09\u3002\u4f5c\u8005\u8207\u6388\u6b0a\uff1a`tests/fixtures/mode1/web/SOURCES.md`")
+    # First-use instructions are visible before asking anyone to upload media. The example writes to history.
+    with gr.Row(elem_id="library-intro"):
+        gr.HTML(html_template="<h2>\u7167\u7247\u8207\u7d00\u9304</h2><p>\u9ede\u300c\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167\u300d\uff0c\u586b\u5beb\u62cd\u651d\u5730\u9ede\uff0c\u65b9\u4fbf\u4e0b\u6b21\u67e5\u8a62\u3002</p>",
+                apply_default_css=False)
+        # Explain persistence before the user chooses to add the sample to their real search history.
+        with gr.Column(min_width=240):
+            scene_button = gr.Button("\u8f09\u5165\u793a\u7bc4\u5834\u666f", scale=0, min_width=184, elem_id="scene-load")
+            gr.Markdown("\u793a\u7bc4\u7167\u7247\u6703\u52a0\u5165\u672c\u6a5f\u7d00\u9304\uff0c\u53ef\u5728\u300c\u7ba1\u7406\u4e0a\u50b3\u7684\u7167\u7247\u300d\u522a\u9664\u3002")
+    scene_status = gr.Textbox(label="\u793a\u7bc4\u5834\u666f", interactive=False, placeholder=" ",
+                              elem_classes="empty-status", elem_id="scene-status")
 
-    # Render the latest record per label on page load and after explicit refresh (wired below, once the
-    # upload-deletion selector that the same refresh updates exists).
-    with gr.Row():
-        gr.Markdown("### \u6700\u8fd1\u770b\u5230\u7684\u7269\u54c1")
-        # Same refresh wording as the My Items panel; plain "confidence" column (Gemini zh-TW review 5.3).
+    # A collapsed table keeps first use short. The page still loads recent sightings and upload choices.
+    with gr.Accordion("\u6700\u8fd1\u770b\u5230\u7684\u7269\u54c1", open=False, elem_id="recent-panel"):
         refresh = gr.Button("\u91cd\u65b0\u6574\u7406", size="sm", scale=0)
-    recent = gr.Dataframe(
-        headers=["\u7269\u54c1", "\u5730\u9ede", "\u7d00\u9304\u6642\u9593", "\u4f86\u6e90", "\u628a\u63e1\u5ea6"],
-        datatype="str", interactive=False, show_label=False, max_height=260,
-    )
+        recent = gr.Dataframe(
+            headers=["\u7269\u54c1", "\u5730\u9ede", "\u7d00\u9304\u6642\u9593", "\u4f86\u6e90", "\u628a\u63e1\u5ea6"],
+            datatype="str", interactive=False, show_label=False, max_height=300,
+        )
+        gr.Markdown("\u793a\u7bc4\u7167\u7247\u6703\u52a0\u5165\u672c\u6a5f\u7d00\u9304\u3002\u7167\u7247\u4f86\u6e90\u70ba Wikimedia Commons\uff08CC\uff0f\u516c\u6709\u9818\u57df\uff09\u3002"
+                    "\u4f5c\u8005\u8207\u6388\u6b0a\u898b `tests/fixtures/mode1/web/SOURCES.md`\u3002")
 
     if backend.camera_status:
         # Monitoring reflects the CLI-owned worker. Refreshes never start another camera.
@@ -66,11 +68,11 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         )
 
     # The browser asks for webcam access only when that source is selected.
-    with gr.Accordion("\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167", open=True):
+    with gr.Accordion("\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167", open=False, elem_id="photo-panel"):
         with gr.Row():
             photo = gr.Image(
                 label="\u5834\u666f\u7167\u7247", sources=["upload", "webcam"],
-                type="numpy", image_mode="RGB", height=240,
+                type="numpy", image_mode="RGB", height=240, placeholder="\u9ede\u9019\u88e1\u4e0a\u50b3\u7167\u7247",
             )
             with gr.Column():
                 room = gr.Textbox(label="\u62cd\u651d\u5730\u9ede", placeholder="\u4f8b\u5982\uff1a\u5ba2\u5ef3\u8336\u51e0")
@@ -85,7 +87,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
                 status = gr.Textbox(label="\u5075\u6e2c\u7d50\u679c", interactive=False)
 
     # Short demo videos (LANES 3.4): sampled about once per second; only each item's best frame is stored.
-    with gr.Accordion("\u4e0a\u50b3\u77ed\u5f71\u7247", open=False):
+    with gr.Accordion("\u4e0a\u50b3\u77ed\u5f71\u7247", open=False, elem_id="video-panel"):
         with gr.Row():
             video = gr.Video(label="\u5834\u666f\u5f71\u7247\uff08\u6700\u591a\u8b80\u53d6 60 \u79d2\uff09",
                              sources=["upload"], height=240)
@@ -108,7 +110,7 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
     # Manually added captures (photos, webcam shots, video frames, demo scene; all camera "web") can be deleted
     # on request instead of waiting for the retention window. Same selector + confirmation checkbox + button
     # pattern as deleting a registered item in My Items (personal_ui.delete_personal). Closed by default.
-    with gr.Accordion("\u7ba1\u7406\u4e0a\u50b3\u7684\u7167\u7247", open=False):
+    with gr.Accordion("\u7ba1\u7406\u4e0a\u50b3\u7684\u7167\u7247", open=False, elem_id="manage-panel"):
         gr.Markdown(
             "\u522a\u9664\u5f8c\uff0c\u7167\u7247\u548c\u627e\u5230\u7684\u7269\u54c1\u7d00\u9304\u6703\u5f9e\u9019\u53f0\u96fb\u8166\u79fb\u9664\uff0c\u7121\u6cd5\u5fa9\u539f\u3002"
             "\u651d\u5f71\u6a5f\u5b9a\u6642\u62cd\u7684\u7167\u7247\u4e0d\u5728\u9019\u88e1\uff0c\u6703\u4f9d\u4fdd\u7559\u6642\u9593\u81ea\u52d5\u6e05\u9664\u3002"
@@ -165,8 +167,8 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
             message = index_demo_scene(backend)
             rows = backend.recent_sightings()
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
-            # Earlier frames may already be indexed. Keep paths in the server log only.
-            _LOGGER.exception("Mode 1 demo scene import failed")
+            # Earlier frames may already be indexed. Do not disclose paths in the log.
+            _LOGGER.warning("Mode 1 demo scene import failed (%s)", type(exc).__name__)
             raise gr.Error("\u793a\u7bc4\u5834\u666f\u672a\u5b8c\u6574\u8f09\u5165\uff0c\u8acb\u6309\u300c\u91cd\u65b0\u6574\u7406\u300d\u4e26\u6aa2\u67e5\u793a\u7bc4\u7167\u7247\u8207\u6a21\u578b\u3002") from exc
         # Same reset as uploads: the old answer may describe sightings the scene replaced. The scene frames
         # are "web" captures too, so the upload list is refreshed and its confirmation unticked.
@@ -186,8 +188,8 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         try:
             detections = backend.index_photo(rgb_to_bgr(rgb), location, detailed=detailed)
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
-            # Keep framework diagnostics in local logs and avoid exposing machine paths in the UI.
-            _LOGGER.exception("Mode 1 photo indexing failed")
+            # The operation and class give a useful diagnostic without the uploader's file name.
+            _LOGGER.warning("Mode 1 photo indexing failed (%s)", type(exc).__name__)
             raise gr.Error("\u5075\u6e2c\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u7167\u7247\u8207\u6a21\u578b\u6a94\u6848\u662f\u5426\u6b63\u5e38\u3002") from exc
 
         # Keep successful empty captures distinct from older positive sightings in the table.
@@ -224,8 +226,8 @@ def build_memory_panel(demo: gr.Blocks, backend: LocalBackend, answer_outputs: l
         try:
             result = backend.index_video(path, location)
         except (OSError, ValueError, RuntimeError, ImportError, sqlite3.Error, cv2.error) as exc:
-            # Same policy as photos: details go to the local log, not the browser.
-            _LOGGER.exception("Mode 1 video indexing failed")
+            # Keep the same privacy boundary for photos and videos.
+            _LOGGER.warning("Mode 1 video indexing failed (%s)", type(exc).__name__)
             raise gr.Error("\u5f71\u7247\u5075\u6e2c\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u6a94\u6848\u683c\u5f0f\u3002") from exc
         labels = [item.label for item in result.detections]  # Best detection per item.
         found = ("\u627e\u5230\uff1a" + "\u3001".join(labels)) if labels else "\u672a\u5075\u6e2c\u5230\u76ee\u6a19\u7269\u54c1"

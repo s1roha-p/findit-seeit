@@ -15,6 +15,7 @@ Gradio 6.32.0 rules:
 from __future__ import annotations
 
 import argparse  # CLI option parsing for --host, --port, --share, and --no-launch.
+import json  # Serialize the trusted notice as a JavaScript string literal, including any future quotes.
 import logging  # Server-side record of handoff / Mode 2 failures that the browser must not see.
 import os  # Scope GRADIO_TEMP_DIR under data/runtime/ during launch (A-014).
 import wave  # Surface invalid speech output while preserving the text result.
@@ -52,7 +53,7 @@ from findsee.types import DENOISE_METHODS, DISPLAY_MODES  # Valid dropdown choic
 # Public API exported by ``from findsee.app.main import *`` (frozen in LANES.md section 1.3).
 __all__ = ["build_app", "main"]
 
-# Module logger: exception details (types, messages, paths) go to the server log, never into the UI.
+# One record per operation. Handled failures expose the exception class without private paths or media.
 _LOGGER = logging.getLogger(__name__)
 
 # Default Mode 2 preset name used to initialize the Mode 2 radio and parameter controls.
@@ -80,36 +81,13 @@ _DENOISE_LABELS = {
     "nlm": "\u7d30\u7dfb\u53bb\u96dc\u8a0a\u00b7\u8f03\u6162 (NLM)",
 }
 
-# One responsive layout for PC (wide) and phone (narrow) screens (user request 2026-12-15), passed to
-# ``demo.launch(css=...)`` - the Gradio 6 place for page CSS (never ``gr.Blocks(css=...)``).
-# - Wide screens: nothing here applies. Rows keep their children side by side; the ``min_width`` values set
-#   on the key columns/components make a row wrap by itself before anything gets squeezed (roughly < 900 px).
-# - Phones (<= 700 px wide): every Gradio row stacks its children into one full-width column in reading
-#   order (controls first, results after), buttons fill the width and are >= 44 px tall (touch target),
-#   media never exceeds the screen and the page cannot scroll sideways. The Mode 1 quick-search row is
-#   the exception: the ask button and the quick-search list stay side by side (half the width each); so
-#   does the Mode 2 preset row, whose gear (settings) button stays at the radio's right end.
-# - Portrait windows (user request 2026-12-15): any window taller than it is wide (CSS ``orientation:
-#   portrait``, i.e. height >= width) gets the same single-column layout, whatever its width - for example a
-#   rotated 1080x1920 monitor or a tall browser split view. The comma in the media query means "or".
-# Selectors use Gradio's generic ``.row`` / ``.column`` classes (which also cover the Mode 1 panels built
-# in findsee.mode1.ui) plus this module's elem_ids; not visually verified in a browser yet.
-RESPONSIVE_CSS: str = """
-@media (max-width: 700px), (orientation: portrait) {
-  .gradio-container { padding-left: 8px !important; padding-right: 8px !important; overflow-x: hidden; }
-  .gradio-container .row { flex-direction: column !important; flex-wrap: nowrap !important; }
-  .gradio-container .row > * { width: 100% !important; min-width: 0 !important; flex: 1 1 auto !important; }
-  .gradio-container button { min-height: 44px; }
-  .gradio-container .row > button { width: 100% !important; }
-  .gradio-container img, .gradio-container video, .gradio-container canvas { max-width: 100%; height: auto; }
-  #mode1-quick-row { flex-direction: row !important; flex-wrap: nowrap !important; }
-  #mode1-quick-row > * { width: auto !important; flex: 1 1 50% !important; }
-  #mode2-preset-row { flex-direction: row !important; flex-wrap: nowrap !important; }
-  #mode2-preset-row > * { width: auto !important; }
-  #mode2-preset-row > :first-child { flex: 1 1 auto !important; }
-  #mode2-preset-row > :last-child { flex: 0 0 auto !important; }
-}
-"""
+# Local assets are packaged with the demo so the reading controls and layout also work offline.
+_ASSETS = Path(__file__).with_name("assets")
+RESPONSIVE_CSS: str = (_ASSETS / "findsee.css").read_text(encoding="utf-8")
+# Gradio 6's automatic CSS scoping drops @container rules. A static stylesheet in the document
+# head keeps native container queries intact, including the PC's simulated phone layout.
+PAGE_HEAD = f"<style id='findsee-style'>{RESPONSIVE_CSS}</style>"
+
 
 # Default CLI host and port values for launching the Gradio HTTP server.
 _DEFAULT_HOST: str = "127.0.0.1"
@@ -168,13 +146,14 @@ _QUICK_ERROR_TEXT = {
 }
 
 
-def build_app(controller: AppController | None = None) -> gr.Blocks:
+def build_app(controller: AppController | None = None, *, camera_preview: bool = False) -> gr.Blocks:
     """Construct the unified FindSee Mode 1 + Mode 2 Gradio 6 ``Blocks`` application.
 
     Returns the configured ``gr.Blocks`` object without calling ``.launch()``.
 
     Args:
         controller: optional ``AppController`` instance; defaults to ``create_demo_controller()``.
+        camera_preview: enable local preview controls only when launching on a loopback host.
 
     Returns:
         Configured ``gr.Blocks`` instance wiring Mode 1 search, zoom-in handoff, Mode 2
@@ -226,131 +205,156 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
         # Shared per-session state holding the latest Mode1Answer for the Mode 1 -> Mode 2 handoff.
         last_answer_state = gr.State(value=None)
 
-        # Header banner describing the two modes and clearly indicating offline demo mode when active.
-        stub_banner: str = (
-            "\n\n> **\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f**\uff1a\u6a21\u5f0f\u4e00\u76ee\u524d\u4f7f\u7528\u5167\u5efa\u793a\u7bc4\u7167\u7247\u3002"
-            if active_controller.is_stub
-            else ""
-        )
-        gr.Markdown(
-            "# FindSee\n"
-            "\u6a21\u5f0f\u4e00\uff08\u627e\u6771\u897f\uff09\u8207\u6a21\u5f0f\u4e8c\uff08\u667a\u6167\u653e\u5927\u93e1\uff09"
-            + stub_banner
-        )
+        # The guide describes the selected backend. Only static, trusted content enters HTML templates.
+        audio_enabled = not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True)
+        # A shared recorder and compact player give both modes the same controls and browser preferences.
+        recorder_js = (_ASSETS / "recorder.js").read_text(encoding="utf-8")
+        player_html = (_ASSETS / "play.html").read_text(encoding="utf-8")
+        player_js = (_ASSETS / "play.js").read_text(encoding="utf-8")
+        first_step = ("\u793a\u7bc4\u6a21\u5f0f\u5df2\u5099\u59a5\u85e5\u888b\u3001\u8001\u82b1\u773c\u93e1\u548c\u9059\u63a7\u5668\u7684\u7167\u7247\u3002" if active_controller.is_stub else
+                      "\u9ede\u958b\u4e0b\u65b9\u7684\u300c\u65b0\u589e\u7167\u7247\u6216\u62cd\u7167\u300d\uff0c\u52a0\u5165\u7167\u7247\u3001\u586b\u5beb\u62cd\u651d\u5730\u9ede\uff0c\u6309\u300c\u5075\u6e2c\u4e26\u5132\u5b58\u300d\u3002")
+        header = (_ASSETS / "header.html").read_text(encoding="utf-8").replace("__FIRST_STEP__", first_step)
+        # Show voice directions only for the corresponding controls present in this session.
+        header = header.replace("__FIND_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u8aaa\u8a71\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u78ba\u8a8d\u641c\u5c0b\u6b04\u7684\u6587\u5b57\u5f8c\u6309\u300c\u67e5\u8a62\u4f4d\u7f6e\u300d\u3002</li>"
+                                if audio_enabled else "")
+        header = header.replace("__READ_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u5728\u4e0a\u65b9\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u6216\u300c\u53d6\u6d88\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
+                                if voice_controls else "")
+        # Manual reading is available only in the local voice UI, independent of autoplay.
+        header = header.replace("__READ_ALOUD__", (
+            "<li>\u6309\u8fa8\u8b58\u7d50\u679c\u53f3\u5074\u7684\u5587\u53ed\u6717\u8b80\uff0c"
+            "\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u9700\u6709\u672c\u6a5f\u4e2d\u6587\u8a9e\u97f3\u3002</li>"
+        ) if voice_controls else "")
+        gr.HTML(html_template=header, js_on_load=(_ASSETS / "header.js").read_text(encoding="utf-8"),
+                elem_id="findsee-header", apply_default_css=False)
 
-        # Two-tab layout with explicit string IDs so zoom-in handoff can switch from mode1 to mode2.
-        with gr.Tabs(selected="mode1") as tabs:
-            # -------------------------------------------------------------------------------------------
-            # Tab 1: Mode 1 (Find Things)
-            # -------------------------------------------------------------------------------------------
-            with gr.Tab(label="\u6a21\u5f0f\u4e00\uff1a\u627e\u6771\u897f (Mode 1)", id="mode1"):
-                # Text question input and optional microphone/file audio input (hidden until Part B is wired).
-                # min_width (px) on both: side by side on a PC, wrapped under each other on narrow windows.
-                with gr.Row(elem_id="mode1-question-row"):
-                    mode1_question = gr.Textbox(
-                        label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c",
-                        placeholder="\u4f8b\u5982\uff1a\u6211\u7684\u85e5\u888b\u5728\u54ea\u88e1\uff1f",
-                        min_width=280,
-                    )
-                    mode1_audio = gr.Audio(
-                        min_width=280,
-                        label="\u8a9e\u97f3\u8f38\u5165\uff08\u6587\u5b57\u7559\u7a7a\u6642\u4f7f\u7528\uff09",
-                        sources=["microphone", "upload"],
-                        type="filepath",
-                        # Only show recording and upload for an audio-capable live backend.
-                        visible=not active_controller.is_stub and getattr(active_controller.backend, "supports_audio", True),
-                    )
+        # Keep both destinations in view even at phone widths. Stable tab IDs support the photo handoff.
+        with gr.Tabs(selected="mode1", elem_id="findsee-tabs", overflow_behavior="wrap") as tabs:
+            with gr.Tab(label="\u627e\u6771\u897f", id="mode1"):
+                # Ask by typing, choosing an item, or explicitly opening the microphone. No device opens on load.
+                with gr.Row(elem_id="find-hero"):
+                    with gr.Column(elem_id="find-form", min_width=280, scale=3):
+                        # State the source of sightings up front, particularly in the offline sample app.
+                        hint = ("\u96e2\u7dda\u793a\u7bc4\uff1a\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u9ede\u9078\u4e0b\u65b9\u7684\u7bc4\u4f8b\u3002"
+                                if active_controller.is_stub else "\u8f38\u5165\u7269\u54c1\u540d\u7a31\uff0c\u6216\u5f9e\u300c\u5feb\u901f\u67e5\u8a62\u300d\u76f4\u63a5\u9078\u53d6\u3002")
+                        # Keep the upload option separate from the instructions so phones can hide the
+                        # introductory text without losing the optional audio source or the reopen button.
+                        switch = '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button>' if audio_enabled else ""
+                        gr.HTML(
+                            html_template=(
+                                '<h1><button type="button" data-find-toggle aria-expanded="true" title="\u6536\u5408\u67e5\u8a62">'
+                                f'<span>\u60f3\u627e\u4ec0\u9ebc\u7269\u54c1\uff1f</span></button></h1>'
+                                f'<p><span class="query-hint">{hint}</span>{switch}</p>'
+                            ),
+                            elem_id="find-title", apply_default_css=False,
+                            js_on_load=(_ASSETS / "search.js").read_text(encoding="utf-8") + "\n" + recorder_js,
+                        )
+                        with gr.Row(elem_id="mode1-question-row"):
+                            mode1_question = gr.Textbox(
+                                label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c", show_label=False, container=False,
+                                # The sample question fits narrow screens without a separate example prefix.
+                                placeholder="\u773c\u93e1\u5728\u54ea\u88e1\uff1f", min_width=280, elem_id="find-query",
+                            )
 
-                # Per-session copy of the quick-search list (list[str], list order); save/reset replace it.
-                quick_items_state = gr.State(value=list(initial_quick))
-                # Primary query button with the quick-search list right beside it (user request 2026-12-15: one
-                # list next to \u67e5\u8a62\u4f4d\u7f6e instead of one button per item). Picking an entry asks for it at once,
-                # then the list's selection clears so the same entry can be picked again. Its choices are the
-                # editable list below. elem_id: RESPONSIVE_CSS keeps the two side by side on a phone.
-                with gr.Row(elem_id="mode1-quick-row"):
-                    mode1_ask_btn = gr.Button(
-                        "\u67e5\u8a62\u4f4d\u7f6e",
-                        variant="primary",
-                        scale=1,  # narrower than the list: the list holds the longer item names
-                        min_width=120,  # px; keeps the zh-TW label on one line
-                    )
-                    # \u300c\u5feb\u901f\u67e5\u8a62\u300d list: choices = the session's quick-search items, nothing selected.
-                    quick_pick = gr.Dropdown(
-                        label="\u5feb\u901f\u67e5\u8a62",
-                        choices=list(initial_quick),
-                        value=None,
-                        interactive=True,
-                        scale=2,
-                        min_width=160,  # px
-                    )
+                        # Per-session copy of the quick-search list (list[str], list order); save/reset replace it.
+                        quick_items_state = gr.State(value=list(initial_quick))
+                        # Primary query button with the quick-search list right beside it (user request 2026-12-15: one
+                        # list next to \u67e5\u8a62\u4f4d\u7f6e instead of one button per item). Picking an entry asks for it at once,
+                        # then the list's selection clears so the same entry can be picked again. Its choices are the
+                        # editable list below. elem_id: RESPONSIVE_CSS keeps the two side by side on a phone.
+                        with gr.Row(elem_id="mode1-quick-row"):
+                            mode1_ask_btn = gr.Button(
+                                "\u67e5\u8a62\u4f4d\u7f6e",
+                                variant="primary", elem_id="find-submit",
+                                scale=1,  # narrower than the list: the list holds the longer item names
+                                min_width=120,  # px; keeps the zh-TW label on one line
+                            )
+                            # \u300c\u5feb\u901f\u67e5\u8a62\u300d list: choices = the session's quick-search items, nothing selected.
+                            quick_pick = gr.Dropdown(
+                                label="\u5feb\u901f\u67e5\u8a62",
+                                choices=list(initial_quick),
+                                value=None,
+                                interactive=True, show_label=False, container=False, filterable=False,
+                                elem_id="find-quick",
+                                scale=2,
+                                min_width=160,  # px
+                            )
 
-                # Closed-by-default editor for the quick-search list, right under the button row.
-                with gr.Accordion("\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62", open=False):
-                    # Plain zh-TW hint: how ordering works and where the edit is kept.
-                    gr.Markdown(
-                        f"\u9078\u64c7\u8981\u986f\u793a\u7684\u7269\u54c1\uff0c\u6e05\u55ae\u6703\u4f9d\u9078\u53d6\u7684\u9806\u5e8f\u6392\u5217\uff08\u6700\u591a {MAX_QUICK_ITEMS} \u9805\uff09\u3002"
-                        "\u8981\u8abf\u6574\u9806\u5e8f\uff0c\u53ef\u5148\u79fb\u9664\u518d\u4f9d\u5e8f\u52a0\u56de\u3002"
-                        + ("\u8a2d\u5b9a\u6703\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002" if quick_items.persistent
-                           else "\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f\uff1a\u4fee\u6539\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548\u3002")
-                    )
-                    # Multiselect of the allowed labels; its value order is the quick-search list order.
-                    quick_editor = gr.Dropdown(
-                        label="\u5feb\u901f\u67e5\u8a62\u7684\u7269\u54c1",
-                        choices=list(quick_items.allowed),
-                        value=list(initial_quick),
-                        multiselect=True,
-                        max_choices=MAX_QUICK_ITEMS,
-                        interactive=True,
-                    )
-                    with gr.Row():
-                        quick_save_btn = gr.Button("\u5132\u5b58", variant="primary")
-                        quick_reset_btn = gr.Button("\u6062\u5fa9\u9810\u8a2d")
-                    # One-line result of the last save or reset.
-                    quick_status = gr.Textbox(label="\u5feb\u901f\u67e5\u8a62\u72c0\u614b", interactive=False, lines=1)
+                        # Native Gradio media controls request the microphone only after an explicit tap.
+                        mode1_audio = gr.Audio(
+                            label="\u8a9e\u97f3\u8f38\u5165", sources=["microphone", "upload"], show_label=False,
+                            type="filepath", interactive=True, visible=audio_enabled, elem_id="find-voice", buttons=[],
+                        )
+                        if audio_enabled and callable(synthesize_audio):
+                            # The editable search box owns the query. Keep a transcript for attribution only.
+                            prepared_speech = gr.State(value="")
+                            speech_hint = gr.Markdown("", elem_id="find-speech-hint", container=False)
+                    # A decorative inline illustration adds no upload route, screen-reader noise or network requests.
+                    gr.HTML(html_template=(_ASSETS / "still-life.html").read_text(encoding="utf-8"),
+                            elem_id="find-art", min_width=0, scale=2, apply_default_css=False)
 
-                # Mode 1 text response and boxed sighting image output.
-                mode1_answer_box = gr.Textbox(
-                    label="\u67e5\u8a62\u7d50\u679c",
-                    interactive=False,
-                    lines=2,
-                )
-                # Keep voice-only controls out of the component tree for existing text-only callers.
-                voice_outputs = []
-                if callable(synthesize_audio):
-                    voice_outputs = [
-                        # Transcript of the recording; named apart from Mode 2's OCR button (user request 2026-12-15).
-                        gr.Textbox(label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=False),
-                        gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=True, interactive=False),
-                        gr.Textbox(label="\u8a9e\u97f3\u72c0\u614b", interactive=False),
-                    ]
-                mode1_image = gr.Image(
-                    label="\u627e\u5230\u7684\u7167\u7247\uff08\u5df2\u6846\u51fa\u7269\u54c1\uff09",
-                    type="numpy",
-                    image_mode="RGB",
-                    interactive=False,
-                )
-
-                # Mode 1 -> Mode 2 zoom-in handoff action button and status line.
-                with gr.Row():
-                    handoff_btn = gr.Button(
-                        "\u653e\u5927\u770b",
-                        variant="secondary",
-                    )
-                    mode1_handoff_status = gr.Textbox(
-                        label="\u8f49\u5165\u72c0\u614b",
+                # The result region stays empty until a query returns an answer or a useful error.
+                with gr.Column(elem_id="find-results"):
+                    gr.HTML(html_template='<p role="status">\u6b63\u5728\u67e5\u8a62\uff0c\u8acb\u7a0d\u5019\u2026</p>',
+                            elem_id="find-pending", apply_default_css=False)
+                    # Place a compact replay control alongside the result heading. The invisible
+                    # Gradio audio output still uses the existing local, expiring media route.
+                    if callable(synthesize_audio):
+                        gr.HTML(html_template=player_html,
+                                elem_id="answer-heading", apply_default_css=False)
+                    mode1_answer_box = gr.Textbox(
+                        label="\u67e5\u8a62\u7d50\u679c",
+                        show_label=not callable(synthesize_audio),
                         interactive=False,
-                        lines=1,
+                        lines=2, placeholder=" ", elem_id="find-answer",
+                    )
+                    # Keep voice-only controls out of the component tree for existing text-only callers.
+                    voice_outputs = []
+                    if callable(synthesize_audio):
+                        voice_outputs = [
+                            # Transcript of the recording; named apart from Mode 2's OCR button (user request 2026-12-15).
+                            gr.Textbox(label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=False, placeholder=" ", elem_classes="empty-status"),
+                            gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=False, interactive=False,
+                                     visible="hidden", elem_id="find-reply"),
+                            gr.Textbox(label="\u8a9e\u97f3\u72c0\u614b", interactive=False, placeholder=" ", elem_classes="empty-status"),
+                        ]
+                        # Only Mode 1 answers reach this browser-only player. Never connect OCR or medicine text.
+                        voice_outputs[1].change(
+                            fn=None, inputs=[voice_outputs[1]], api_visibility="private",
+                            js=player_js, show_progress="hidden",
+                        )
+                    # Display the photo, history controls and handoff only for a matching sighting.
+                    mode1_image = gr.Image(
+                        elem_id="find-image",
+                        # Keep the local viewer and download action without a public share shortcut.
+                        buttons=["fullscreen", "download"],
+                        label="\u627e\u5230\u7684\u7167\u7247\uff08\u5df2\u6846\u51fa\u7269\u54c1\uff09",
+                        type="numpy",
+                        image_mode="RGB",
+                        interactive=False,
                     )
 
-                # Only the explicitly selected local backend may add persistent sightings.
-                if isinstance(active_controller.backend, LocalBackend):
-                    # Navigate by the last displayed answer, independent of edits to the query box.
-                    with gr.Row():
-                        # Each step is one photo; zh-TW only (Gemini zh-TW review 5.3).
-                        older = gr.Button("\u4e0a\u4e00\u5f35\uff08\u8f03\u65e9\uff09")
-                        newer = gr.Button("\u4e0b\u4e00\u5f35\uff08\u8f03\u65b0\uff09")
-                    gr.Markdown("\u627e\u932f\u4e86\u55ce\uff1f\u53ef\u67e5\u770b\u540c\u4e00\u7269\u54c1\u6700\u8fd1 5 \u5f35\u7167\u7247\uff0c\u518d\u6309\u300c\u653e\u5927\u770b\u300d\u3002")
+                    # Mode 1 -> Mode 2 zoom-in handoff action button and status line.
+                    with gr.Row(elem_id="handoff-row"):
+                        handoff_btn = gr.Button(
+                            "\u653e\u5927\u770b",
+                            variant="secondary",
+                        )
+                        mode1_handoff_status = gr.Textbox(
+                            label="\u8f49\u5165\u72c0\u614b",
+                            interactive=False,
+                            lines=1, placeholder=" ", elem_classes="empty-status",
+                        )
 
+                    # Only the explicitly selected local backend may add persistent sightings.
+                    if isinstance(active_controller.backend, LocalBackend):
+                        # Navigate by the last displayed answer, independent of edits to the query box.
+                        with gr.Row(elem_id="history-row"):
+                            # Each step is one photo; zh-TW only (Gemini zh-TW review 5.3).
+                            older = gr.Button("\u4e0a\u4e00\u5f35\uff08\u8f03\u65e9\uff09")
+                            newer = gr.Button("\u4e0b\u4e00\u5f35\uff08\u8f03\u65b0\uff09")
+                        gr.Markdown("\u627e\u932f\u4e86\u55ce\uff1f\u53ef\u67e5\u770b\u540c\u4e00\u7269\u54c1\u6700\u8fd1 5 \u5f35\u7167\u7247\uff0c\u518d\u6309\u300c\u653e\u5927\u770b\u300d\u3002", elem_id="history-hint")
+
+                if isinstance(active_controller.backend, LocalBackend):
                     def history_handler(step: int):
                         """Bind a direction without exposing file paths or offsets as browser inputs."""
                         def browse_history(answer: Mode1Answer | None) -> tuple:
@@ -379,157 +383,246 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                                      *voice_outputs],
                         )
 
-                    # Load panel callbacks after the app package has initialized its controller.
-                    from findsee.mode1.ui import build_memory_panel
+                # A timed CLI camera supplies its own detections. Otherwise the local operator can
+                # explicitly start a transient demo. Shared and offline demos have no camera callback.
+                if camera_preview and isinstance(active_controller.backend, LocalBackend):
+                    from findsee.app.camera import build_camera_preview
 
-                    build_memory_panel(
-                        demo, active_controller.backend,
-                        [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
-                        clear_outputs=voice_outputs,
-                    )
+                    build_camera_preview(active_controller.backend)
 
-            # -------------------------------------------------------------------------------------------
-            # Tab 2: Mode 2 (Smart Magnifier)
-            # -------------------------------------------------------------------------------------------
-            with gr.Tab(label="\u6a21\u5f0f\u4e8c\uff1a\u667a\u6167\u653e\u5927\u93e1 (Mode 2)", id="mode2"):
-                # Permanent medication safety disclaimer banner required by B-17 and DATA_POLICY.md.
-                gr.Markdown(f"**\u7528\u85e5\u5b89\u5168\u63d0\u793a\uff1a{MEDICATION_DISCLAIMER}**")
+                # Three built-in examples in the offline app. The live app instead offers photo management.
+                examples = []
+                if active_controller.is_stub:
+                    gr.HTML(html_template="<h2>\u8a66\u8457\u627e\u627e\u770b</h2><p>\u9ede\u9078\u7269\u54c1\uff0c\u770b\u770b\u5b83\u5728\u54ea\u88e1\u3002</p>",
+                            elem_id="demo-title", apply_default_css=False)
+                    with gr.Row(elem_id="find-examples"):
+                        for item in quick_defaults:
+                            # State holds a canonical label. The regular quick handler validates it again.
+                            examples.append((gr.Button(item), gr.State(item)))
 
-                # Sample loader alone in its own row at the top (user request 2026-12-15), so it does not sit
-                # beside the real controls. size="lg" and scale=0 keep it left-aligned at its natural width.
-                with gr.Row(elem_id="mode2-sample-row"):
-                    # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
-                    mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
+                # Group infrequent controls below results without changing the storage or deletion callbacks.
+                with gr.Column(elem_id="find-library"):
+                    if isinstance(active_controller.backend, LocalBackend):
+                        from findsee.mode1.ui import build_memory_panel
 
-                # Settings row (user request 2026-12-15): the preset radio with the two action buttons, and the
-                # six detailed tuning controls, side by side. min_width lets the two columns stack on a narrow
-                # window instead of squeezing.
-                with gr.Row(elem_id="mode2-settings"):
-                    # Narrow left column: the base preset radio, then the enhance and OCR buttons below it.
-                    with gr.Column(scale=1, min_width=320 if voice_controls else 240, elem_id="mode2-preset-column"):
-                        # Preset radio with a small settings button at its right end (user request 2026-12-15:
-                        # the detailed settings live behind a gear beside the presets, hidden until opened).
-                        with gr.Row(elem_id="mode2-preset-row"):
-                            mode2_preset_radio = gr.Radio(
-                                # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
-                                label="\u8996\u89ba\u6a21\u5f0f (Preset)",
-                                choices=preset_choices,
-                                value=_DEFAULT_PRESET_NAME,
-                                scale=1,
-                            )
-                            # Gear plus a short word, so elders who do not know the icon still read \u300c\u8a2d\u5b9a\u300d.
-                            mode2_settings_btn = gr.Button(
-                                "\u2699 \u8a2d\u5b9a", size="sm", scale=0, min_width=72,
-                                elem_id="mode2-settings-toggle",
-                            )
-                        # Enhance and OCR action buttons in one row spanning the column (moved here from below
-                        # the image viewers; same objects, labels, variants and handlers).
+                        build_memory_panel(
+                            demo, active_controller.backend,
+                            [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status],
+                            clear_outputs=voice_outputs,
+                        )
+
+                    # Keep customization separate from asking a question.
+                    with gr.Accordion("\u7de8\u8f2f\u5feb\u901f\u67e5\u8a62", open=False, elem_id="quick-editor"):
+                        # Plain zh-TW hint: how ordering works and where the edit is kept.
+                        gr.Markdown(
+                            f"\u9078\u64c7\u8981\u986f\u793a\u7684\u7269\u54c1\uff0c\u6e05\u55ae\u6703\u4f9d\u9078\u53d6\u7684\u9806\u5e8f\u6392\u5217\uff08\u6700\u591a {MAX_QUICK_ITEMS} \u9805\uff09\u3002"
+                            "\u8981\u8abf\u6574\u9806\u5e8f\uff0c\u53ef\u5148\u79fb\u9664\u518d\u4f9d\u5e8f\u52a0\u56de\u3002"
+                            + ("\u8a2d\u5b9a\u6703\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002" if quick_items.persistent
+                               else "\u96e2\u7dda\u793a\u7bc4\u6a21\u5f0f\uff1a\u4fee\u6539\u53ea\u5728\u9019\u6b21\u958b\u555f\u7684\u7db2\u9801\u6709\u6548\u3002")
+                        )
+                        # Multiselect of the allowed labels; its value order is the quick-search list order.
+                        quick_editor = gr.Dropdown(
+                            label="\u5feb\u901f\u67e5\u8a62\u7684\u7269\u54c1",
+                            choices=list(quick_items.allowed),
+                            value=list(initial_quick),
+                            multiselect=True,
+                            max_choices=MAX_QUICK_ITEMS,
+                            interactive=True,
+                        )
                         with gr.Row():
-                            mode2_enhance_btn = gr.Button(
-                                "\u589e\u5f37\u5f71\u50cf",
-                                variant="primary",
-                            )
-                            mode2_ocr_btn = gr.Button(
-                                "\u8fa8\u8b58\u6587\u5b57 (OCR)",
-                                variant="secondary",
-                            )
-                        if voice_controls:
-                            # Keep the controls in this column on desktop and stacked above tuning on phones.
-                            gr.Markdown("**\u8a9e\u97f3\u63a7\u5236**\u3000\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u6216\u300c\u770b\u6e05\u695a\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002")
-                            command_audio = gr.Audio(
-                                label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
-                                interactive=True, elem_id="mode2-command",
-                            )
-                            command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4")
-                            command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False)
-                            command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=True, interactive=False)
-                    # Wider right column: the six Mode 2 tuning controls matching Preset fields, grouped in the
-                    # same two rows as before (moved only; objects, labels, ranges, defaults, handlers unchanged).
-                    # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
-                    # Hidden until the gear is pressed (user request 2026-12-15); voice commands still update
-                    # these controls while hidden, and the preset radio still resets them.
-                    with gr.Column(scale=3, min_width=320, visible=False,
-                                   elem_id="mode2-tuning") as mode2_tuning_column:
-                        with gr.Row():
-                            mode2_zoom = gr.Slider(
-                                label="\u653e\u5927\u500d\u7387",
-                                minimum=1.0,
-                                maximum=4.0,
-                                step=0.25,
-                                value=init_zoom,
-                            )
-                            mode2_clahe = gr.Slider(
-                                label="\u5c0d\u6bd4\u5ea6",
-                                minimum=0.5,
-                                maximum=8.0,
-                                step=0.5,
-                                value=init_clahe,
-                            )
-                            mode2_sharpen = gr.Slider(
-                                label="\u5b57\u9ad4\u92b3\u5229\u5316",
-                                minimum=0.0,
-                                maximum=3.0,
-                                step=0.25,
-                                value=init_sharpen,
-                            )
-                        with gr.Row():
-                            mode2_display = gr.Dropdown(
-                                label="\u986f\u793a\u6a21\u5f0f",
-                                choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
-                                value=init_display,
-                            )
-                            mode2_denoise = gr.Dropdown(
-                                label="\u53bb\u9664\u96dc\u8a0a",
-                                choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
-                                value=init_denoise,
-                            )
-                            mode2_blue_gain = gr.Slider(
-                                # Avoids the zh-TW word for "blue light", which elders link to eye damage.
-                                label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
-                                minimum=1.0,
-                                maximum=2.5,
-                                step=0.1,
-                                value=init_blue,
-                            )
+                            quick_save_btn = gr.Button("\u5132\u5b58", variant="primary")
+                            quick_reset_btn = gr.Button("\u6062\u5fa9\u9810\u8a2d")
+                        # One-line result of the last save or reset.
+                        quick_status = gr.Textbox(label="\u5feb\u901f\u67e5\u8a62\u72c0\u614b", interactive=False, lines=1)
 
-                # Let the user choose the moment that shows the desired text or object.
-                with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):
-                    # min_width (px): the clip and its controls wrap under each other on a narrow window.
-                    with gr.Row():
-                        clip = gr.Video(label="\u4e0a\u50b3\u77ed\u5f71\u7247", sources=["upload"], height=220,
-                                        min_width=280)
-                        with gr.Column(min_width=280):
-                            # Plain wording ("this computer", "personal data") as in the Mode 1 privacy notices.
-                            gr.Markdown("\u5f71\u7247\u53ea\u6703\u66ab\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002\u8acb\u52ff\u4e0a\u50b3\u4eba\u81c9\u6216\u500b\u4eba\u8cc7\u6599\u3002\u9078\u53d6\u6642\u9593\u5f8c\u64f7\u53d6\u4e00\u5f35\u5f71\u50cf\uff0c\u518d\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\u3002")
-                            seconds = gr.Slider(
-                                0, VIDEO_MAX_SECONDS, value=0, step=0.1, label="\u64f7\u53d6\u6642\u9593\uff08\u79d2\uff09",
-                            )
-                            grab = gr.Button("\u64f7\u53d6\u5f71\u50cf")
+            with gr.Tab(label="\u667a\u6167\u653e\u5927\u93e1", id="mode2") as magnifier:
+                # Prepare cached models on Gradio's worker while the user chooses an image.
+                # This private event never receives pixels or text and cannot trigger a read.
+                magnifier.select(
+                    fn=active_controller.prepare_mode2_ocr, inputs=[], outputs=[], api_visibility="private",
+                    trigger_mode="once", concurrency_limit=1, show_progress="hidden",
+                )
+                # A permanent safety banner stays above the source and the OCR controls.
+                gr.HTML(html_template="<h1>\u60f3\u770b\u6e05\u695a\u4ec0\u9ebc\uff1f</h1><p>\u4e0a\u50b3\u7167\u7247\u6216\u8f09\u5165\u793a\u7bc4\u85e5\u888b\uff0c\u518d\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\u3002</p>",
+                        elem_id="read-title", apply_default_css=False)
+                gr.Markdown(f"**\u7528\u85e5\u5b89\u5168\u63d0\u793a\uff1a{MEDICATION_DISCLAIMER}**", elem_id="medicine-note")
 
-                # Source image upload/handoff viewer (left) and the result block (right): both RGB numpy.
-                # min_width (px) on both columns: side by side on a PC, stacked (source, then result) on a
-                # narrow window.
+                # Source and actions precede results in DOM order, even without CSS or on a phone.
                 with gr.Row(elem_id="mode2-images"):
-                    with gr.Column(min_width=320):
+                    with gr.Column(min_width=320, elem_id="read-workspace"):
                         mode2_source_image = gr.Image(
                             label="\u539f\u59cb\u5f71\u50cf",
-                            type="numpy",
+                            type="numpy", elem_id="read-source", height=264, placeholder="\u9ede\u9019\u88e1\u4e0a\u50b3\u7167\u7247",
                             image_mode="RGB",
                         )
-                    # Result block (user request 2026-12-15): enhanced image, then the OCR read-out and the
-                    # status line directly under it, so both action buttons land on all three together. The
-                    # enhanced image is the first output of both button events, so scroll_to_output brings
-                    # the top of this block into view.
+                        # Keep the sample loader with the source, in its own row before the preset.
+                        with gr.Row(elem_id="mode2-sample-row"):
+                            # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
+                            mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
+
+                        if voice_controls:
+                            # The recorder stays visible even when the presets move into the desktop dock.
+                            with gr.Column(min_width=240, elem_id="read-voice"):
+                                command_audio = gr.Audio(
+                                    label="\u653e\u5927\u93e1\u8a9e\u97f3\u6307\u4ee4", sources=["microphone", "upload"], type="filepath",
+                                    show_label=False, interactive=True, elem_id="mode2-command", buttons=[],
+                                )
+                                # The recorder opens this native modal only after successful recognition.
+                                gr.HTML(html_template=(
+                                    '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u3002\u8a9e\u97f3\u6307\u4ee4\u53ea\u64ad\u5831\u64cd\u4f5c\u7d50\u679c\u3002'
+                                    '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button></p>'
+                                    '<dialog aria-labelledby="command-title" id="command-review">'
+                                    '<h2 id="command-title">\u8981\u57f7\u884c\u9019\u500b\u6307\u4ee4\u55ce\uff1f</h2></dialog>'
+                                ), js_on_load=recorder_js, elem_id="command-prompt", apply_default_css=False)
+                                with gr.Column(elem_id="command-confirm", min_width=0):
+                                    # Gradio owns the single editable transcript and both explicit decisions.
+                                    command_text = gr.Textbox(
+                                        label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=True, lines=1,
+                                        placeholder="\u4f8b\u5982\uff1a\u653e\u5927\u4e00\u9ede", elem_id="command-text",
+                                    )
+                                    with gr.Row(elem_id="command-actions"):
+                                        gr.Button("\u53d6\u6d88", elem_id="command-cancel", min_width=90)
+                                        command_button = gr.Button("\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4", variant="primary",
+                                                                   elem_id="command-run", min_width=145)
+                                # This separate player can only receive the allowlisted command reply below.
+                                gr.HTML(html_template=player_html.replace("\u67e5\u8a62\u7d50\u679c", "\u64cd\u4f5c\u7d50\u679c").replace(
+                                    "data-answer-play", "data-command-play",
+                                ), elem_id="command-heading", apply_default_css=False)
+                                command_status = gr.Textbox(label="\u8a9e\u97f3\u6307\u4ee4\u72c0\u614b", interactive=False,
+                                                            show_label=False, placeholder=" ", elem_id="command-status",
+                                                            elem_classes="empty-status")
+                                command_reply = gr.Audio(label="\u8a9e\u97f3\u64cd\u4f5c\u78ba\u8a8d", autoplay=False, interactive=False,
+                                                         visible="hidden", elem_id="read-reply")
+                                command_reply.change(
+                                    fn=None, inputs=[command_reply], api_visibility="private",
+                                    js=player_js.replace("data-answer-play", "data-command-play"),
+                                    show_progress="hidden",
+                                )
+
+                        # The preset row moves into the desktop dock. The arrow reuses these same controls.
+                        with gr.Row(elem_id="mode2-settings"):
+                            gr.HTML(html_template=(
+                                '<h2 id="tuning-title">\u5f71\u50cf\u8a2d\u5b9a</h2>'
+                                '<button type="button" data-tuning-close>\u5b8c\u6210</button>'
+                            ), elem_id="tuning-heading", apply_default_css=False)
+                            # Scroll only the settings, leaving the heading and Done button in their
+                            # own row. A moving slider cannot slide behind the header or steal its clicks.
+                            with gr.Column(min_width=240, elem_id="mode2-settings-body"):
+                                # The adjacent gear reveals the six detailed settings in either view.
+                                with gr.Column(scale=1, min_width=240, elem_id="mode2-preset-column"):
+                                    # Preset radio with a small settings button at its right end (user request 2026-12-15:
+                                    # the detailed settings live behind a gear beside the presets, hidden until opened).
+                                    with gr.Row(elem_id="mode2-preset-row"):
+                                        mode2_preset_radio = gr.Radio(
+                                            # The old zh-TW word read as "default" in Taiwan; this names the vision profile.
+                                            label="\u8996\u89ba\u6a21\u5f0f (Preset)",
+                                            choices=preset_choices,
+                                            value=_DEFAULT_PRESET_NAME,
+                                            scale=1,
+                                        )
+                                        # Reserve one touch target beside the presets in both the inline and popup views.
+                                        # tuning.js supplies the action name and the expanded state for assistive technology.
+                                        gr.Button(
+                                            "\u2699", size="sm", scale=0, min_width=48,
+                                            elem_id="mode2-settings-toggle",
+                                        )
+                                # The gear opens six optional settings below the presets, in the same order as the voice controls.
+                                # Labels are plain zh-TW without the internal parameter names (Gemini zh-TW review 5.3).
+                                # Keep the controls mounted so voice and preset changes also reach a collapsed panel.
+                                # The arrow shows the presets first. Only the gear expands these additional controls.
+                                with gr.Column(scale=3, min_width=320, elem_id="mode2-tuning"):
+                                    # A single vertical form gives every effect and explanation the full column width.
+                                    gr.Markdown("**\u600e\u9ebc\u8abf\u6574\uff1f** \u4e00\u6b21\u8abf\u4e00\u9805\uff0c\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\uff0c\u518d\u554f\u9577\u8f29\u6709\u6c92\u6709\u66f4\u597d\u8b80\u3002")
+                                    mode2_zoom = gr.Slider(
+                                        label="\u653e\u5927\u500d\u7387",
+                                        info="\u5b57\u592a\u5c0f\u5c31\u8abf\u9ad8\uff0c\u756b\u9762\u6703\u653e\u5927\u4e2d\u592e\u3002\u770b\u4e0d\u5230\u56db\u5468\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=1.0,
+                                        maximum=4.0,
+                                        step=0.25,
+                                        value=init_zoom,
+                                    )
+                                    mode2_clahe = gr.Slider(
+                                        label="\u5c0d\u6bd4\u5ea6",
+                                        info="\u5b57\u592a\u6de1\u5c31\u8abf\u9ad8\uff0c\u8b93\u6df1\u6dfa\u66f4\u5206\u660e\u3002\u80cc\u666f\u592a\u523a\u773c\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=0.5,
+                                        maximum=8.0,
+                                        step=0.5,
+                                        value=init_clahe,
+                                    )
+                                    mode2_sharpen = gr.Slider(
+                                        label="\u5b57\u9ad4\u92b3\u5229\u5316",
+                                        info="\u5b57\u908a\u6a21\u7cca\u5c31\u8abf\u9ad8\u3002\u5b57\u65c1\u51fa\u73fe\u767d\u908a\u6642\uff0c\u8acb\u8abf\u4f4e\u3002",
+                                        minimum=0.0,
+                                        maximum=3.0,
+                                        step=0.25,
+                                        value=init_sharpen,
+                                    )
+                                    mode2_display = gr.Dropdown(
+                                        label="\u986f\u793a\u6a21\u5f0f",
+                                        info="\u770b\u7167\u7247\u9078\u300c\u4e00\u822c\u300d\u3002\u767d\u5e95\u523a\u773c\u53ef\u8a66\u300c\u9ed1\u5e95\u9ec3\u5b57\u300d\uff0c\u756b\u9762\u504f\u9ec3\u53ef\u8a66\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u3002",
+                                        choices=[(_DISPLAY_LABELS[key], key) for key in DISPLAY_MODES],
+                                        value=init_display,
+                                    )
+                                    mode2_denoise = gr.Dropdown(
+                                        label="\u53bb\u9664\u96dc\u8a0a",
+                                        info="\u6709\u5c0f\u9ed1\u9ede\u53ef\u9078\u300c\u53bb\u9846\u7c92\u96dc\u9ede\u300d\u3002\u60f3\u4fdd\u7559\u7b46\u756b\u5c31\u8a66\u300c\u67d4\u5316\u4e26\u4fdd\u7559\u5b57\u908a\u300d\u3002",
+                                        choices=[(_DENOISE_LABELS[key], key) for key in DENOISE_METHODS],
+                                        value=init_denoise,
+                                    )
+                                    mode2_blue_gain = gr.Slider(
+                                        # Avoids the zh-TW word for "blue light", which elders link to eye damage.
+                                        label="\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
+                                        info="\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548\u3002\u504f\u9ec3\u5c31\u8abf\u9ad8\uff0c\u504f\u85cd\u5c31\u8abf\u4f4e\u3002",
+                                        minimum=1.0,
+                                        maximum=2.5,
+                                        step=0.1,
+                                        value=init_blue,
+                                    )
+
+                        # The dock stays outside the scrollable settings sheet. Its buttons remain available
+                        # while fine-tuning, and all three disappear automatically when switching tabs.
+                        with gr.Row(elem_id="read-actions"):
+                            mode2_enhance_btn = gr.Button("\u589e\u5f37\u5f71\u50cf", variant="primary")
+                            mode2_ocr_btn = gr.Button("\u8fa8\u8b58\u6587\u5b57 (OCR)", variant="secondary")
+                            gr.HTML(
+                                html_template=(
+                                    '<button type="button" aria-controls="mode2-settings" aria-expanded="false" '
+                                    'aria-label="\u5c55\u958b\u5f71\u50cf\u8a2d\u5b9a" title="\u5f71\u50cf\u8a2d\u5b9a">'
+                                    '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg>'
+                                    '</button>'
+                                ),
+                                js_on_load=(_ASSETS / "tuning.js").read_text(encoding="utf-8"),
+                                elem_id="tuning-arrow", min_width=0, scale=0, apply_default_css=False,
+                            )
+
+                        # Let the user choose the moment that shows the desired text or object.
+                        with gr.Accordion("\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf", open=False):
+                            # min_width (px): the clip and its controls wrap under each other on a narrow window.
+                            with gr.Row():
+                                clip = gr.Video(label="\u4e0a\u50b3\u77ed\u5f71\u7247", sources=["upload"], height=220,
+                                                min_width=280)
+                                with gr.Column(min_width=280):
+                                    # Plain wording ("this computer", "personal data") as in the Mode 1 privacy notices.
+                                    gr.Markdown("\u5f71\u7247\u53ea\u6703\u66ab\u5b58\u5728\u9019\u53f0\u96fb\u8166\u3002\u8acb\u52ff\u4e0a\u50b3\u4eba\u81c9\u6216\u500b\u4eba\u8cc7\u6599\u3002\u9078\u53d6\u6642\u9593\u5f8c\u64f7\u53d6\u4e00\u5f35\u5f71\u50cf\uff0c\u518d\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\u3002")
+                                    seconds = gr.Slider(
+                                        0, VIDEO_MAX_SECONDS, value=0, step=0.1, label="\u64f7\u53d6\u6642\u9593\uff08\u79d2\uff09",
+                                    )
+                                    grab = gr.Button("\u64f7\u53d6\u5f71\u50cf")
+
+                    # The viewer comes first. Each action navigates to its own result after rendering.
                     with gr.Column(min_width=320, elem_id="mode2-result"):
                         # Keep the downloadable output at full resolution. Browser zoom changes
                         # only its display, independently of the pipeline's crop/zoom setting.
                         with gr.Column(elem_id="mode2-viewer"):
+                            # A real focus target exists before inference starts, even on the first request.
+                            gr.HTML(html_template='<p role="status" tabindex="-1"></p>',
+                                    elem_id="read-progress", apply_default_css=False)
                             mode2_enhanced_image = gr.Image(
                                 label="\u589e\u5f37\u5f8c\u5f71\u50cf",
                                 type="numpy",
                                 image_mode="RGB",
                                 interactive=False,
-                                elem_id="mode2-enhanced",
+                                elem_id="mode2-enhanced", height=380, buttons=["fullscreen", "download"],
                             )
                             # Accessible controls also support users without a wheel or trackpad.
                             gr.HTML(
@@ -543,27 +636,61 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                                 ),
                                 css_template="""
                                     .zoom-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-                                    .zoom-tools button { border:1px solid var(--border-color-primary);
-                                        border-radius:8px; min-width:40px; min-height:40px; padding:0 10px;
-                                        background:var(--button-secondary-background-fill); cursor:pointer }
-                                    .zoom-tools button:disabled { opacity:0.45; cursor:default }
+                                    .zoom-tools button { border:0; border-radius:12px;
+                                        min-width:48px; min-height:48px; padding:0 10px;
+                                        color:var(--on-solid); background:var(--solid); cursor:pointer }
+                                    .zoom-tools button:disabled { opacity:1; color:var(--muted);
+                                        background:var(--soft); cursor:default }
                                     .zoom-tools output { min-width:5ch; text-align:center; font-variant-numeric:tabular-nums }
-                                    .zoom-tools span { font-size:14px; color:var(--body-text-color-subdued) }
+                                    .zoom-tools span { font-size:var(--note); color:var(--body-text-color-subdued) }
                                 """,
                                 js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
                             )
 
-                        # OCR read-out box (always includes MEDICATION_DISCLAIMER when populated) and status box.
-                        mode2_ocr_output = gr.Textbox(
-                            label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
-                            interactive=False,
-                            lines=4,
-                        )
-                        mode2_status = gr.Textbox(
-                            label="\u72c0\u614b",
-                            interactive=False,
-                            lines=1,
-                        )
+                        # OCR stays a read-only textbox, separate from command replies and autoplay.
+                        # Only an explicit press can start the local browser reader. No Gradio event
+                        # sends recognized text back to a speech endpoint or creates cached audio.
+                        with gr.Column(min_width=0, elem_id="read-ocr"):
+                            mode2_ocr_output = gr.Textbox(
+                                label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
+                                interactive=False,
+                                lines=4, placeholder=" ", elem_classes="empty-status", elem_id="read-text",
+                            )
+                            if voice_controls:
+                                gr.HTML(
+                                    html_template=(
+                                        '<button type="button" aria-pressed="false" aria-controls="read-text" '
+                                        'aria-label="\u64ad\u653e\u8fa8\u8b58\u7d50\u679c" title="\u64ad\u653e\u8fa8\u8b58\u7d50\u679c">'
+                                        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+                                        '<path d="M3 9h4l5-4v14l-5-4H3z"/>'
+                                        '<path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>'
+                                        '<path class="stop" d="M16 9h6v6h-6z"/></svg></button>'
+                                        '<p role="status" hidden></p>'
+                                    ),
+                                    js_on_load=(_ASSETS / "ocr-reader.js").read_text(encoding="utf-8").replace(
+                                        '"__NOTICE__"', json.dumps(MEDICATION_DISCLAIMER, ensure_ascii=False)
+                                    ),
+                                    elem_id="ocr-reader", apply_default_css=False,
+                                )
+                        # Keep routine status compact and the actual message mounted. This lets the
+                        # client reveal missing-image guidance or a failure before moving focus.
+                        with gr.Column(min_width=0, elem_id="read-status-panel"):
+                            gr.HTML(
+                                html_template=(
+                                    '<button type="button" aria-controls="read-status" aria-expanded="false">'
+                                    '\u72c0\u614b<span aria-hidden="true"></span></button>'
+                                ),
+                                js_on_load=(
+                                    'const button = element.querySelector("button");'
+                                    'button.addEventListener("click", () => button.setAttribute("aria-expanded",'
+                                    ' String(button.getAttribute("aria-expanded") !== "true")));'
+                                ),
+                                elem_id="read-status-toggle", apply_default_css=False,
+                            )
+                            mode2_status = gr.Textbox(
+                                label="\u72c0\u614b", show_label=False, interactive=False,
+                                lines=1, placeholder=" ", elem_classes="empty-status", elem_id="read-status",
+                            )
 
         # -----------------------------------------------------------------------------------------------
         # Event handler callbacks (all RGB <-> BGR conversions happen strictly at this boundary).
@@ -581,33 +708,47 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             rgb_annotated: np.ndarray | None = (
                 bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
             )
-            return (answer.answer_text, rgb_annotated, answer, "")
+            return (answer.display_text, rgb_annotated, answer, "")
 
-        def _on_voice_ask(question: str, audio_filepath: str | None) -> tuple:
+        def _recognize_question(audio_filepath: str, *, magnifier: bool = False) -> tuple[str, str]:
+            """Return speech and a short recovery hint without logging a file path or transcript."""
+            try:
+                transcribe = transcribe_command if magnifier else active_controller.backend.transcribe_audio
+                words = transcribe(audio_filepath).text.strip()
+            except (OSError, ImportError, RuntimeError, ValueError) as exc:
+                _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
+                return "", "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\uff0c\u8acb\u518d\u8a66\u4e00\u6b21\u6216\u8f38\u5165\u7269\u54c1\u540d\u7a31\u3002"
+            return words, "" if words else "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
+
+        def _on_voice_input(audio_filepath: str | None) -> tuple:
+            """Transcribe a finished recording or opted-in upload once, without running a lookup."""
+            if not audio_filepath:
+                return gr.skip(), gr.skip(), "", ""
+            words, error = _recognize_question(audio_filepath)
+            # Clear the audio component to restore the one-tap recorder. Keep prior text on failure.
+            return (words or gr.skip(), None, words, error)
+
+        def _on_voice_ask(question: str, audio_filepath: str | None, prepared: str = "") -> tuple:
             """Make one spoken lookup and keep textual results available if synthesis fails.
 
             Returns the four text-query outputs (answer, RGB image, answer state, handoff status) followed by
             the three voice outputs (transcript, ``(rate, int16 samples)`` audio or None, voice status).
             Failures are logged by exception class only: no transcript, room name or file path (PR #3 review).
             """
-            spoken = ""  # Recognized text; stays "" for typed questions.
-            # Stage 1: speech recognition, only when the text box is empty and a recording exists.
+            # Browser recordings have already been transcribed. Never substitute stale text after an edit.
+            spoken = prepared if prepared and question == prepared else ""
+            # Direct API clients may still submit an audio file with an empty text field.
             if not (question or "").strip() and audio_filepath:
-                try:
-                    spoken = active_controller.backend.transcribe_audio(audio_filepath).text
-                except (OSError, ImportError, RuntimeError, ValueError) as exc:
-                    _LOGGER.warning("Voice transcription failed (%s)", type(exc).__name__)
-                    # "Speech recognition failed. Check the local Whisper model or type the question."
-                    return "", None, None, "", "", None, "\u8a9e\u97f3\u8fa8\u8b58\u5931\u6557\u3002\u8acb\u6aa2\u67e5\u672c\u6a5f Whisper \u6a21\u578b\u6216\u6539\u7528\u6587\u5b57\u67e5\u8a62\u3002"
-                if not spoken:
-                    # "No speech recognized, please record again."
-                    return "", None, None, "", "", None, "\u6c92\u6709\u8fa8\u8b58\u5230\u8a9e\u97f3\uff0c\u8acb\u91cd\u65b0\u9304\u97f3\u3002"
+                spoken, error = _recognize_question(audio_filepath)
+                if error:
+                    return "", None, None, "", "", None, error
 
             # Stage 2: lookup. Same result state as text queries so the boxed image still opens in Mode 2.
             response = _on_ask_mode1(spoken or question, None)
-            # Stage 3: speech synthesis of the answer text; the text and photo stay if it fails.
+            # Stage 3: speak only the summary. The original dated description stays on screen.
+            # Do not derive speech from visible text, OCR, medicine instructions or optional visual detail.
             try:
-                audio = synthesize_audio(response[0])
+                audio = synthesize_audio(response[2].spoken_text)
             except (OSError, RuntimeError, ValueError, wave.Error, EOFError) as exc:
                 _LOGGER.warning("Voice answer synthesis failed (%s)", type(exc).__name__)
                 # "Cannot play the spoken answer, check the local speech engine."
@@ -617,9 +758,8 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
         def _on_quick_pick(item_name: str | None) -> tuple:
             """Ask for the item picked in the quick-search list, exactly as the old quick buttons did.
 
-            Returns (question text, answer text, RGB image or None, answer state, handoff status, one None per
-            voice output so the previous transcript and playback are cleared, then a list update clearing the
-            selection so the same item can be picked again).
+            Return the same search outputs as the typed path. Replace the prior recording's answer
+            with the new result and clear the selection so the same item can be picked again.
             """
             if not item_name:
                 # Nothing picked (selection cleared): leave every output as it is.
@@ -627,12 +767,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
             if item_name not in quick_items.allowed:
                 # Only labels the search understands can be asked; anything else is a tampered request.
                 raise gr.Error("\u8acb\u5f9e\u6e05\u55ae\u4e2d\u9078\u64c7\u7269\u54c1\u3002")
-            answer: Mode1Answer = active_controller.ask_mode1(item_name)
-            rgb_annotated: np.ndarray | None = (
-                bgr_to_rgb(answer.annotated_bgr) if answer.annotated_bgr is not None else None
-            )
-            return (item_name, answer.answer_text, rgb_annotated, answer, "", *(None for _ in voice_outputs),
-                    gr.update(value=None))
+            return (item_name, *query_handler(item_name, None), gr.update(value=None))
 
         def _quick_view(items: tuple[str, ...] | list[str]) -> tuple:
             """Return (state list, quick-search list update, editor value) for a quick-search list."""
@@ -707,9 +842,9 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     denoise=denoise,
                     blue_gain=float(blue_gain),
                 )
-            except (KeyError, TypeError, ValueError):
-                # Keep the exception text in the server log; the browser gets a fixed zh-TW hint.
-                _LOGGER.exception("Mode 1 -> Mode 2 handoff failed")
+            except (KeyError, TypeError, ValueError) as exc:
+                # The message may reveal a local path. A class and the operation identify the failure.
+                _LOGGER.warning("Mode 1 -> Mode 2 handoff failed (%s)", type(exc).__name__)
                 err_msg: str = "\u7121\u6cd5\u8f49\u5165\u667a\u6167\u653e\u5927\u93e1\uff0c\u8acb\u91cd\u65b0\u67e5\u8a62\u5f8c\u518d\u8a66\u3002"
                 return (gr.update(), None, None, "", err_msg, err_msg)
 
@@ -794,9 +929,9 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                     f"\u5df2\u5b8c\u6210\u6587\u5b57\u8fa8\u8b58\uff08{label}\uff09\u3002" if run_ocr else f"\u5df2\u5b8c\u6210\u5f71\u50cf\u589e\u5f37\uff08{label}\uff09\u3002"
                 )
                 return (enhanced_rgb, ocr_display, status_text)
-            except (KeyError, TypeError, ValueError, RuntimeError):
-                # Keep the exception text in the server log; the browser gets a fixed zh-TW hint.
-                _LOGGER.exception("Mode 2 enhancement failed")
+            except (KeyError, TypeError, ValueError, RuntimeError, OSError, ImportError) as exc:
+                # Native OCR loader failures may contain local paths. Never log OCR text or those paths.
+                _LOGGER.warning("Mode 2 enhancement failed (%s)", type(exc).__name__)
                 return (None, "", "\u5f71\u50cf\u8655\u7406\u5931\u6557\uff0c\u8acb\u78ba\u8a8d\u5f71\u50cf\u6216\u8a2d\u5b9a\u5f8c\u518d\u8a66\u3002")
 
         def _on_enhance_mode2(
@@ -851,31 +986,82 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
 
         query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
         query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
-        mode1_ask_btn.click(
-            fn=query_handler,
-            inputs=[mode1_question, mode1_audio],
-            outputs=query_outputs,
-        )
-        mode1_question.submit(
-            fn=query_handler,
-            inputs=[mode1_question, mode1_audio],
-            outputs=query_outputs,
-        )
-        # .input fires only on a user pick (not when the handler clears the selection). Private: no API name.
-        quick_pick.input(
-            fn=_on_quick_pick,
-            inputs=[quick_pick],
-            outputs=[
-                mode1_question,
-                mode1_answer_box,
-                mode1_image,
-                last_answer_state,
-                mode1_handoff_status,
-                *voice_outputs,
-                quick_pick,
-            ],
-            api_visibility="private",
-        )
+        query_inputs = [mode1_question, mode1_audio]
+
+        def bind_recorder(audio, handler, outputs, region: str) -> None:
+            """Transcribe only user input and restore the same button on success or failure."""
+            recognition = audio.input(
+                fn=handler, inputs=[audio], outputs=outputs,
+                js="""(file) => {
+                    if (file) document.querySelector("#REGION").dispatchEvent(new Event("speech-start"));
+                    return [file];
+                }""".replace("REGION", region), trigger_mode="once", show_progress="hidden", api_visibility="private",
+            )
+            # An empty input or failed request cannot reopen the previous command for confirmation.
+            # The transcript stays inside the page. Only the magnifier needs it to open a review dialog.
+            review = region == "read-voice"
+            recognition.success(
+                fn=None, inputs=[outputs[0]] if review else [], js="""(words) => {
+                    document.querySelector("#REGION").dispatchEvent(new CustomEvent("speech-end", {detail: words}));
+                    return [];
+                }""".replace("REGION", region), show_progress="hidden", api_visibility="private",
+            )
+            recognition.failure(
+                fn=None, js="""() => {
+                    document.querySelector("#REGION").dispatchEvent(new Event("speech-end"));
+                    return [];
+                }""".replace("REGION", region), show_progress="hidden", api_visibility="private",
+            )
+
+        if voice_outputs and audio_enabled:
+            # Listen to user input, not programmatic clears. Keep late ASR responses from overwriting edits
+            # by disabling the search form only while a recording is being processed.
+            query_inputs.append(prepared_speech)
+            bind_recorder(mode1_audio, _on_voice_input,
+                          [mode1_question, mode1_audio, prepared_speech, speech_hint], "find-hero")
+        # All trigger types use the same fold and result behavior. The JS returns the original
+        # values unchanged. The completion event runs on error too, so the pending notice clears.
+        start_query = """(...args) => {
+            document.querySelector("#find-hero").dispatchEvent(new Event("find-start"));
+            return args;
+        }"""
+        finish_query = """() => {
+            requestAnimationFrame(() => document.querySelector("#find-hero").dispatchEvent(new Event("find-finish")));
+            return [];
+        }"""
+        for submit in (mode1_ask_btn.click, mode1_question.submit):
+            submit(
+                fn=query_handler, inputs=query_inputs, outputs=query_outputs,
+                js=start_query, trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish_query, api_visibility="private", show_progress="hidden")
+        # Gradio sends an empty input when the quick list loses focus, but its select event
+        # misses keyboard choices. Use input and guard both hooks. A dismissal must neither
+        # fold the form nor finish a separate search that just started from the submit button.
+        start_pick = """(...args) => {
+            if (!args[0]) return args;
+            const card = document.querySelector("#find-hero");
+            // A pointer selection can also emit an input on blur before the request finishes.
+            if (card.dataset.quickPending) return args;
+            card.dataset.quickPending = "yes";
+            card.dispatchEvent(new Event("find-start"));
+            return args;
+        }"""
+        finish_pick = """() => {
+            const card = document.querySelector("#find-hero");
+            if (!card.dataset.quickPending) return [];
+            delete card.dataset.quickPending;
+            requestAnimationFrame(() => card.dispatchEvent(new Event("find-finish")));
+            return [];
+        }"""
+        pick_outputs = [mode1_question, *query_outputs, quick_pick]
+        for select, source in [(quick_pick.input, quick_pick), *((button.click, state) for button, state in examples)]:
+            # Demo example buttons pass a server-side State, so only the dropdown can test its value here.
+            is_picker = source is quick_pick
+            select(
+                fn=_on_quick_pick, inputs=[source], outputs=pick_outputs, api_visibility="private",
+                js=start_pick if is_picker else start_query, trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish_pick if is_picker else finish_query, api_visibility="private", show_progress="hidden")
+
         # Outputs shared by the editor actions: state, the quick-search list, the editor value.
         quick_view_outputs = [quick_items_state, quick_pick, quick_editor]
         quick_save_btn.click(
@@ -934,18 +1120,7 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 inputs=[mode2_source_image],
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
             )
-        # Gear button: show or hide the detailed settings. Per-browser state (bool, starts hidden), toggled on
-        # each press; the column update carries only visibility, so the control values are untouched.
-        settings_shown = gr.State(value=False)
-
-        def _on_settings_toggle(shown: bool) -> tuple:
-            """Flip the settings panel: returns (new shown flag, visibility update for the tuning column)."""
-            return (not shown, gr.update(visible=not shown))
-
-        mode2_settings_btn.click(
-            fn=_on_settings_toggle, inputs=[settings_shown], outputs=[settings_shown, mode2_tuning_column],
-            api_visibility="private", show_progress="hidden",
-        )
+        # Opening the inline gear or floating panel is local to the page (assets/tuning.js).
         # Only manual selections need a reset. Voice preset commands return all six values together.
         mode2_preset_radio.input(
             fn=_on_preset_change,
@@ -975,24 +1150,27 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
 
             from findsee.voice.mode2_commands import HELP, apply_command, parse_command
 
-            def _on_magnifier_command(path, source, preset, zoom, contrast, sharpen, display, denoise, gain):
+            def _on_command_input(path: str | None) -> tuple:
+                """Stage an editable command and clear any previous confirmation. Never execute or speak here."""
+                if not path:
+                    return gr.skip(), gr.skip(), gr.skip(), gr.skip()
+                words, error = _recognize_question(path, magnifier=True)
+                return words, None, error, None
+
+            bind_recorder(command_audio, _on_command_input,
+                          [command_text, command_audio, command_status, command_reply], "read-voice")
+
+            def _on_magnifier_command(text, source, preset, zoom, contrast, sharpen, display, denoise, gain):
                 """Apply one command and speak only allowlisted feedback. Never read OCR or medicine text aloud.
 
                 The output dictionary leaves unrelated controls untouched. No OCR textbox, result status or
                 transcript is a speech input, and enhancement always uses the no-OCR callback.
                 """
                 updates = {}  # Gradio skips outputs absent from this mapping, including unrelated image state.
-                try:
-                    # Decode once. An empty input or an unknown utterance gets the same fixed spoken help.
-                    command = parse_command(transcribe_command(path).text) if path else None
-                except (OSError, ImportError, RuntimeError, ValueError) as exc:
-                    _LOGGER.warning("Magnifier transcription failed (%s)", type(exc).__name__)
-                    command = None
-                    reply = "\u7121\u6cd5\u8fa8\u8b58\u8a9e\u97f3\uff0c\u8acb\u6aa2\u67e5\u97f3\u6a94\u6216\u672c\u6a5f\u8a9e\u97f3\u6a21\u578b\u3002"
-                else:
-                    reply = HELP
+                # Only the allowlisted operation can determine the spoken response. Raw text is never echoed.
+                command = parse_command(text) if text else None
+                reply = HELP
                 if command is not None:
-                    updates[command_audio] = None  # Ready for the next recording after a recognized operation.
                     if command.action == "sample":
                         # Clear any previous OCR and preview exactly as the manual sample button does.
                         image, _, _, status = _on_load_sample()
@@ -1029,31 +1207,30 @@ def build_app(controller: AppController | None = None) -> gr.Blocks:
                 updates[command_status] = reply
                 return updates
 
-            # Keep this UI-only listener private. Neither raw OCR nor the result status is an input.
+            # Only an explicit confirmation executes a command. Editing text or committing an IME
+            # suggestion with Enter cannot trigger an operation. Close the review before running it.
             command_button.click(
-                fn=_on_magnifier_command, inputs=[command_audio, *mode2_inputs],
-                outputs=[command_status, command_reply, command_audio, *mode2_inputs,
+                fn=_on_magnifier_command, inputs=[command_text, *mode2_inputs],
+                outputs=[command_status, command_reply, *mode2_inputs,
                          mode2_enhanced_image, mode2_ocr_output, mode2_status],
+                js="""(...values) => {
+                    document.querySelector("#command-review")?.close();
+                    return values;
+                }""",
                 api_visibility="private", trigger_mode="once", show_progress="minimal",
             )
 
-        # The action buttons now sit at the top of the tab, far from the results: scroll_to_output=True asks
-        # the browser to scroll to the event's result when it finishes (user request 2026-12-15). Gradio is
-        # expected to scroll to the event's first output - the enhanced image for both buttons (outputs kept
-        # as they were), which is the top of the #mode2-result block holding the OCR text and status right
-        # under it (not yet confirmed in a browser).
-        mode2_enhance_btn.click(
-            fn=_on_enhance_mode2,
-            inputs=mode2_inputs,
-            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
-            scroll_to_output=True,
-        )
-        mode2_ocr_btn.click(
-            fn=_on_ocr_mode2,
-            inputs=mode2_inputs,
-            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
-            scroll_to_output=True,
-        )
+        # Move to the pending result immediately. Finish at the viewer, OCR text or status, preserving
+        # the server output order. Nothing in these client callbacks forwards OCR or medicine text.
+        begin = (_ASSETS / "start-result.js").read_text(encoding="utf-8")
+        finish = (_ASSETS / "show-result.js").read_text(encoding="utf-8")
+        for button, task, handler in ((mode2_enhance_btn, "image", _on_enhance_mode2),
+                                      (mode2_ocr_btn, "ocr", _on_ocr_mode2)):
+            button.click(
+                fn=handler, inputs=mode2_inputs,
+                outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+                js=begin.replace("__TASK__", task), trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish, api_visibility="private", show_progress="hidden")
 
     return demo
 
@@ -1063,7 +1240,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     Returns:
         Configured ``argparse.ArgumentParser`` supporting ``--host``, ``--port``, ``--share``,
-        ``--mode1``, ``--voice`` and ``--no-launch``.
+        ``--mode1``, ``--device``, ``--voice`` and ``--no-launch``.
     """
     parser = argparse.ArgumentParser(
         prog="findsee.app",
@@ -1086,6 +1263,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # Temporary team demo default (user decision 2026-12-13). Direct builders stay offline.
     parser.add_argument("--mode1", choices=("demo", "local"), default="local",
                         help="Local photo/video detection (default) or offline examples without weights (demo)")
+    # Each local engine checks its own CUDA runtime. CPU is still available as an explicit override.
+    parser.add_argument("--device", choices=("cpu", "auto", "cuda"), default="auto",
+                        help="Local detector: prefer CUDA with CPU fallback (default), force cpu, or require cuda. "
+                             "Both GPU options let speech and OCR choose their own supported device.")
     # Medium is an opt-in CPU tradeoff. The demo backend never loads either model.
     parser.add_argument("--mode1-model", choices=("small", "medium"), default="small",
                         help="YOLO-World size for local Mode 1 (default: small)")
@@ -1144,9 +1325,13 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
     # Never silently ignore an explicit voice request or expose recordings through a public interface.
     if voice_mode == "on" and (requested != "local" or args.host not in _LOOPBACK_HOSTS):
         parser.error("--voice requires --mode1 local and a loopback host")
-    if voice_mode == "auto" and requested == "demo":
-        # Report the effective option: the offline demo never records or transcribes speech.
-        print("Voice requested=auto effective=off (offline demo)", flush=True)
+    # Keep the CLI summary visible without enabling INFO noise from Gradio or model libraries.
+    logging.basicConfig(format="%(message)s")  # Respect any handlers already configured by the caller.
+    _LOGGER.setLevel(logging.INFO)
+    # Only local construction knows the detector settings. Demo and injected backends supply their own.
+    detector_summary = ""
+    reason = "offline demo" if requested == "demo" and voice_mode == "auto" else None
+    use_voice = False  # A local voice backend is selected only after the availability checks below.
     if requested == "local":
         if args.mode1_ranking == "fused" and args.mode1_rescue == "off":
             parser.error("--mode1-ranking fused requires --mode1-rescue on")
@@ -1158,8 +1343,12 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         prompts = args.mode1_prompts or ("synonyms" if ranking == "fused" else "single")
         if args.share:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
-        from findsee.mode1.detect import Detector
+        from findsee.accelerator import enable_local_cuda
+        from findsee.mode1.detect import CudaUnavailableError, Detector
         from findsee.mode1.memory import MemoryStore
+
+        if argv is None:  # Only CLI entry points may alter the importing process's package search path.
+            enable_local_cuda(args.device)
 
         # Preflight both weights before opening the store. Never substitute demo answers on failure.
         # Missing weights are downloaded once on the first start (SHA-256 verified, findsee.mode1.weights;
@@ -1168,17 +1357,28 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
             # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
             detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on",
                                 medium=args.mode1_model == "medium", fused=ranking == "fused",
-                                synonyms=prompts == "synonyms")
-            print(f"Mode 1 ranking {ranking}", flush=True)
-            print(f"Mode 1 prompts {prompts}", flush=True)  # Effective prompt set.
-            print(f"Mode 1 YOLO-World {args.mode1_model}", flush=True)
-            print(f"Mode 1 CLIP rescue {args.mode1_rescue}", flush=True)  # Effective option, as requested.
+                                synonyms=prompts == "synonyms", device=args.device)
+        except CudaUnavailableError as exc:
+            # The CUDA preflight reports an actionable, path-free diagnostic before loading weights.
+            parser.error(str(exc))
         except (FileNotFoundError, ImportError) as exc:
-            parser.error(f"Mode 1 requested=local effective=unavailable: {ascii(str(exc))}. "
+            # Mention only the expected public model names, never a path from an exception message.
+            from findsee.mode1.weights import MEDIUM_WORLD, WEIGHT_FILES
+
+            model = MEDIUM_WORLD if args.mode1_model == "medium" else WEIGHT_FILES[0]
+            parser.error(f"Mode 1 requested=local effective=unavailable: {type(exc).__name__}. "
+                         f"Check {model.relative} and {WEIGHT_FILES[1].relative}. "
+                         "Run python scripts/fetch_mode1_weights.py --check. "
                          "Use --mode1 demo to run without weights.")
-        # Reuse the same detector settings and store for typed and spoken searches.
-        backend_type = LocalBackend
-        use_voice = False  # Effective voice state for the local backend.
+        # Record resolved options together so defaults and overrides describe the same detector.
+        detector_summary = (f" | YOLO-World={args.mode1_model} ranking={ranking}"
+                            f" prompts={prompts} CLIP-rescue={args.mode1_rescue}")
+        if args.device != "cpu":
+            detector_summary += f" device={args.device}->{detector.device}"
+            if detector.device_reason:
+                detector_summary += f" ({detector.device_reason})"
+        # A working torch GPU does not imply GPU support in Paddle or CTranslate2.
+        auxiliary_device = "cpu" if args.device == "cpu" else "auto"
         if voice_mode != "off":
             # Why voice cannot run here (ASCII, for the console), or None when it can.
             reason = None if args.host in _LOOPBACK_HOSTS else "host is not loopback"
@@ -1186,16 +1386,13 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
             if reason and voice_mode == "on":
                 parser.error(f"Voice requested=on effective=unavailable: {reason}")
             use_voice = reason is None
-            # Requested and effective options, as for the Mode 1 settings above (CLAUDE.md rule 5.8).
-            print(f"Voice requested={voice_mode} effective={'on' if use_voice else 'off'}"
-                  + (f" ({reason})" if reason else ""), flush=True)
-        else:
-            print("Voice requested=off effective=off", flush=True)
         if use_voice:
             from findsee.voice.backend import VoiceBackend  # Optional engines load on first use.
 
-            backend_type = VoiceBackend
-        controller = AppController(backend=backend_type(MemoryStore(), detector=detector))
+            backend = VoiceBackend(MemoryStore(), detector=detector, device=auxiliary_device)
+        else:
+            backend = LocalBackend(MemoryStore(), detector=detector)
+        controller = AppController(backend=backend, ocr_device=auxiliary_device)
 
     # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
     if controller is not None and args.share and not controller.is_stub:
@@ -1203,16 +1400,29 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
 
     def build_checked_app() -> gr.Blocks:
         """Apply the share gate to the controller actually attached by the builder."""
-        demo = build_app() if controller is None else build_app(controller=controller)
+        demo = build_app() if controller is None else build_app(
+            controller=controller, camera_preview=args.host in _LOOPBACK_HOSTS and not args.share,
+        )
         attached = getattr(demo, "_findsee_controller", None)
         if args.share and isinstance(attached, AppController) and not attached.is_stub:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
         # Report the backend actually mounted, including the separate Mode 1 CLI injection.
+        effective = requested  # A custom builder may omit the controller metadata.
+        voice_enabled = use_voice  # Injected controllers bypass local voice selection.
         if isinstance(attached, AppController):
             effective = "local" if isinstance(attached.backend, LocalBackend) else (
                 "demo" if attached.is_stub else "custom"
             )
-            print(f"Mode 1 requested={requested} effective={effective}", flush=True)
+            if requested == "injected":
+                # Match the UI's speech capabilities without importing optional engines.
+                voice_enabled = not attached.is_stub and all(
+                    callable(getattr(attached.backend, method, None))
+                    for method in ("transcribe_command", "synthesize_audio")
+                )
+        # One record per successful build. Include a reason only when auto voice was unavailable.
+        _LOGGER.info("Mode 1 requested=%s effective=%s%s | Voice requested=%s effective=%s%s",
+                     requested, effective, detector_summary, voice_mode, "on" if voice_enabled else "off",
+                     f" ({reason})" if reason else "")
         return demo
 
     # Headless construction needs neither a cache directory nor a process environment change.
@@ -1230,8 +1440,10 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         try:
             demo = build_checked_app()
             demo.GRADIO_CACHE = cache  # Keep Blocks and the individual media components in sync.
-            # css: the responsive PC/phone rules (RESPONSIVE_CSS); Gradio 6 takes page CSS at launch.
-            demo.launch(server_name=args.host, server_port=args.port, share=args.share, css=RESPONSIVE_CSS)
+            # Deliver the local stylesheet as a single static head element (see PAGE_HEAD).
+            # Omit Gradio's developer links and public run history from the end-user interface.
+            demo.launch(server_name=args.host, server_port=args.port, share=args.share, head=PAGE_HEAD,
+                        footer_links=[], run_history=False)
         finally:
             # Restore the caller's environment even if construction or launch fails.
             if prior_gradio_tmp is None:

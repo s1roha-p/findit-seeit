@@ -82,6 +82,19 @@ def test_build_with_injected_controller(guarded_build: Mock) -> None:
     guarded_build.assert_not_called()
 
 
+def test_ocr_library_error_does_not_expose_paths(guarded_build: Mock, caplog) -> None:
+    """An unavailable native library returns a status so the busy panel can finish without leaking paths."""
+    import numpy as np  # Synthetic pixels only.
+
+    broken = Mock(side_effect=OSError("private/path/shm.dll"))
+    demo = app_main.build_app(controller=create_demo_controller(ocr_fn=broken))
+    handler, = [event.fn for event in demo.fns.values() if getattr(event.fn, "__name__", "") == "_on_ocr_mode2"]
+    frame = np.zeros((50, 50, 3), dtype=np.uint8)
+    image, text, status = handler(frame, "cataract", 2, 3, 1, "color_precomp", "bilateral", 1.3)
+    assert image is None and text == "" and status
+    assert "OSError" in caplog.text and "private" not in caplog.text + status
+
+
 def test_no_launch_returns_success(guarded_build: Mock) -> None:
     """Build through the CLI's headless path and exit without opening a server."""
     # Keep this construction smoke independent of the optional local weights.
@@ -118,8 +131,10 @@ def test_cli_passes_host_port_and_share_to_gradio(
     monkeypatch.setattr(gr.Blocks, "launch", launch)
     # Only the demo backend allows the share case in this argument matrix.
     assert app_main.main(["--mode1", "demo", *argv]) == 0
-    # css: the responsive PC/phone rules are passed at launch (Gradio 6 takes page CSS there).
-    launch.assert_called_once_with(server_name=host, server_port=port, share=share, css=app_main.RESPONSIVE_CSS)
+    # Preserve native container queries. Gradio's selector scoping otherwise drops the phone preview.
+    assert "@container findsee" in app_main.PAGE_HEAD and app_main.RESPONSIVE_CSS in app_main.PAGE_HEAD
+    launch.assert_called_once_with(server_name=host, server_port=port, share=share, head=app_main.PAGE_HEAD,
+                                   footer_links=[], run_history=False)
 
 
 def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -136,7 +151,8 @@ def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path
 
     def check_launch(demo: gr.Blocks, **kwargs: object) -> None:
         """Follow the real sample callback through Gradio postprocessing and download."""
-        sample = next(fn for fn in demo.fns.values() if fn.fn.__name__ == "_on_load_sample")
+        # Client-only focus and playback handlers intentionally have no Python callable.
+        sample = next(fn for fn in demo.fns.values() if getattr(fn.fn, "__name__", None) == "_on_load_sample")
         result = asyncio.run(demo.process_api(sample, inputs=[]))
         file_data = result["data"][0]
         image_path = Path(file_data["path"])

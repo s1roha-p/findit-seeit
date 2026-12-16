@@ -18,15 +18,44 @@ python -m pip install --no-deps ultralytics==8.4.235
 
 兩個不納入 git 的權重檔（`models/yolov8s-worldv2.pt` 取自 Ultralytics v8.4.0 版本，`models/clip/ViT-B-32.pt` 取自 CLIP 官方模型庫，共約 380 MB）會在 `python -m findsee.app` 第一次啟動時自動下載，且只有 SHA-256 與 `change_log/2026-12-12_14-47_part-a-mode1.md` 相符才會使用（`src/findsee/mode1/weights.py`）。攝影機 CLI 與評估程式不會自動下載。檢查套件並驗證既有檔案：`python scripts/fetch_mode1_weights.py --check`（不加 `--check` 時也會下載缺少的權重）。
 
+## 選用 CUDA 加速
+
+`python start.py`、`python -m findsee.app` 和 `python -m findsee.mode1` 預設為 `--device auto`，
+優先使用可用的 NVIDIA GPU。啟動摘要會顯示 `device=auto->cuda`，或 `device=auto->cpu` 與改用 CPU 的原因。
+加上 `--device cpu` 可指定所有功能只使用 CPU。一般安裝仍使用 CPU 版套件，評估也保留 CPU 預設值。
+`--device cuda` 要求本機物品偵測器使用 CUDA，會先檢查 torch、torchvision 和 GPU 非極大值抑制運算。
+兩個選項都讓語音辨識和文字辨識各自判斷能否使用 GPU，不支援時仍可用 CPU。輕量示範不載入物品偵測器。
+
+本次在 Windows 10、Python 3.11、RTX 3060 Laptop（驅動程式 621.01）上實測。已完成基本安裝後，在專案根目錄、
+已啟用的 `findsee` 環境中執行以下選用指令。首次安裝時請使用空的目標資料夾。這兩個套件只放在專案忽略的目錄，
+啟動器不會自動安裝，也不會替換環境中的 CPU 版本。
+
+```powershell
+python -m pip --isolated install --disable-pip-version-check --no-deps --no-cache-dir --only-binary=:all: --target .cache/findsee-cu130 --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130 torchvision==0.29.1+cu130 --timeout 120 --retries 3 --progress-bar off
+python start.py --port 8860
+```
+
+在專案內執行上面三個本機指令時，都會自動尋找 `.cache/findsee-cu130` 中的完整套件組合。
+使用 `--device cpu` 會略過這個目錄。啟動時不會更改原本的環境或驅動程式。
+已在 GPU 上驗證 YOLO-World、CLIP 及 Whisper 的合成語音辨識。原有的 PaddlePaddle 3.3.1
+只支援 CPU，未更動顯示卡驅動程式。
+
 ## Part B 語音找物（選用）
 
-只要已安裝以下套件與模型（`python start.py` 會自動安裝），`python -m findsee.app` 的模式一分頁就會多出麥克風、「語音辨識結果（你說的話）」與語音回答，模式二也能用語音下指令。缺少它們或加上 `--no-voice` 時，應用程式只用文字執行並顯示原因。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
+兩個分頁預設只顯示「語音輸入」。按一次開始，再按一次停止。辨識後可先修改文字，再按「查詢位置」或「執行語音指令」。
+要測試合成語音檔，請到「全域設定」勾選「顯示語音檔上傳選項」。自動播放也可在這裡切換，兩項偏好都由瀏覽器記住。
+找東西只念簡短地點，原本的時間說明留在畫面上。智慧放大鏡的語音指令只念操作確認。辨識結果旁的喇叭使用瀏覽器提供的本機中文語音，沒有本機語音時不會改用網路服務。
 
-模式二可用語音調整控制項、載入示範藥袋或增強影像。一次說一個指令，再按「執行語音指令」。只會播報操作確認與固定提示，絕不朗讀 OCR 結果、藥袋或影像中的文字。
+只要已安裝以下套件與模型（`python start.py` 會自動安裝），`python -m findsee.app` 的「找東西」分頁就會多出麥克風、「語音辨識結果（你說的話）」與語音回答，模式二也能用語音下指令。缺少它們或加上 `--no-voice` 時，應用程式只用文字執行並顯示原因。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
+
+模式二可用語音調整控制項、載入示範藥袋或增強影像。按「語音輸入」，一次說一個指令，再按一次停止。在畫面上方確認或修改文字，按「執行語音指令」才會套用。按「取消」或 Esc 可放棄這次指令。語音指令不會啟動 OCR 或朗讀。按辨識結果右側的喇叭才會先念出「僅供參考，以藥師說明為準」，再朗讀辨識文字。再按一次或切換分頁會停止朗讀。
+
+開啟智慧放大鏡時，若 `.cache/paddlex/official_models/` 內已有 PaddleOCR 3.7.0 所需的五個完整模型，系統會在背景準備辨識引擎，不會送出圖片。若隨即按下「辨識文字」或模型不齊，第一次辨識仍需等待載入。
+在 Windows 上核對過 `chinese_cht` 預設的五個模型名稱，皆與預先載入的模型一致。兩種載入方式在一張合成範例上得到相同文字。[本機檢查紀錄](../../work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md)列出限制。更新 PaddleOCR 版本時應重新核對模型名稱。
 
 | 項目 | 安裝內容 | 說明 |
 |---|---|---|
-| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 使用 CPU 與 int8，第一次語音提問時才載入 |
+| 語音辨識 | `python -m pip install -r requirements-voice.txt`（`faster-whisper==1.2.1`） | 本機程式首次收到語音時優先嘗試 CUDA，無法使用時改用 CPU int8。評估預設使用 CPU。 |
 | Whisper 模型 | `Systran/faster-whisper-small`（已是 CTranslate2 格式），放在 `models/faster-whisper-small/` | 須含 `model.bin` 與 `tokenizer.json`；以 `local_files_only=True` 載入，執行時不連線查詢模型庫；其他資料夾用 `--whisper-model` 指定 |
 | 語音回答 | Windows `zh-TW` 桌面（SAPI）語音，或 `PATH` 上的 eSpeak NG 及其華語（`cmn`）語音 | 優先使用 Windows 語音，eSpeak NG 為備援；兩者皆無時仍會顯示文字與照片 |
 | 相對位置描述 | 選用：本機 Ollama 加上支援圖片的模型，並以停用雲端功能的方式啟動 | `--vision-model <本機模型名稱>`，詳見下文 |
@@ -105,5 +134,5 @@ pip install -r requirements.txt
 
 | 組員 / 部分 | 作業系統（OS） | CPU | GPU（VRAM） | 環境形式 | Python | 驗證日期 |
 |---|---|---|---|---|---|---|
-| *待定（TBD）* / A, C, D（開發用筆電；D7 尚待決定） | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics（啟用中）；NVIDIA GeForce RTX 3060 Laptop GPU（已偵測，PnP 狀態 Unknown / `nvidia-smi` 權限遭拒，VRAM 未驗證；目前皆為 CPU-only 執行） | conda `findsee`（`requirements.txt`：`numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`；Part A：`torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP） | 3.11.18 | 2026-12-14（`part-a/mode1` 測試 `1531 passed, 1 skipped`）；Part A CPU 偵測器 2026-12-12；`gradio==6.32.0` 2026-12-01 |
+| *待定（TBD）* / A, C, D（開發用筆電；D7 尚待決定） | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics（啟用中）；NVIDIA GeForce RTX 3060 Laptop GPU（6144 MiB，驅動程式 621.01，2026-12-16 以獨立套件驗證 CUDA） | conda `findsee`（`requirements.txt`：`numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`；Part A：`torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP） | 3.11.18 | 2026-12-14（`part-a/mode1` 測試 `1531 passed, 1 skipped`）；Part A CPU 偵測器 2026-12-12；`gradio==6.32.0` 2026-12-01 |
 | *其他組員待定（TBD）* | | | | | | |

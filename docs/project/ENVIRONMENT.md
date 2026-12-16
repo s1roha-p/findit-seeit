@@ -27,10 +27,33 @@ first start and used only if their SHA-256 matches `change_log/2026-12-12_14-47_
 (`src/findsee/mode1/weights.py`). The camera CLI and evaluations never download. To check packages and verify
 existing files: `python scripts/fetch_mode1_weights.py --check` (without `--check` it also fetches missing weights).
 
+## Optional CUDA
+
+`python start.py`, `python -m findsee.app` and `python -m findsee.mode1` default to `--device auto`.
+The local detector prefers NVIDIA CUDA when torch and torchvision can run GPU non-maximum suppression.
+The startup summary reports `device=auto->cuda` or `device=auto->cpu` with the reason for fallback.
+`--device cpu` forces CPU throughout. `--device cuda` requires CUDA for detection. In both GPU modes
+Whisper and PaddleOCR check their own runtimes independently and can use CPU. The lightweight demo has
+no local detector. Standard setup still installs CPU wheels and evaluations keep their CPU defaults.
+
+On the Windows 10 test laptop (Python 3.11, RTX 3060 Laptop, driver 621.01) we used this optional, isolated
+pair from the project root in an already configured `findsee` environment. This is a one-time manual install
+into an empty ignored target, separate from the CPU wheels and never part of automatic setup.
+
+```powershell
+python -m pip --isolated install --disable-pip-version-check --no-deps --no-cache-dir --only-binary=:all: --target .cache/findsee-cu130 --index-url https://download.pytorch.org/whl/cu130 torch==2.14.1+cu130 torchvision==0.29.1+cu130 --timeout 120 --retries 3 --progress-bar off
+python start.py --port 8860
+```
+
+All three local source-checkout commands detect the complete pair in `.cache/findsee-cu130` automatically.
+Use `--device cpu` to skip that folder. No persistent environment or driver changes are made at launch.
+We verified YOLO-World, CLIP and synthetic Whisper recognition on CUDA. Installed PaddlePaddle 3.3.1 was
+CPU-only. Neither a GPU build of Paddle nor a driver change was required.
+
 ## Part B voice search (optional)
 
 `python -m findsee.app` adds a microphone, a transcript (語音辨識結果（你說的話）) and a spoken answer to the
-Mode 1 tab, and spoken commands to Mode 2, whenever the packages and model below are present (`python start.py`
+找東西 tab, and spoken commands to 智慧放大鏡, whenever the packages and model below are present (`python start.py`
 installs them). Without them, or with `--no-voice`, the app runs text-only and prints the reason. Step-by-step guide (Traditional Chinese):
 [Part B voice search](../zh-TW/PART_B_VOICE.md). On Windows 10, conda `findsee` (Python 3.11.18),
 faster-whisper 1.2.1 (CTranslate2 4.9.3) recognized a synthetic WAV uploaded in Gradio and Microsoft Hanhan
@@ -39,7 +62,7 @@ Use the full local app dependencies first. Keep the default loopback host and om
 
 | Piece | What to install | Notes |
 |---|---|---|
-| Speech recognition | `python -m pip install -r requirements-voice.txt` (`faster-whisper==1.2.1`) | CPU, int8; loaded on the first spoken question |
+| Speech recognition | `python -m pip install -r requirements-voice.txt` (`faster-whisper==1.2.1`) | Local app tries CUDA, then CPU int8, on first audio input. Evaluations default to CPU. |
 | Whisper model | `Systran/faster-whisper-small`, already in CTranslate2 format, into `models/faster-whisper-small/` | must hold `model.bin` and `tokenizer.json`; loaded with `local_files_only=True`, so no hub lookup at run time; another folder via `--whisper-model` |
 | Spoken answer | a Windows `zh-TW` desktop (SAPI) voice, or eSpeak NG with its Mandarin (`cmn`) voice on `PATH` | Windows voice first, eSpeak NG as the fallback; without either, the text and photo still appear |
 | Relative-position wording | optional local Ollama with a vision model, started with cloud features disabled | `--vision-model <local tag>`; see below |
@@ -52,15 +75,29 @@ $env:PYTHONPATH = 'src;.'
 python -m findsee.app --voice --port 8860
 ```
 
-Open <http://127.0.0.1:8860>, load the demo scene (載入示範場景), leave the question blank and choose
-**Upload file** under the microphone. Select a synthetic Mandarin WAV and click 查詢位置. The first query
-loads the model. If the browser reports no microphone, file upload still works. Typed text takes priority.
+Open <http://127.0.0.1:8860>. Loading 載入示範場景 adds sample records to local history. Enable
+**全域設定 → 顯示語音檔上傳選項** for synthetic Mandarin WAV uploads. Recording is the default.
+When the recording finishes or the WAV arrives, the editable search box fills automatically. Correct the
+words if necessary, then press 查詢位置. The short spoken reply omits the dated sentence shown below it.
+The shared automatic playback setting applies to both tabs. These preferences stay in this browser.
 
-In Mode 2, record or upload one command and click 執行語音指令. Try 載入示範藥袋 (load sample),
+In 智慧放大鏡 press 語音輸入, speak one command and press again to stop, or upload synthetic speech.
+Check or edit the text in the panel at the top. Only 執行語音指令 applies a command. 取消 or Escape discards it.
+Try 載入示範藥袋 (load sample),
 放大三倍 (3× zoom), then 看清楚 (enhance). Adjustments use the same steps and limits as the sliders.
 Increasing or decreasing yellow compensation also selects the color compensation display.
 **Voice control never runs OCR or reads image, medication or OCR text aloud.** It speaks only control
-confirmations and fixed prompts. The separate OCR button displays text on screen.
+confirmations and fixed prompts. Press the separate speaker beside the OCR result to read it aloud,
+starting with 「僅供參考，以藥師說明為準」. The browser must expose an installed local Mandarin voice.
+There is no remote speech fallback. A second press or leaving the tab stops reading.
+
+Selecting the magnifier prepares PaddleOCR 3.7.0 on a worker only if the complete project cache is present
+in `.cache/paddlex/official_models/`. It uses the two PP-LCNet classifiers, UVDoc and PP-OCRv6 medium
+detection and recognition. No image enters this step. The OCR button can still incur setup time if pressed
+immediately or if a model is missing. No extra packages are needed for preparation.
+On Windows with PaddleOCR 3.7.0, the default `chinese_cht` pipeline reported the same five model
+names as the prepared reader. The [local E0 check](../../work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md)
+compared the text on a single synthetic sample. Recheck these names when changing the OCR pin.
 
 For custom weights or optional vision use `python -m findsee.mode1 --voice` with `--whisper-model <folder>`
 or `--vision-model <tag>`. Only this entry point accepts those two options. The vision tag
@@ -142,5 +179,5 @@ on first use is fine once the user has approved that model.
 
 | Member / part | OS | CPU | GPU (VRAM) | Env form | Python | Verified on |
 |---|---|---|---|---|---|---|
-| *TBD* / A, C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (present, PnP status Unknown / `nvidia-smi` permission denied, VRAM unverified; CPU-only runs so far) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`; Part A: `torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP) | 3.11.18 | 2026-12-14 (`1531 passed, 1 skipped` on `part-a/mode1`); Part A CPU detector 2026-12-12; `gradio==6.32.0` 2026-12-01 |
+| *TBD* / A, C, D (dev laptop; D7 open) | Windows 10 Home 10.0.19045 (AMD64), 16 GB RAM | Intel Core i7-11370H @ 3.30 GHz (4C / 8T) | Intel Iris Xe Graphics (active); NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB, driver 621.01, CUDA verified 2026-12-16 with the isolated pair above) | conda `findsee` (`requirements.txt`: `numpy==2.3.5`, `opencv-contrib-python==4.10.0.84`, `pillow==13.0.0`, `pytest==9.2.0`, `paddlepaddle==3.3.1`, `paddleocr==3.7.0`, `gradio==6.32.0`; Part A: `torch==2.15.0+cpu`, `torchvision==0.29.2+cpu`, `ultralytics==8.4.235`, CLIP) | 3.11.18 | 2026-12-14 (`1531 passed, 1 skipped` on `part-a/mode1`); Part A CPU detector 2026-12-12; `gradio==6.32.0` 2026-12-01 |
 | *Other members TBD* | | | | | | |

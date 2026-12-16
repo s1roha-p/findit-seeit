@@ -5,8 +5,8 @@ Contract: ``work/gemini-main/D-20261201T0951Z-gemini-c68b/LANES.md`` section 1.3
 Design rules:
 - Zero ``gradio`` imports: the controller operates strictly on BGR ``uint8`` NumPy arrays and shared
   dataclasses from ``findsee.types`` so it can be unit-tested headlessly and reused across UIs.
-- Zero top-level ``eval.ocr`` / ``paddleocr`` imports: OCR is imported lazily inside
-  ``AppController.enhance_mode2(..., run_ocr=True)`` only when no ``ocr_fn`` was injected.
+- No top-level OCR imports. An explicit magnifier visit may prepare its existing local weights.
+  Only an OCR request runs prediction. Injected readers always own their own initialization.
 - Medication safety (``B-17``, ``docs/project/DATA_POLICY.md``): every OCR read-out is formatted
   through ``format_ocr_output(..., include_disclaimer=True)`` and every Mode 2 / handoff result
   carries ``MEDICATION_DISCLAIMER``.
@@ -241,6 +241,25 @@ class Mode1Answer:
     annotated_bgr: np.ndarray | None
     source_bgr: np.ndarray | None
     is_stub: bool
+
+    @property
+    def spoken_text(self) -> str:
+        """Speak only the item and recorded place for a hit, preserving uncertainty and no-hit guidance."""
+        if self.sighting is None:
+            return self.answer_text  # A missing result has no location to announce.
+        # Derive this from the matched record, never by splitting text or reading the optional description.
+        detection = self.sighting.detection
+        location = self.sighting.snapshot.location
+        # Use Part A's existing confidence boundary. A weak prediction must sound uncertain, too.
+        verb = "\u6700\u5f8c\u53ef\u80fd\u51fa\u73fe\u5728" if detection.score < 0.5 else "\u6700\u5f8c\u51fa\u73fe\u5728"
+        return f"{detection.label}{verb}{location}\u3002"
+
+    @property
+    def display_text(self) -> str:
+        """Show the short answer and the original dated sentence only on a latest-sighting lookup."""
+        if self.sighting is None:
+            return self.answer_text
+        return f"{self.spoken_text}\n{self.answer_text}"
 
 
 @dataclass(frozen=True)
@@ -602,6 +621,7 @@ class AppController:
         *,
         backend: object | None = None,
         ocr_fn: Callable[[np.ndarray], str] | None = None,
+        ocr_device: str = "cpu",
     ) -> None:
         """Create an ``AppController`` with an optional backend and optional OCR callable.
 
@@ -610,6 +630,7 @@ class AppController:
                 ``describe_location``, ``transcribe_audio``, and ``is_stub``. Defaults to ``DemoBackend()``.
             ocr_fn: optional callable ``(image_bgr: np.ndarray) -> str`` used when ``run_ocr=True``.
                 When ``None``, ``eval.ocr.read_text`` is imported lazily on first OCR call.
+            ocr_device: device preference for the built-in OCR engine. Injected readers own their runtime.
 
         Raises:
             TypeError: ``ocr_fn`` is provided and is not callable.
@@ -621,6 +642,7 @@ class AppController:
         self._backend: object = DemoBackend() if backend is None else backend
         # Store optional injected OCR function (None triggers lazy eval.ocr.read_text import).
         self._ocr_fn: Callable[[np.ndarray], str] | None = ocr_fn
+        self._ocr_device = ocr_device  # Keep Paddle imports and accelerator probing deferred until OCR.
 
     @property
     def backend(self) -> object:
@@ -638,6 +660,13 @@ class AppController:
         if hasattr(self._backend, "known_demo_items"):
             return tuple(self._backend.known_demo_items())
         return _DEMO_ITEMS
+
+    def prepare_mode2_ocr(self) -> None:
+        """Use the time spent choosing a photo to prepare cached models, without touching a photo."""
+        if self._ocr_fn is None:
+            from eval.ocr import prepare_cached_ocr
+
+            prepare_cached_ocr(self._ocr_device)
 
     def load_sample_mode2_image(self) -> np.ndarray:
         """Return a fresh BGR ``uint8`` sample image for Mode 2 quick testing."""
@@ -898,8 +927,10 @@ class AppController:
             else:
                 # Lazy import keeps controller startup and non-OCR paths free of paddleocr/eval.ocr.
                 from eval.ocr import read_text
+                from findsee.accelerator import prepare_ocr_runtime
 
-                raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht")
+                prepare_ocr_runtime()  # Initialize Windows DLLs before the first Paddle device probe.
+                raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht", device=self._ocr_device)
             ocr_text: str | None = format_ocr_output(raw_ocr, include_disclaimer=True)
         else:
             ocr_text = None

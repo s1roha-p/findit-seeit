@@ -1,0 +1,34 @@
+<!-- The scheduled monitor and the browser demo have mutually exclusive controls.
+     The browser has no media source until its user explicitly starts the preview. -->
+<section class="camera" data-mode="__MODE__" aria-labelledby="camera-title">
+  <div class="camera-intro">
+    <div>
+      <h2 id="camera-title"><span class="browser-only">即時偵測</span><span class="timer-only">定時拍攝預覽</span></h2>
+      <p class="browser-only">對準物品，查看偵測框。預覽不會儲存，請避開人臉和個人資料。</p>
+      <p class="timer-only">顯示最近一次拍攝的結果。定時拍攝會儲存照片，關閉程式才會停止。</p>
+    </div>
+    <div class="camera-actions">
+      <button type="button" class="browser-only" data-camera-start>
+        <svg width="25" height="25" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8">
+          <path d="M3 6.5h4l2-3h6l2 3h4q1 0 1 1v12H2v-12q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/>
+        </svg>開啟相機
+      </button>
+      <button type="button" data-camera-expand hidden>全螢幕</button>
+      <button type="button" class="browser-only" data-camera-stop hidden>停止預覽</button>
+    </div>
+  </div>
+  <p class="camera-status" role="status"></p>
+  <div class="camera-stage" hidden>
+    <!-- The raw feed remains fluid while the CPU finishes processing the last submitted frame.
+         Only the matching still and its numbered detections are displayed together. -->
+    <figure class="camera-result">
+      <img alt="偵測結果，框上的編號對應旁邊的物品名稱" hidden/>
+      <span class="camera-wait">正在偵測，請稍候…</span>
+    </figure>
+    <div class="camera-detail">
+      <figure class="browser-only"><video muted autoplay playsinline></video><figcaption>相機即時畫面</figcaption></figure>
+      <h3>偵測到的物品</h3>
+      <p class="camera-legend"></p>
+    </div>
+  </div>
+</section>

@@ -184,3 +184,38 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   「快速查詢」 list beside 查詢位置; Mode 2's six tuning controls hide behind 「⚙ 設定」 at the end of the preset row;
   「管理上傳的照片」 previews the selected uploads (up to 12). 1700 passed, 1 skipped (Windows, conda findsee).
   Not visually verified. `change_log/2026-12-15_19-36_part-d-voice-default-quick-list-gear-preview.md`.
+
+## 2026-12-16T16:17Z - Responsive search and magnifier (Codex MAIN, part D)
+- (codex) Both tabs have editable speech input, compact replay and global preferences. Camera preview, floating
+  controls and optional CUDA on `part-d/elder-friendly-ui` (app f0c80b9). Windows conda findsee, 1769 tests and
+  6 subtests passed. E0 `20261216T161100Z_D_voice-ui`, synthetic browser input only. Team review pending.
+  See `change_log/2026-12-16_14-25_part-d-elder-friendly-ui.md`.
+
+## 2026-12-16T17:08Z - Automatic GPU and responsive controls (Codex MAIN, part D)
+- (codex) Verified RTX 3060 selection and CPU fallback, fixed first-use OCR on Windows, and checked light/dark
+  themes, desktop panels, magnifier voice review, mobile help and reduced motion. Windows conda findsee,
+  1780 tests + 6 subtests passed. E0 [session](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+  Pushed to `part-d/elder-friendly-ui` for team review.
+
+## 2026-12-16T17:38Z - Floating magnifier and search navigation (Codex MAIN, Part D)
+- (codex) Both floating groups leave the rest of the canvas visible. Buttons match their panels.
+  Added mode and result transitions, one open library section at a time, shorter phone layouts and
+  a fix for closing the quick list. Tested with the T3 browser on Windows and conda findsee.
+  1780 tests and 6 subtests passed. [E0 notes](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:05Z - Magnifier controls and feedback (Codex MAIN, Part D)
+- (codex) Equal preset targets, mobile-only arrow, desktop tray, independent scrolling under the
+  settings header, compact status, navy dark theme and motion fixes. The T3 browser covered
+  both layouts and 42 focused tests passed. [Checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:22Z - Cached OCR and manual playback (Codex MAIN, Part D)
+- (codex) Local voice mode has a manual, on-device speaker for OCR. A fully cached reader
+  can initialize as the user chooses a photo. The search card follows scroll distance,
+  and both modes slide under the masthead. 1789 tests and 6 subtests passed in conda findsee.
+  [Sample timings and browser checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:38Z - Review corrections for PR 14 (Codex MAIN, Part D)
+- (codex) Checked both reviews. Corrected tablet resizing, off-tab error visibility, search
+  restoration, navigation and cancelled animations. Verified the five OCR model names.
+  The final local run passed 1789 tests and 6 subtests plus Ruff E9,F63,F7,F82.
+  [Reproductions and limitations](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).

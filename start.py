@@ -520,10 +520,17 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     return env.python
 
 
-def app_environment(environ: dict | None = None) -> dict:
-    """Copy of the environment with src/ and the project folder prepended to PYTHONPATH (os.pathsep-joined)."""
+def app_environment(environ: dict | None = None, *, use_cuda: bool = False) -> dict:
+    """Prepare only the child process, leaving the launcher's environment and CPU packages alone."""
     env = dict(os.environ if environ is None else environ)
     parts = [str(ROOT / "src"), str(ROOT)]  # findsee package first, then the root (eval/ and ci/ imports)
+    # The launcher runs before src is on PYTHONPATH. This helper and findsee.__init__ are stdlib-only.
+    if use_cuda:
+        from src.findsee.accelerator import local_cuda_pair
+
+        overlay = local_cuda_pair(ROOT)  # Normal installations use the environment's own wheels.
+        if overlay is not None:
+            parts.append(str(overlay))
     if env.get("PYTHONPATH"):
         parts.append(env["PYTHONPATH"])  # keep what the user already had, after ours
     env["PYTHONPATH"] = os.pathsep.join(parts)
@@ -534,9 +541,16 @@ def launch(python: str, app_args: list[str], call=None) -> int:
     """Run ``python -m findsee.app <app_args>`` in the project folder; return its exit code (130 on Ctrl+C)."""
     call = call or subprocess.call  # resolved at call time (tests replace it)
     cmd = [python, "-m", "findsee.app"] + list(app_args)
-    print(f"[start] {show(cmd)}", flush=True)
+    # Give immediate feedback during imports without exposing the interpreter path or forwarded arguments.
+    print("[start] Starting FindSee...", flush=True)
     try:
-        return call(cmd, cwd=str(ROOT), env=app_environment())
+        # Resolve the last forwarded device flag exactly as the app does, including --device=auto.
+        device_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        device_parser.add_argument("--device", default="auto")  # Match the local app's GPU-first default.
+        device_parser.add_argument("--mode1", default="local")  # Keep the model-free demo independent.
+        options, _ = device_parser.parse_known_args(app_args)
+        use_cuda = options.mode1 == "local" and options.device in ("auto", "cuda")
+        return call(cmd, cwd=str(ROOT), env=app_environment(use_cuda=use_cuda))
     except KeyboardInterrupt:  # Ctrl+C stops the app; exit like a shell would
         return 130
 
@@ -546,7 +560,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python start.py",
         description="Set up FindSee on first run, then launch the web app. Options the launcher does not know "
-                    "(for example --port 8860 or --mode1 demo) are passed to 'python -m findsee.app'.",
+                    "(for example --port 8860 or --mode1 demo) are passed to 'python -m findsee.app'. "
+                    "Local mode prefers CUDA automatically. Use --device cpu to force CPU, or --device cuda "
+                    "to require GPU detection.",
         allow_abbrev=False,  # never swallow an app option by prefix matching
         # The command word is read by main() before parsing (a positional would swallow app values like 8860).
         usage="python start.py [setup | check] [launcher options] [app options]",

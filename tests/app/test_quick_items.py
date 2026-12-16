@@ -198,6 +198,14 @@ def test_demo_app_has_editor_and_quick_list(isolated_data: Path) -> None:
     pick = _pick_list(demo)
     assert pick.label == "\u5feb\u901f\u67e5\u8a62" and _choices(pick) == list(DEMO_DEFAULTS)
     assert pick.value in (None, [])  # nothing selected until the user picks
+    # Gradio sends an empty input when the list loses focus. Dismissing it must not run
+    # either of the search UI hooks, even if the previous result is still visible.
+    pick_events = [event for event in _fn(demo, "_on_quick_pick") if event.inputs == [pick]]
+    assert len(pick_events) == 1 and pick_events[0].targets == [(pick._id, "input")]
+    pick_event = pick_events[0]
+    assert pick_event.js.index("if (!args[0]) return args") < pick_event.js.index("find-start")
+    finish, = [event for event in demo.fns.values() if event.trigger_after == pick_event._id]
+    assert finish.js.index("if (!card.dataset.quickPending)") < finish.js.index("find-finish")
     # The ask button and the list share one row (the list is "beside" the button).
     ask = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u67e5\u8a62\u4f4d\u7f6e")
     assert ask.parent in _ancestors(pick)  # Gradio wraps the dropdown in a Form inside the same Row
@@ -268,8 +276,7 @@ def _ancestors(block: gr.blocks.Block) -> list[gr.blocks.Block]:
 
 
 def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) -> None:
-    """Mode 2 layout: sample button alone on top; then one row with the preset radio and the enhance/OCR
-    buttons in the left column and the six tuning controls on the right, above the image viewers."""
+    """The desktop dock and compact popup share a single preset, gear and six adjustable settings."""
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     radio = next(b for b in blocks if isinstance(b, gr.Radio) and "Preset" in str(b.label))
@@ -280,6 +287,10 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
         "\u6e1b\u9ec3\u88dc\u511f\uff08\u767d\u5167\u969c\u9069\u7528\uff09",
     )
     tuning = [next(b for b in blocks if getattr(b, "label", None) == label) for label in tuning_labels]
+    # Keep a concrete effect beside every adjustment, including the mode needed for the last slider.
+    for control, effect in zip(tuning, ("\u653e\u5927\u4e2d\u592e", "\u6df1\u6dfa", "\u767d\u908a", "\u9ed1\u5e95\u9ec3\u5b57", "\u5c0f\u9ed1\u9ede", "\u504f\u85cd"), strict=True):
+        assert effect in control.info
+    assert "\u53ea\u5728\u986f\u793a\u6a21\u5f0f\u9078\u300c\u6e1b\u9ec3\u88dc\u511f\u300d\u6642\u6709\u6548" in tuning[-1].info
     # Nearest row: the preset radio with the gear (settings) button at its right end.
     preset_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row))
     assert preset_row.elem_id == "mode2-preset-row"
@@ -289,32 +300,89 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     settings_row = next(a for a in _ancestors(radio) if isinstance(a, gr.Row) and a.elem_id == "mode2-settings")
     for control in tuning:
         assert settings_row in _ancestors(control)
-    # Both columns can stack on a narrow window.
-    columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is settings_row]
+    # Both columns share a scrollable body. The heading stays outside it and cannot cover sliders.
+    body = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-settings-body")
+    title = next(b for b in blocks if getattr(b, "elem_id", None) == "tuning-heading")
+    assert body.parent is title.parent is settings_row
+    columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is body]
     assert len(columns) == 2 and all(column.min_width for column in columns)
     # The image viewers are not inside the settings row.
     source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
     assert settings_row not in _ancestors(source)
 
-    # Left column: preset radio plus the enhance and OCR buttons; no tuning control there.
+    # The preset and tuning form use the same values inline and in the pop-up.
     preset_column = next(a for a in _ancestors(radio) if isinstance(a, gr.Column))
-    assert preset_column.parent is settings_row and preset_column.elem_id == "mode2-preset-column"
+    assert preset_column.parent is body and preset_column.elem_id == "mode2-preset-column"
     enhance = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u589e\u5f37\u5f71\u50cf")
     ocr = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)")
-    assert preset_column in _ancestors(enhance) and preset_column in _ancestors(ocr)
-    assert enhance.parent is ocr.parent  # One row of two buttons.
+    # Fixed actions are siblings of the scrollable panel. The arrow must stay reachable when it opens.
+    assert enhance.parent is ocr.parent and enhance.parent.elem_id == "read-actions"
+    assert enhance.parent.parent is settings_row.parent
+    arrow = next(b for b in blocks if getattr(b, "elem_id", None) == "tuning-arrow")
+    assert arrow.parent is enhance.parent and 'aria-controls="mode2-settings"' in arrow.html_template
+    assert 'aria-expanded="false"' in arrow.html_template and 'event.key === "Escape"' in arrow.js_on_load
     assert all(preset_column not in _ancestors(control) for control in tuning)
     # Both action events scroll to their result.
-    for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
-        assert all(event.scroll_to_output for event in _fn(demo, name))
-    # The tuning column starts hidden; the gear flips it open and closed without touching control values.
+    # Navigation starts before inference. Do not also jump to Gradio's first output at completion.
+    for action in ("_on_enhance_mode2", "_on_ocr_mode2"):
+        assert all(not event.scroll_to_output and "findsee-scroll" in event.js for event in _fn(demo, action))
+    # No Gradio callback is needed to open either view. One mounted tuning column is hidden by CSS.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
-    assert tuning_column.visible is False
-    toggle = _fn(demo, "_on_settings_toggle")[0]
-    assert toggle.outputs[1] is tuning_column and toggle.api_visibility == "private"
-    shown, update = toggle.fn(False)
-    assert shown is True and update["visible"] is True and "value" not in update
-    assert toggle.fn(True)[1]["visible"] is False
+    assert tuning_column.visible and all(tuning_column in _ancestors(control) for control in tuning)
+    assert "#mode2-settings:not(.details-open) #mode2-tuning" in app_main.RESPONSIVE_CSS
+    assert 'classList.toggle("details-open", expanded)' in arrow.js_on_load
+    assert 'function showPanel(withDetails = false)' in arrow.js_on_load and "showPanel(true)" in arrow.js_on_load
+    assert 'gear.setAttribute("aria-controls", "mode2-tuning")' in arrow.js_on_load
+    assert 'gear.setAttribute("aria-label", gear.title)' in arrow.js_on_load
+    assert "min-width: 960px" in app_main.RESPONSIVE_CSS and gear.min_width == 48
+    # The magnifier has its own scrolling viewport. Both groups stay fixed and retain full touch targets.
+    assert 'page.addEventListener("scroll", followScroll' in arrow.js_on_load
+    assert "page.scrollTop <= 2" in arrow.js_on_load and "page.scrollTop > 48" in arrow.js_on_load
+    assert "data-compact-dock" in arrow.js_on_load and "--dock-button-height: 48px" in app_main.RESPONSIVE_CSS
+    assert "--measured-dock" in arrow.js_on_load and "--preset-bottom" in app_main.RESPONSIVE_CSS
+    assert 'classList.add("floating-details")' in arrow.js_on_load
+
+    # The image must continue behind the controls. Keep room to scroll the last result and
+    # keyboard focus into view without reserving a permanent empty strip below the canvas.
+    css = app_main.RESPONSIVE_CSS
+    viewport = css.split("--dock-space:", 1)[1].split("}", 1)[0]
+    assert "height: 100dvh;" in viewport and "margin-bottom:" not in viewport
+    assert "scroll-padding-bottom: var(--dock-space)" in viewport
+    assert "[role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space)" in css
+    # Desktop retains its original tray. The compact container, including the simulated
+    # phone layout, exposes the photo through the gaps between the three buttons.
+    base, desktop = css.split("#findsee-tabs #read-actions {", 1)
+    fixed = desktop.split("}", 1)[0]
+    assert "position: fixed" in fixed and "background: var(--dock-surface" in fixed
+    assert "backdrop-filter: blur(" in fixed
+    compact = desktop.split("@container findsee (max-width: 700px)", 1)[1]
+    mobile_bar = compact.split("#findsee-tabs #read-actions {", 1)[1].split("}", 1)[0]
+    assert "background: transparent" in mobile_bar and "box-shadow: none" in mobile_bar
+    assert "pointer-events: none" in mobile_bar and "pointer-events: auto" in compact
+    # Each layout has a single path to the same settings. The short and long preset
+    # labels fill equal grid tracks, leaving the gear a separate touch target.
+    assert "display: none" in desktop.split("#findsee-tabs #tuning-arrow {", 1)[1].split("}", 1)[0]
+    assert "#tuning-arrow { display: flex; }" in compact
+    assert "#mode2-settings:not(.floating-details) { display: none; }" in compact
+    assert "#mode2-preset-row fieldset > .wrap { grid-template-columns: repeat(2, minmax(0, 1fr))" in desktop
+    assert "width: 100%" in base.split("#mode2-preset-row label {", 1)[1].split("}", 1)[0]
+    # Both floating areas extend the soft backdrop beyond their edges without capturing taps.
+    halo = base.split("#findsee-tabs #read-actions::before {", 1)[1].split("}", 1)[0]
+    assert "#find-hero.folded::before," in base and "inset: -" in halo
+    assert "backdrop-filter: blur(" in halo and "pointer-events: none" in halo
+    assert '#read-actions::before { content: ""; }' in compact
+    # Gradio's default wrapping used to place the sliders to the right of the presets.
+    assert "flex-flow: column nowrap" in css.split("#mode2-settings-body {", 1)[1].split("}", 1)[0]
+    scroller = css.split(".floating-details #mode2-settings-body {", 1)[1].split("}", 1)[0]
+    assert "overflow-y: auto" in scroller and "overflow-x: hidden" in scroller
+    assert "moveSheet(true)" in arrow.js_on_load and "moveSheet(false)" in arrow.js_on_load
+    assert "motion.matches" in arrow.js_on_load and "body.scrollTop = 0" in arrow.js_on_load
+    # Widening an open inline form must not pin a page of sliders to the desktop tray.
+    # Even a cancelled dismissal releases the inert state and the gear.
+    assert "#mode2-settings:not(.floating-details) #mode2-tuning { display: none; }" in css
+    assert 'if (pinned && panel.classList.contains("details-open"))' in arrow.js_on_load
+    assert "change.onfinish = change.oncancel = finish" in arrow.js_on_load
+    assert "setDetails(false)" in arrow.js_on_load.split("function restoreInline()", 1)[1].split("}", 1)[0]
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
@@ -336,6 +404,22 @@ def test_voice_transcript_label_is_distinct_from_ocr(isolated_data: Path) -> Non
     demo = app_main.build_app(controller=AppController(backend=backend))
     labels = [getattr(block, "label", None) for block in demo.blocks.values()]
     assert "\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09" in labels
+    # Autoplay is now a page preference. The compact player must see only the Mode 1 answer audio.
+    answer = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "find-reply")
+    assert answer.autoplay is False
+    player = next(e for e in demo.fns.values() if e.js and "new Audio(" in e.js)
+    assert player.inputs == [answer] and not player.outputs and player.api_visibility == "private"
+    header = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "findsee-header")
+    assert 'id="auto-answer"' in header.html_template and 'value="phone"' in header.html_template
+    # A new browser shows just the microphone. The optional upload control is shared by both modes.
+    assert 'id="allow-voice-files">' in header.html_template
+    assert "voiceFiles.checked = recall(\"voiceFiles\") === \"on\"" in header.js_on_load
+    assert ".gradio-container:not(.voice-files) [data-switch-audio]" in app_main.RESPONSIVE_CSS
+    assert ".gradio-container:not(.voice-files) #mode2-command .source-selection" in app_main.RESPONSIVE_CSS
+    # Keyboard submit, the search button and quick selections share the same folding behaviour.
+    starts = [event for event in demo.fns.values() if event.js and "find-start" in event.js]
+    finishes = [event for event in demo.fns.values() if event.js and "find-finish" in event.js]
+    assert len(starts) >= 3 and {event._id for event in starts} == {event.trigger_after for event in finishes}
     assert "\u8fa8\u8b58\u6587\u5b57" not in labels
     ocr = [b for b in demo.blocks.values() if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)"]
     assert len(ocr) == 1
@@ -346,9 +430,19 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     result = next(b for b in blocks if isinstance(b, gr.Column) and b.elem_id == "mode2-result")
+    # Preparing cached weights is private and has no access to a picture, OCR result or voice.
+    prepare, = _fn(demo, "prepare_mode2_ocr")
+    assert prepare.inputs == prepare.outputs == [] and prepare.api_visibility == "private"
+    assert prepare.show_progress == "hidden" and prepare.targets[0][1] == "select"
     enhanced = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-enhanced")
     ocr_text = next(b for b in blocks if getattr(b, "label", None) == "\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)")
     status = next(b for b in blocks if isinstance(b, gr.Textbox) and b.label == "\u72c0\u614b")
+    # The small disclosure owns the name. Retain the real status textbox as the third
+    # output so no OCR text, status or medication warning passes through an HTML template.
+    toggle = next(b for b in blocks if getattr(b, "elem_id", None) == "read-status-toggle")
+    assert 'aria-expanded="false"' in toggle.html_template and 'aria-controls="read-status"' in toggle.html_template
+    assert status.show_label is False and status.elem_id == "read-status"
+    assert toggle.parent in _ancestors(status) and toggle.parent.elem_id == "read-status-panel"
     for block in (enhanced, ocr_text, status):
         assert result in _ancestors(block)
     # Reading order inside the block: image (with zoom tools) first, then OCR text, then status.
@@ -369,10 +463,22 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
     assert result not in _ancestors(source)
     assert result.parent is next(a for a in _ancestors(source) if isinstance(a, gr.Row))
-    # The first output of both action events is the top of the result block (scroll target).
+    # Preserve both server response contracts. The client scrolls OCR directly to text, then falls back
+    # to status on failures. It has no input to pass on to any speech or logging service.
     for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
         for event in _fn(demo, name):
-            assert event.scroll_to_output and event.outputs[0] is enhanced
+            assert event.outputs == [enhanced, ocr_text, status]
+    jumps = [event for event in demo.fns.values() if event.js and "#read-text" in event.js]
+    assert all("#read-status" in jump.js and not jump.inputs and not jump.outputs for jump in jumps)
+    assert all("target === status" in jump.js and '#read-status-toggle button' in jump.js for jump in jumps)
+    # A failure while the result is off screen opens its disclosure but must not move focus.
+    for jump in jumps:
+        assert 'querySelector("textarea")?.value.trim()' in jump.js
+        reveal = jump.js.index('setAttribute("aria-expanded", "true")')
+        assert reveal < jump.js.index("!result.getClientRects().length") < jump.js.index(".focus(")
+    assert {jump.trigger_after for jump in jumps} == {
+        event._id for name in ("_on_ocr_mode2", "_on_enhance_mode2") for event in _fn(demo, name)
+    }
 
 
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
@@ -381,9 +487,70 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     # Narrow windows OR any portrait window (height >= width) get the single-column phone layout.
     assert "@media (max-width: 700px), (orientation: portrait)" in css
     assert "min-height: 44px" in css and "#mode1-quick-row" in css and "flex-wrap: nowrap" in css
+    # Gradio field labels have z-index 40. Confine library content to its own layer below sticky search.
+    assert "#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }" in css
+    assert "overflow-anchor: none" in css
+    # A short desktop document must retain scroll room after folding, or the browser immediately reopens it.
+    assert ":has(#find-hero[data-sizing], #find-hero.folded) { min-height: calc(100dvh + 80px)" in css
+    # On desktop only the contents span both columns. Closed headings retain their own half-row.
+    assert "display: var(--library-panel, contents)" in css and "--library-panel: block" in css
+    assert "order: calc(var(--header-order) + 1)" in css and "grid-column: 1 / -1" in css
+    assert "--chip: color-mix(in srgb, var(--tint)" in css and "background: var(--violet-panel)" in css
+    # Primary actions and their hover states must use their own panel's palette in both themes.
+    for suffix in ("", ":hover"):
+        rule = css.split(f".gr-accordion button.lg.primary{suffix} {{", 1)[1].split("}", 1)[0]
+        assert "color-mix(in srgb, var(--tint), var(--accent)" in rule
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}
+    # Both themes are available even without a local detector, ASR or browser storage.
+    header = by_id["findsee-header"]
+    assert 'name="findsee-theme" value="light" checked' in header.html_template
+    assert 'name="findsee-theme" value="dark"' in header.html_template
+    assert '["layout", "theme"]' in header.js_on_load and "choice.defaultChecked" in header.js_on_load
+    assert "[data-theme=dark]" in css and "outline: 3px solid var(--focus-ring)" in css
+    # Only phone layouts hide the help caption. Its name remains available to screen readers.
+    assert 'data-guide aria-label="\u4f7f\u7528\u8aaa\u660e"' in header.html_template
+    assert "<span>\u4f7f\u7528\u8aaa\u660e</span>" in header.html_template
+    captions = ".masthead :is([data-guide], [data-settings]) span { display: none; }"
+    assert captions in css.split("@container findsee (max-width: 700px) {", 1)[1]
+    assert "[data-guide] svg { display: none" not in css
+    for name, tint in (("size", "green"), ("guide", "amber"), ("settings", "blue")):
+        rule = css.split(f".reading-controls [data-{name}] {{", 1)[1].split("}", 1)[0]
+        assert f"background: var(--{tint}-panel)" in rule
+    # The phone starts with the input. The collapsed card still provides its reopen button.
+    phone_css = css.split("@container findsee (max-width: 700px) {", 1)[1]
+    assert "#read-title, #find-hero:not(.folded) #find-title h1" in phone_css
+    assert "#find-title .query-hint" in phone_css and 'class="query-hint"' in by_id["find-title"].html_template
+    assert by_id["find-query"].placeholder == "\u773c\u93e1\u5728\u54ea\u88e1\uff1f"
+    # Restrict automatic closing to top-level search panels. Keep native clicks and their form state.
+    search = by_id["find-title"].js_on_load
+    assert "#find-library > .gr-accordion > button.label-wrap.open" in search and "other.click()" in search
+    # Motion is optional. Results follow the settled card and controls keep responding during a press.
+    animated = css.split("@media (prefers-reduced-motion: no-preference)", 1)[1]
+    assert "findsee-mode" in animated and "[role=tablist]:has([data-tab-id=mode2]" in animated
+    assert "left var(--mode-slide), right var(--mode-slide)" in animated
+    assert "findsee-dock var(--mode-slide)" in animated and "left: var(--mode-from)" in animated
+    assert "mask-composite: intersect" in css and "--falloff:" in css
+    assert "renderScrollSize" in search and "(position - origin) / 144" in search
+    assert "height: var(--query-height)" in css and "requestAnimationFrame(renderScrollSize)" in search
+    assert "tabVisibility.observe(searchTab" in search and "previousScroll <= 24" in search
+    # An upwards movement to the answer is not a user request to unfold the query card.
+    assert "page.dataset.navigating =" in header.js_on_load and "delete page.dataset.navigating" in header.js_on_load
+    assert 'searchPage.hasAttribute("data-navigating")' in search and 'resize?.playState === "running"' in search
+    assert 'addEventListener("focusin"' in search and 'input[name="findsee-layout"]' in search
+    assert "change.onfinish = change.oncancel" in search and "else if (!resizing.has(body))" in search
+    assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
+    assert "[data-resizing]" in css and "paddingBlock: getComputedStyle(card).paddingBlock" in search
+    assert "--solid: #116755" in css and "--solid: #8ecaff" in css.split("[data-theme=dark]", 1)[1]
+    assert "allowMotion.matches" in header.js_on_load and "button.animate" in header.js_on_load
+    assert "await resize.finished" in search and "showAnswer(true)" in search
+    assert "findsee-scroll" in search and "findsee-scroll" in header.js_on_load
+    assert "cancelAnimationFrame(travelFrame)" in header.js_on_load and "if (!allowMotion.matches)" in header.js_on_load
+    assert all("findsee-scroll" in event.js for event in demo.fns.values() if event.js and "#read-text" in event.js)
+    # Automatic folding must not focus the search field and summon a phone keyboard.
+    assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
+    assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load
     # Mode 2 settings columns and the result column wrap instead of squeezing.
     assert by_id["mode2-preset-column"].min_width and by_id["mode2-result"].min_width
     settings_columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is by_id["mode2-settings"]]

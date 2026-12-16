@@ -1,6 +1,7 @@
 """Convert YOLO-World open-vocabulary predictions to FindSee detections."""
 
 from collections.abc import Callable, Sequence  # Callable: injected CLIP classifier type.
+import logging
 import math
 import os
 
@@ -9,6 +10,87 @@ import numpy as np
 from findsee.config import CACHE_DIR, DEFAULT_DETECTION_SCORE_THRESHOLD, MODELS_DIR, TARGET_ITEMS
 from findsee.mode2.pipeline import _validate_image
 from findsee.types import Detection
+
+# Package code reports the effective device through logging (CLAUDE.md 5.9); the CLI decides what to print.
+_LOGGER = logging.getLogger(__name__)
+
+# Accepted ``Detector(device=...)`` values: "cpu" (default, the evaluated baseline), "cuda" (must work or fail
+# loudly) and "auto" (CUDA when the installed torch and torchvision can really use it, otherwise CPU).
+DEVICE_CHOICES: tuple[str, ...] = ("cpu", "cuda", "auto")
+
+# Resolved device name -> the torch / Ultralytics device string. "cuda:0" is the first visible GPU (honours
+# CUDA_VISIBLE_DEVICES); Ultralytics strips "cuda:" and selects GPU index 0, torch and CLIP take it as is.
+_TORCH_DEVICE: dict[str, str] = {"cpu": "cpu", "cuda": "cuda:0"}
+
+
+class CudaUnavailableError(RuntimeError):
+    """``Detector(device="cuda")`` was requested but this Python environment cannot run Mode 1 on CUDA.
+
+    Raised before any weight is loaded or downloaded, so an explicit GPU request never silently runs on the
+    CPU (CLAUDE.md 5.8: report requested and effective options). The message is ASCII, names the reason and the
+    fix, and contains no file paths.
+    """
+
+
+def _cuda_problem() -> str | None:
+    """Return ``None`` when CUDA inference can run here, otherwise a short ASCII reason (no paths).
+
+    Checks, cheapest first: torch and torchvision import; both are CUDA builds (a ``+cpu`` wheel of either
+    one cannot run the detector's NMS on the GPU); torch sees a device; and one tiny ``torchvision.ops.nms``
+    call on that device succeeds, which also catches a GPU architecture the installed build has no kernels
+    for. The smoke test allocates two tiny tensors on GPU 0 and is reached only after the build checks pass.
+    """
+    try:
+        import torch
+        import torchvision
+    except ImportError as exc:  # Partial installs: report the class only, the message can hold paths.
+        return f"torch/torchvision cannot be imported ({type(exc).__name__})"
+    if getattr(torch.version, "cuda", None) is None:
+        return f"torch {torch.__version__} is a CPU-only build"
+    # torchvision.version.cuda is None for CPU wheels; an unknown layout (attribute missing) is left to the
+    # smoke test below instead of being guessed.
+    tv_version = getattr(torchvision, "version", None)
+    if tv_version is not None and hasattr(tv_version, "cuda") and tv_version.cuda is None:
+        return f"torchvision {torchvision.__version__} is a CPU-only build"
+    if not torch.cuda.is_available():
+        return "torch sees no CUDA device (check the NVIDIA driver and CUDA_VISIBLE_DEVICES)"
+    try:
+        box = torch.tensor([[0.0, 0.0, 1.0, 1.0]], device=_TORCH_DEVICE["cuda"])  # (1, 4) xyxy float32.
+        torchvision.ops.nms(box, torch.ones(1, device=_TORCH_DEVICE["cuda"]), 0.5)  # The kernel YOLO needs.
+    except (RuntimeError, NotImplementedError) as exc:  # e.g. "no kernel image", missing CUDA op.
+        return f"torchvision CUDA operators failed ({type(exc).__name__})"
+    return None
+
+
+def resolve_device(requested: str, *, probe: Callable[[], str | None] | None = None) -> tuple[str, str | None]:
+    """Turn a requested Mode 1 device into the effective one.
+
+    Args:
+        requested: one of ``DEVICE_CHOICES``.
+        probe: injected ``() -> reason or None`` for tests; ``None`` uses the real torch/torchvision check.
+            Not called for ``"cpu"``, so the CPU path never imports torch here.
+
+    Returns:
+        ``(device, reason)``: device is ``"cpu"`` or ``"cuda"``; reason is the ASCII cause when ``"auto"``
+        fell back to the CPU, else ``None``.
+
+    Raises:
+        ValueError: ``requested`` is not one of ``DEVICE_CHOICES``.
+        CudaUnavailableError: ``requested == "cuda"`` and the probe found a problem.
+    """
+    if not isinstance(requested, str) or requested not in DEVICE_CHOICES:
+        raise ValueError(f"device must be one of {', '.join(DEVICE_CHOICES)}")
+    if requested == "cpu":
+        return "cpu", None
+    problem = (probe or _cuda_problem)()  # None = CUDA usable.
+    if problem is None:
+        return "cuda", None
+    if requested == "cuda":
+        raise CudaUnavailableError(
+            f"Mode 1 device=cuda requested but unavailable: {problem}. Install matching CUDA builds of torch "
+            "and torchvision in this environment, or use device auto or cpu."
+        )
+    return "cpu", problem  # "auto": fall back, and say why.
 
 # Map shared zh-TW labels to English prompts while keeping model class indices stable.
 _PROMPTS = dict(zip(TARGET_ITEMS, (
@@ -79,11 +161,14 @@ def _load_world(*, download: bool = False, medium: bool = False):
 CLIP_RELABEL_MIN_PROB: float = 0.9
 
 
-def _clip_classifier(prompts: Sequence[str]) -> Callable[[np.ndarray], np.ndarray]:
-    """Build a CPU CLIP ViT-B/32 zero-shot classifier over ``prompts`` from the local weights only.
+def _clip_classifier(prompts: Sequence[str], device: str = "cpu") -> Callable[[np.ndarray], np.ndarray]:
+    """Build a CLIP ViT-B/32 zero-shot classifier over ``prompts`` from the local weights only.
 
     Args:
         prompts: English prompt per item, in the detector's item order.
+        device: resolved ``"cpu"`` or ``"cuda"`` (see ``resolve_device``). The model, the text tokens and the
+            image batches all live there. On CUDA, ``clip.load`` keeps the weights in FP16; they are cast back
+            to FP32 so the probabilities match the CPU runs the 0.9 thresholds were chosen on.
 
     Returns:
         ``classify(crop_bgr) -> probabilities`` mapping one uint8 BGR crop (h, w, 3) to a float array of
@@ -103,14 +188,20 @@ def _clip_classifier(prompts: Sequence[str]) -> Callable[[np.ndarray], np.ndarra
 
     # Pass the checked file itself, not the registry name, so a damaged cache can never trigger a download
     # (Codex review C-A3 #5); clip.load reads a path directly.
-    model, preprocess = clip.load(str(weights), device="cpu")
+    target = _TORCH_DEVICE[device]  # "cpu" or "cuda:0"; KeyError would mean an unresolved request.
+    model, preprocess = clip.load(str(weights), device=target)
+    # clip.load returns FP32 on the CPU but FP16 on CUDA. FP32 everywhere keeps scores comparable with the
+    # CPU evaluations (ViT-B/32 is about 600 MB in FP32, well within a 6 GB laptop GPU) and avoids FP16
+    # softmax saturation at CLIP's logit scale of 100.
+    model = model.float().eval()
     # Extra alternatives let the optional detailed check reject a non-target crop.
     # The ordinary classifier still normalizes only over the original prompts.
     distractors = ["keychain charm", "notebook", "laptop computer", "empty desk", "decorative pendant"]
-    tokens = clip.tokenize([f"a photo of a {prompt}" for prompt in [*prompts, *distractors]])
+    # int64 token ids (n_prompts, 77), on the model's device.
+    tokens = clip.tokenize([f"a photo of a {prompt}" for prompt in [*prompts, *distractors]]).to(target)
     with torch.no_grad():
         text = model.encode_text(tokens).float()
-        text /= text.norm(dim=-1, keepdim=True)  # (n_items, 512) unit vectors.
+        text /= text.norm(dim=-1, keepdim=True)  # (n_items, 512) unit vectors, kept on the device.
 
     def classify(crop_bgr: np.ndarray | list[np.ndarray], *, detailed: bool = False) -> np.ndarray:
         """Encode a single crop or a bounded group of differently sized BGR crops."""
@@ -119,11 +210,14 @@ def _clip_classifier(prompts: Sequence[str]) -> Callable[[np.ndarray], np.ndarra
         # Preprocess separately to the encoder's fixed input size before stacking.
         tensors = [preprocess(Image.fromarray(cv2.cvtColor(c, cv2.COLOR_BGR2RGB))) for c in crops]
         with torch.no_grad():
-            feature = model.encode_image(torch.stack(tensors)).float()
+            # (n_crops, 3, 224, 224) float32, preprocessed on the CPU and moved in one transfer.
+            images = torch.stack(tensors).to(target)
+            feature = model.encode_image(images).float()
             feature /= feature.norm(dim=-1, keepdim=True)  # One unit vector per crop.
             # CLIP's logit scale of 100 turns cosine similarities into a sharp softmax.
             choices = text if detailed else text[:len(prompts)]
-            probabilities = (100.0 * feature @ choices.T).softmax(dim=-1).numpy()
+            # Back to host memory for NumPy: (n_crops, n_choices) float32 rows summing to 1.
+            probabilities = (100.0 * feature @ choices.T).softmax(dim=-1).cpu().numpy()
             return probabilities if batch else probabilities[0]
 
     return classify
@@ -133,19 +227,24 @@ class ClipVerifier:
     """Optionally overrule a detector label when CLIP confidently names a different item for the box crop."""
 
     def __init__(self, items: Sequence[str], *, classify: Callable[[np.ndarray], np.ndarray] | None = None,
-                 min_prob: float = CLIP_RELABEL_MIN_PROB) -> None:
+                 min_prob: float = CLIP_RELABEL_MIN_PROB, device: str = "cpu") -> None:
         """Prepare one classifier for ``items`` (canonical labels in detector order).
 
         Args:
             items: labels in the same order as the probabilities returned by ``classify``.
             classify: injected ``crop_bgr -> probabilities`` for tests; ``None`` loads local CLIP.
             min_prob: probability in (0, 1] CLIP's top item needs to replace a different detector label.
+            device: ``"cpu"`` (default), ``"cuda"`` or ``"auto"`` for the local CLIP model, resolved by
+                ``resolve_device``; ignored (and not probed) when ``classify`` is injected.
         """
         self.items = tuple(items)  # Label per probability index.
         if not 0 < min_prob <= 1:
             raise ValueError("min_prob must be in (0, 1]")
         self.min_prob = float(min_prob)
-        self.classify = _clip_classifier([_PROMPTS.get(i, i) for i in self.items]) if classify is None else classify
+        # Effective CLIP device ("cpu"/"cuda"); None when a custom classifier decides for itself.
+        self.device = resolve_device(device)[0] if classify is None else None
+        self.classify = (_clip_classifier([_PROMPTS.get(i, i) for i in self.items], self.device)
+                         if classify is None else classify)
 
     def relabel(self, image: np.ndarray, detections: Sequence[Detection]) -> list[Detection]:
         """Return detections with the same boxes and scores, relabelled where CLIP disagrees confidently."""
@@ -196,7 +295,7 @@ class ClipRescue:
     def __init__(self, items: Sequence[str], *, classify: Callable[[np.ndarray], np.ndarray] | None = None,
                  min_prob: float = CLIP_RELABEL_MIN_PROB, floor: float = RESCUE_FLOOR,
                  below: float = RESCUE_BELOW, max_candidates: int = RESCUE_MAX_CANDIDATES,
-                 fused: bool = False) -> None:
+                 fused: bool = False, device: str = "cpu") -> None:
         """Prepare one CLIP classifier for ``items`` (canonical labels in detector order).
 
         Args:
@@ -207,6 +306,8 @@ class ClipRescue:
             below: candidates score strictly below this (the app's operating threshold).
             max_candidates: at most this many candidates (highest YOLO score first) per frame, >= 1.
             fused: use crop descriptions for joint ranking instead of the legacy rescue prompts.
+            device: ``"cpu"`` (default), ``"cuda"`` or ``"auto"`` for the local CLIP model, resolved by
+                ``resolve_device``; ignored (and not probed) when ``classify`` is injected.
         """
         if not 0 < min_prob <= 1:
             raise ValueError("min_prob must be in (0, 1]")
@@ -224,7 +325,10 @@ class ClipRescue:
             "glasses", "medicine bag", "television remote", "set of keys",
             "wallet", "smartphone", "cup",
         ), strict=True)) if fused else _PROMPTS
-        self.classify = _clip_classifier([descriptions.get(i, i) for i in self.items]) if classify is None else classify
+        # Effective CLIP device ("cpu"/"cuda"); None when a custom classifier decides for itself.
+        self.device = resolve_device(device)[0] if classify is None else None
+        self.classify = (_clip_classifier([descriptions.get(i, i) for i in self.items], self.device)
+                         if classify is None else classify)
 
     @staticmethod
     def _square(image: np.ndarray, det: Detection) -> np.ndarray:
@@ -291,11 +395,12 @@ class ClipRescue:
 
 
 class Detector:
-    """Configure prompts once and run CPU inference on one BGR frame at a time."""
+    """Configure prompts once and run inference (CPU by default, optionally CUDA) on one BGR frame at a time."""
 
     def __init__(self, items: Sequence[str] = TARGET_ITEMS, *, model=None, verifier=None,
                  download_weights: bool = False, rescue: ClipRescue | bool | None = None,
-                 medium: bool = False, fused: bool = False, synonyms: bool = False) -> None:
+                 medium: bool = False, fused: bool = False, synonyms: bool = False,
+                 device: str = "cpu") -> None:
         """Use project prompts for known labels and literal text for custom items.
 
         Args:
@@ -311,6 +416,16 @@ class Detector:
                 local CLIP weights after the model (and any download) is ready, ``False``/``None`` means off.
             synonyms: fused ranking only; average each item's ``PROMPT_SYNONYMS`` text embeddings into its
                 YOLO-World text feature (off by default; see ``PROMPT_SYNONYMS``).
+            device: ``"cpu"`` (default; every recorded evaluation ran on the CPU), ``"cuda"`` or ``"auto"``.
+                Resolved before any weight is loaded or downloaded: ``"auto"`` picks CUDA only when the
+                installed torch and torchvision can run on the GPU, else the CPU (reason in
+                ``self.device_reason``); ``"cuda"`` raises ``CudaUnavailableError`` instead of falling back.
+                The same device serves YOLO-World's text encoder, its predictor and a ``rescue=True`` CLIP.
+
+        Raises:
+            ValueError: invalid items, option combination or device name.
+            CudaUnavailableError: ``device="cuda"`` but CUDA cannot be used (see ``resolve_device``).
+            FileNotFoundError: missing weights (and no successful download).
         """
         if synonyms and not fused:
             raise ValueError("prompt synonyms apply to fused ranking only")
@@ -333,14 +448,28 @@ class Detector:
             prompts = [aliases.get(prompt, prompt) for prompt in prompts]
         if len(set(prompts)) != len(prompts):
             raise ValueError("duplicate detector prompts")
+        # Resolve the device first, so an unusable explicit "cuda" fails before a model load or download.
+        self.requested_device = device  # As asked: "cpu", "cuda" or "auto".
+        # Effective "cpu"/"cuda", and the ASCII reason when "auto" fell back to the CPU (else None).
+        self.device, self.device_reason = resolve_device(device)
+        if self.device_reason:
+            _LOGGER.info("Mode 1 device requested=%s effective=%s (%s)", device, self.device, self.device_reason)
+        self._torch_device = _TORCH_DEVICE[self.device]  # "cpu" or "cuda:0" for torch and Ultralytics.
         self.model = _load_world(download=download_weights, medium=medium) if model is None else model
+        if self.device != "cpu":
+            # Move the network before set_classes: WorldModel.get_text_pe builds its CLIP text encoder on the
+            # device of the model's parameters, so the prompt features are computed on (and stay on) the GPU.
+            # The CPU path skips this call, exactly as before.
+            self.model.to(self._torch_device)
         self.model.set_classes(prompts)
         self.synonyms = synonyms  # Effective option, reported by the app at start-up.
         if synonyms:
             self._average_synonyms(prompts)
         self.verifier = verifier  # None keeps the detector's own labels (app default).
         if rescue is True:
-            rescue = ClipRescue(self.items, fused=fused)  # Uses the checked local text encoder.
+            # Uses the checked local text encoder on the detector's resolved device ("cpu" needs no probe; a
+            # resolved "cuda" is re-checked once more, a few microseconds, so ClipRescue stays self-contained).
+            rescue = ClipRescue(self.items, fused=fused, device=self.device)
         elif rescue is False:
             rescue = None
         # None: low-score boxes are simply below the threshold; otherwise a ClipRescue-like object.
@@ -475,9 +604,12 @@ class Detector:
         # Open-vocabulary prompts can assign two labels to the very same object.
         # Keep the best-scoring label at high overlap, retaining separate nearby objects.
         # Specify both sizes because Ultralytics reuses predictor settings between calls.
+        # Keep the predictor's FP32 default on both devices. Passing the obsolete half option
+        # emits a warning on every frame in current Ultralytics.
         result, = self.model.predict(
             imgsz=size,
-            source=image, conf=floor, device="cpu", verbose=False, agnostic_nms=True, iou=0.8,
+            source=image, conf=floor, device=self._torch_device, verbose=False,
+            agnostic_nms=True, iou=0.8,
         )
         detections = []
         # Each row is one independent box. Round outward to retain edge pixels.

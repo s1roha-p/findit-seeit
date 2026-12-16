@@ -11,6 +11,9 @@
 !src/**/
 !src/**/*.py
 !src/**/*.js
+# Only direct app templates and styles pass the same boundary as context.py.
+!src/findsee/app/assets/*.html
+!src/findsee/app/assets/*.css
 !eval/
 !eval/**/
 !eval/**/*.py

@@ -1,0 +1,1491 @@
+/* The browser preference applies to controls only. Leave the actual photos, video, enhancement
+   and detection colors intact. Cover the gutters as well as the narrow phone preview. */
+gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#findsee-tabs) {
+    color-scheme: light;
+    background: #f8faf7 !important;
+}
+gradio-app:has(.gradio-container[data-theme=dark] #findsee-tabs),
+body:has(.gradio-container[data-theme=dark] #findsee-tabs),
+.gradio-container[data-theme=dark]:has(#findsee-tabs) {
+    color-scheme: dark;
+    background: #0b1426 !important;
+}
+
+.gradio-container:has(#findsee-tabs) {
+    --ink: #153f37;
+    --leaf: #116755;
+    --line: #cdded6;
+    --muted: #405f56;
+    --surface: #fff;
+    --soft: #eaf5ef;
+    --field: #f5faf7;
+    --hero: linear-gradient(112deg, #e0f3e9, #ecf7eb);
+    --solid: #116755;
+    --solid-hover: #084e40;
+    --on-solid: #fff;
+    --focus-ring: #a4530a;
+    --blue-panel: #e6f1ff;
+    --blue-text: #214f7e;
+    --amber-panel: #fff0d6;
+    --amber-text: #76400a;
+    --red-panel: #ffe9e6;
+    --red-text: #982322;
+    --green-panel: #e1f5e8;
+    --green-text: #146043;
+    --violet-panel: #f1ecff;
+    --violet-text: #574381;
+    --pink-panel: #fcebef;
+    --pink-text: #84435b;
+    --teal-panel: #e2f4f4;
+    --teal-text: #125c60;
+    --note: 18px;
+    --action: 20px;
+    --font: "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+    --body-text-size: var(--note);
+    --body-text-color: var(--ink);
+    --body-text-color-subdued: var(--muted);
+    --block-label-text-color: var(--ink);
+    --block-label-text-size: var(--note);
+    --block-label-background-fill: var(--surface);
+    --block-info-text-color: var(--muted);
+    --block-info-text-size: var(--note);
+    --input-text-size: var(--note);
+    --input-text-color: var(--ink);
+    --input-placeholder-color: var(--muted);
+    --input-background-fill: var(--field);
+    --input-border-color: transparent;
+    --input-border-color-focus: var(--leaf);
+    --input-radius: 10px;
+    --border-color-primary: var(--line);
+    --border-color-accent: var(--leaf);
+    --background-fill-primary: var(--surface);
+    --background-fill-secondary: var(--soft);
+    --block-background-fill: var(--surface);
+    --block-border-color: var(--line);
+    --block-radius: 14px;
+    --block-title-text-color: var(--ink);
+    --color-accent: var(--leaf);
+    --color-accent-soft: var(--soft);
+    --link-text-color: var(--leaf);
+    --checkbox-background-color: var(--surface);
+    --checkbox-background-color-selected: var(--solid);
+    --checkbox-border-color-selected: var(--solid);
+    --checkbox-label-background-fill: var(--field);
+    --checkbox-label-background-fill-selected: var(--green-panel);
+    --checkbox-label-text-color: var(--ink);
+    --checkbox-label-text-size: var(--note);
+    --checkbox-label-background-fill-hover: var(--soft);
+    --button-secondary-background-fill: var(--soft);
+    --button-secondary-text-color: var(--leaf);
+    --button-secondary-border-color: transparent;
+    --button-primary-background-fill: var(--solid);
+    --button-primary-text-color: var(--on-solid);
+    --button-primary-border-color: transparent;
+    --neutral-500: #587169;
+    --checkbox-label-text-color-selected: var(--leaf);
+    --button-large-text-size: var(--action);
+    --button-small-text-size: var(--note);
+    --shadow-drop: 0 5px 14px #2445350d;
+    --search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.3' cy='10.3' r='7.3'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E");
+    --zoom-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.3' cy='10.3' r='7.3'/%3E%3Cpath d='m16 16 5 5M7 10.3h6.6m-3.3-3.3v6.6'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    width: 100% !important;
+    max-width: 1200px !important;
+    margin: 0 auto;
+    /* Launch CSS inside media queries is scoped under the Gradio container.
+       Use a continuous gutter on the container itself so it also shrinks on phones. */
+    padding: 0 clamp(10px, 10vw - 24px, 40px) 52px !important;
+    color: var(--ink);
+    font-family: var(--font);
+}
+.gradio-container.large-print:has(#findsee-tabs) { --note: 23px; --action: 25px; }
+/* Navy page and slate-blue reading surfaces. Keep warm warnings, section colors and photo
+   pixels distinct. These overrides apply only when the user explicitly selects dark mode. */
+.gradio-container[data-theme=dark]:has(#findsee-tabs) {
+    --ink: #f0f6ff;
+    --muted: #c2d3ed;
+    --leaf: #a7d6ff;
+    --surface: #152540;
+    --field: #0f1c33;
+    --soft: #233b5b;
+    --line: #3e5679;
+    --hero: linear-gradient(112deg, #19385f, #1c3054);
+    --solid: #8ecaff;
+    --solid-hover: #b8deff;
+    --on-solid: #092345;
+    --neutral-500: #91aaca;
+    --focus-ring: #ffd37b;
+    --blue-panel: #203f6c;
+    --blue-text: #c1e1ff;
+    --amber-panel: #493720;
+    --amber-text: #ffda99;
+    --red-panel: #5b2a2e;
+    --red-text: #ffcfcc;
+    --green-panel: #1e4434;
+    --green-text: #abf2c5;
+    --violet-panel: #3b3256;
+    --violet-text: #e1d3ff;
+    --pink-panel: #50313e;
+    --pink-text: #ffcedd;
+    --teal-panel: #194446;
+    --teal-text: #a5efec;
+}
+/* Blue highlights on the search card and selected preset. Keep the photo section's mint tint. */
+.gradio-container[data-theme=dark] :is(#find-hero, #find-results, #mode2-settings, .masthead) {
+    --green-panel: #224771;
+    --green-text: #c2e4ff;
+}
+.gradio-container .main:has(#findsee-tabs) { padding: 0; }
+.gradio-container main:has(#findsee-tabs) > .column { gap: 0; }
+.gradio-container :is(button, a, input, textarea, [tabindex]):focus-visible {
+    outline: 3px solid var(--focus-ring) !important;
+    outline-offset: 2px;
+}
+#findsee-tabs :is(textarea, input:not([type=radio],[type=checkbox])) {
+    font-size: var(--note);
+    color: var(--ink);
+    opacity: 1;
+}
+#findsee-tabs :is(.prose p, .prose li, [data-testid=block-info], [data-testid=block-label]) {
+    font-size: var(--note);
+    line-height: 1.55;
+    color: var(--ink);
+}
+#findsee-tabs .form { box-shadow: none; }
+#findsee-tabs :is(.hide-container, .html-container), #findsee-header, #findsee-header .html-container {
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+}
+#findsee-tabs :where(button.lg, button.sm):not(.stop), .masthead button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--leaf);
+    background: var(--soft);
+    border: 0;
+    box-shadow: none;
+    border-radius: 14px;
+    min-height: 50px;
+    padding: 10px 18px;
+    font: 700 var(--action)/1.35 var(--font);
+    cursor: pointer;
+}
+#findsee-tabs button.lg.primary { background: var(--solid); color: var(--on-solid); }
+#findsee-tabs :where(button.lg, button.sm).secondary:hover, .masthead button:hover { background: var(--green-panel); }
+#findsee-tabs button.lg.primary:hover { background: var(--solid-hover); }
+#findsee-tabs button.stop { min-height: 50px; font-size: var(--action); }
+
+/* One header, two destinations. The native tablist stays keyboard accessible. */
+.masthead, .wordmark, .reading-controls, .guide-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.masthead { min-height: 108px; }
+.wordmark {
+    gap: 10px;
+    color: var(--leaf);
+    font: 750 33px/1 system-ui, sans-serif;
+    letter-spacing: -1.5px;
+}
+.masthead button { font-size: var(--note); border: 0; border-radius: 100px; min-height: 48px; }
+/* Distinguish text size, help and settings by both their shape and their pale fill. */
+.masthead .reading-controls [data-size] { color: var(--green-text); background: var(--green-panel); }
+.masthead .reading-controls [data-guide] {
+    color: var(--amber-text); background: var(--amber-panel);
+}
+.masthead .reading-controls [data-guide] svg { height: 28px; width: 28px; }
+.masthead .reading-controls [data-settings] { color: var(--blue-text); background: var(--blue-panel); }
+.masthead .reading-controls button:hover { filter: brightness(.94); }
+.masthead .reading-controls button[aria-pressed=true] { color: var(--on-solid); background: var(--solid); }
+.masthead button svg {
+    width: 1.32em;
+    height: 1.32em;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    fill: none;
+}
+#findsee-tabs { position: relative; gap: 0; }
+#findsee-tabs > .tab-wrapper {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    top: -54px;
+    left: 43%;
+    transform: translate(-50%, -50%);
+    border: none;
+    overflow: visible;
+    z-index: 1;
+    width: max-content;
+}
+#findsee-tabs [role=tablist]::after { display: none; }
+#findsee-tabs [role=tablist] {
+    background: var(--soft);
+    padding: 5px;
+    border: 0;
+    border-radius: 100px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow: visible;
+}
+#findsee-tabs [role=tab] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font: 700 var(--action)/1.4 var(--font);
+    color: var(--ink);
+    padding: 12px 28px;
+    min-height: 52px;
+    margin: 0;
+    flex: 1 0 auto;
+    border: none;
+    background: transparent;
+    border-radius: 100px;
+}
+#findsee-tabs [role=tab]:hover { background: var(--green-panel); }
+#findsee-tabs [role=tab][aria-selected=true] { color: var(--on-solid); background: var(--solid); box-shadow: 0 2px 4px #173d3030; }
+#findsee-tabs [role=tab]::before, #find-submit::before, #handoff-row button::before {
+    content: "";
+    width: 1.28em;
+    height: 1.28em;
+    background: currentColor;
+    mask: var(--search-icon) center / contain no-repeat;
+}
+#findsee-tabs [data-tab-id=mode2]::before, #handoff-row button::before { mask-image: var(--zoom-icon); }
+#findsee-tabs [role=tabpanel] { padding: 0; border: 0; }
+#findsee-tabs [role=tabpanel] > .column { gap: 20px; }
+
+/* The modal scrolls within the available height, including at the larger type size. */
+.masthead dialog {
+    margin: auto;
+    width: min(600px, 94cqw);
+    max-height: 88dvh;
+    padding: 28px;
+    background: var(--surface);
+    border: 0;
+    border-radius: 24px;
+    color: var(--ink);
+    font: 500 var(--note)/1.65 var(--font);
+    box-shadow: 0 18px 75px #102a2366;
+}
+.masthead dialog::backdrop { background: #102d27a8; }
+.masthead [data-close] { padding: 0; width: 48px; }
+.masthead h2 { font-size: 1.5em; font-weight: 750; }
+.masthead h3 { margin-top: 18px; color: var(--leaf); font-weight: 750; font-size: 1.2em; }
+.masthead ol { list-style: decimal outside; padding-left: 1.5em; }
+.masthead li { margin-top: 6px; }
+.masthead dialog p { margin-top: 18px; padding: 12px 16px; border-radius: 12px; background: var(--soft); }
+
+/* The search stays first in reading order. The illustration never captures input. */
+#find-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    background: var(--hero);
+    border-radius: 28px;
+    padding: 32px 36px 32px 46px;
+    border: 0;
+}
+#find-form { gap: 16px; min-width: 0 !important; }
+#find-art { pointer-events: none; }
+#find-art svg { display: block; width: 100%; max-height: 340px; }
+#findsee-tabs h1, #findsee-tabs h2 {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 750;
+    line-height: 1.3;
+}
+#findsee-tabs h1 { font-size: calc(var(--action) * 2.2); letter-spacing: .02em; }
+#findsee-tabs h2 { font-size: calc(var(--action) * 1.45); }
+#findsee-tabs :is(h1, h2) + p {
+    margin: 8px 0 0;
+    font-size: var(--note);
+    line-height: 1.6;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+#find-title { margin-bottom: 7px; }
+#find-query, #find-quick { padding: 0; border: 0; box-shadow: none; background: none; overflow: visible !important; }
+#find-query textarea {
+    min-height: 64px;
+    padding: 14px 18px 14px 54px;
+    border-radius: 15px;
+    border: 0;
+    font-size: var(--action);
+    line-height: 1.55;
+    box-shadow: none;
+    background: var(--surface) var(--search-icon) 17px center / 26px no-repeat;
+}
+#find-query textarea::placeholder { color: var(--muted); opacity: 1; }
+#mode1-quick-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); flex-wrap: nowrap; gap: 14px; }
+#mode1-quick-row > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+#findsee-tabs #find-submit, #find-quick .wrap-inner { min-height: 58px; }
+#find-quick .wrap:not([data-testid]) { background: transparent; border: none; padding: 0; box-shadow: none; }
+#find-quick .wrap-inner {
+    padding: 0;
+    border: 0;
+    background: var(--surface);
+    color: var(--leaf);
+    border-radius: 14px;
+    cursor: pointer;
+}
+#find-quick .wrap-inner:hover { background: var(--soft); }
+#find-quick .secondary-wrap { justify-content: center; gap: 10px; padding: 0; }
+#find-quick .icon-wrap { position: static; margin: 0; height: auto; }
+/* The non-filterable list is an instant action. Its accessible name comes from
+   the Gradio label. The visible label stays put when the selection resets. */
+#find-quick input[role=combobox] { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+#find-quick .wrap-inner:focus-within, #find-query:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-radius: 14px; }
+#find-quick .secondary-wrap::before { content: "快速查詢"; font: 700 var(--action)/1.4 var(--font); }
+#find-quick .dropdown-arrow { width: 24px; height: 24px; color: var(--leaf); }
+.gradio-container [role=option] { font-size: var(--note); min-height: 48px; padding: 10px 16px; }
+
+/* Give available results priority and keep unpopulated placeholders out of the tab order. */
+#find-results:not(:has(textarea:not(:placeholder-shown), #find-image img)),
+#find-results:not(:has(#find-image img)) :is(#find-image, #handoff-row, #history-row, #history-hint),
+#findsee-tabs .empty-status:has(textarea:placeholder-shown),
+#findsee-tabs .form:has(.empty-status):not(:has(textarea:not(:placeholder-shown), input)),
+#find-reply:has(.empty) { display: none; }
+#find-results, #read-workspace, #mode2-result {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 22px;
+    border-radius: 22px;
+    box-shadow: var(--shadow-drop);
+}
+#findsee-tabs #find-answer textarea { font-size: var(--action); font-weight: 700; background-color: var(--green-panel); }
+#find-results { scroll-margin-top: 16px; }
+#findsee-tabs #handoff-row > button { min-height: 54px; }
+#findsee-tabs #history-hint p { color: var(--muted); text-align: center; }
+
+/* The library and the small set of offline examples share a predictable icon and label layout. */
+#demo-title, #library-intro { margin-top: 10px; }
+#findsee-tabs #find-examples button {
+    justify-content: flex-start;
+    gap: 18px;
+    padding: 19px 22px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    color: var(--ink);
+    font-size: calc(var(--action) + 2px);
+    box-shadow: var(--shadow-drop);
+}
+#find-examples button::before {
+    content: "";
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: #ffeed5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ad501c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='2.5' width='14' height='19' rx='2'/%3E%3Cpath d='M5 7h14m-7 4v6m-3-3h6'/%3E%3C/svg%3E") center/62% no-repeat;
+}
+#find-examples button:nth-child(2)::before {
+    background: #e4f4e9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='14' r='4.5'/%3E%3Ccircle cx='18' cy='14' r='4.5'/%3E%3Cpath d='M10.5 14q1.5-2 3 0M1.8 12l2-6q.5-1.5 2-1m16.4 7-2-6q-.5-1.5-2-1'/%3E%3C/svg%3E") center/66% no-repeat;
+}
+#find-examples button:nth-child(3)::before {
+    background: #e7edf9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23375c94' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='rotate(22 12 12)'%3E%3Crect x='7' y='1.8' width='10' height='20.4' rx='2.8'/%3E%3Cpath d='M10.5 6h.01m3 0h.01'/%3E%3Ccircle cx='12' cy='11' r='2'/%3E%3Cpath d='M10.5 16h.01m3 0h.01m-3 2.8h.01m3 0h.01'/%3E%3C/g%3E%3C/svg%3E") center/66% no-repeat;
+}
+#find-examples button::after {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: var(--chevron) center/contain no-repeat;
+    transform: rotate(-90deg);
+    margin-left: auto;
+}
+#find-library { gap: 14px; }
+#library-intro { align-items: center; }
+#library-intro > .column { gap: 5px; align-items: flex-end; }
+#findsee-tabs #library-intro .prose p { color: var(--muted); }
+#find-library:has(#library-intro) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#find-library > :not(.gr-accordion) { grid-column: 1/-1; }
+/* In the desktop grid lay out each pair of buttons before the active full-width body.
+   Switching within a pair keeps both headings in place. Single-column views keep DOM order. */
+@container findsee (min-width: 701px) {
+    #find-library:has(#library-intro) > .gr-accordion { display: var(--library-panel, contents); }
+    #recent-panel, #photo-panel { --header-order: 1; }
+    #video-panel, #manage-panel { --header-order: 3; }
+    #personal-panel, #quick-editor { --header-order: 5; }
+    #find-library > .gr-accordion > button.label-wrap {
+        order: var(--header-order);
+        border-radius: 16px;
+        scroll-margin-top: 84px;
+    }
+    #find-library > .gr-accordion > [data-testid=accordion-content] {
+        order: calc(var(--header-order) + 1);
+        grid-column: 1 / -1;
+        min-width: 0;
+        padding: 18px;
+        border-radius: 16px;
+    }
+}
+#findsee-tabs .gr-accordion {
+    padding: 0;
+    box-shadow: none;
+    background: var(--tint, var(--surface));
+    border: 0;
+    border-radius: 16px;
+}
+#findsee-tabs .gr-accordion > button.label-wrap {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 68px;
+    width: 100%;
+    margin: 0;
+    padding: 14px 22px;
+    background: transparent;
+    text-align: left;
+    color: var(--ink);
+    font: 700 var(--action)/1.45 var(--font);
+}
+#findsee-tabs #find-examples button:hover { background: var(--soft); }
+#findsee-tabs .gr-accordion > button.label-wrap:focus-visible { outline-offset: -4px; }
+#findsee-tabs .gr-accordion .label-wrap span { font: inherit; color: inherit; }
+#findsee-tabs .label-wrap .icon {
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    color: transparent !important;
+    background: var(--chevron) center/contain no-repeat;
+    transform: none !important;
+}
+#findsee-tabs .gr-accordion:has(> [data-testid=accordion-content]:not([style*="display: none"])) > .label-wrap .icon {
+    transform: rotate(180deg) !important;
+}
+#findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 18px 18px; }
+/* Gradio immediately hides a closed accordion. Keep its real body measurable only during
+   the height animation, then give the display and dropdown overflow back to Gradio. */
+#find-library > .gr-accordion > [data-resizing] {
+    display: block !important;
+    overflow: clip;
+    min-height: 0;
+    pointer-events: none;
+}
+#findsee-tabs .gr-accordion > button.label-wrap::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex: none;
+    background: var(--symbol, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7q0-2 2-2h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM10 9l5 3-5 3Z'/%3E%3C/svg%3E")) center/contain no-repeat;
+}
+#quick-editor { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h10m4 0h2M4 12h2m4 0h10M4 18h7m4 0h5M16 4v4M8 10v4m5 2v4'/%3E%3C/svg%3E"); }
+#recent-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2'/%3E%3C/svg%3E"); }
+#photo-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='3.5' width='19' height='17' rx='3'/%3E%3Cpath d='m3 17 6-6 5 5 3-3 4 4'/%3E%3Ccircle cx='15' cy='8' r='1'/%3E%3C/svg%3E"); }
+#personal-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l3 6 6 .8-4.6 4.5 1 6.5-5.4-3.2-5.4 3.2 1-6.5L3 9.8 9 9Z'/%3E%3C/svg%3E"); }
+#manage-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20'/%3E%3C/svg%3E"); }
+
+/* Magnifier: keep the source, sample and controls together. Hide inactive viewer controls. */
+#read-title { margin: 12px 0 0; }
+#findsee-tabs #read-title h1 { font-size: calc(var(--action) * 1.8); }
+#medicine-note { padding: 12px 18px !important; border-radius: 14px; background: var(--amber-panel) !important; }
+#medicine-note .prose strong { color: var(--amber-text); }
+#mode2-images { gap: 20px; align-items: start; }
+#read-workspace, #mode2-result, #mode2-viewer, #mode2-preset-column { min-width: 0 !important; }
+#read-source { border: 0; background: var(--field); }
+#mode2-enhanced, #mode2-tuning .form { border: 0; }
+#findsee-tabs [data-testid=upload-text] { color: var(--leaf); font-size: var(--note); font-weight: 600; }
+#findsee-tabs .source-selection button { min-width: 44px; min-height: 44px; color: var(--leaf); }
+#findsee-tabs .source-selection button svg { width: 22px; height: 22px; }
+#findsee-tabs #mode2-sample-row button { width: 100%; flex-grow: 1 !important; }
+#mode2-settings { flex-direction: column; }
+/* Gradio wraps a height-limited column into a second column by default. Keep the sliders
+   below the presets, even when the sheet is much shorter than the detailed settings. */
+#mode2-settings-body { width: 100%; min-width: 0 !important; flex-flow: column nowrap !important; }
+#mode2-settings-body > .column { flex: none !important; width: 100%; min-width: 0 !important; }
+#mode2-tuning { min-width: 0 !important; }
+#mode2-tuning .form { flex-direction: column; }
+#mode2-tuning .form > .block { width: 100%; min-width: 0 !important; padding: 16px; }
+#mode2-tuning [data-testid=block-info] { color: var(--ink); font-weight: 700; }
+#mode2-tuning .head { flex-wrap: wrap; gap: 8px; }
+#mode2-tuning .head label { flex: 1 1 240px; }
+#mode2-tuning .head .tab-like-container { margin-left: auto; }
+#mode2-tuning .info-text { color: var(--muted); font-weight: 500; line-height: 1.6; font-size: var(--note); }
+#mode2-tuning input[type=range] { min-height: 40px; accent-color: var(--leaf); }
+#mode2-tuning .wrap-inner { min-height: 48px; }
+#mode2-tuning [role=combobox] { padding-right: 34px; text-overflow: ellipsis; }
+#mode2-tuning > .block:first-child { padding: 12px !important; border-radius: 12px; background: var(--soft); }
+#mode2-preset-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: end;
+    gap: 8px;
+}
+#mode2-preset-column, #mode2-preset-row { width: 100% !important; }
+#mode2-preset-row .form, #mode2-preset-row fieldset {
+    border: 0; padding: 0; min-width: 0 !important; background: transparent;
+}
+/* Both conditions get the same target size even when their translated names differ
+   in length. Keep the gear in its own column so it never narrows just one option. */
+#mode2-preset-row fieldset > .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+}
+#mode2-preset-row label {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border-radius: 12px;
+    align-items: center;
+    padding: 8px;
+    border: 0;
+    background: var(--field);
+    max-width: 100%;
+}
+#mode2-preset-row label span { font-size: var(--note); color: var(--ink); overflow-wrap: anywhere; }
+#mode2-preset-row label.selected { background: var(--green-panel); font-weight: 700; }
+#findsee-tabs #mode2-settings-toggle {
+    width: 48px; min-width: 48px !important; min-height: 48px; padding: 0;
+    font: 30px/1 "Segoe UI Symbol", system-ui, sans-serif;
+}
+#findsee-tabs #mode2-settings-toggle[aria-expanded=true] { background: var(--solid); color: var(--on-solid); }
+#mode2-enhanced .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    background: var(--field);
+    color: var(--muted);
+}
+#mode2-enhanced .empty .icon {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: #dcece2 var(--zoom-icon) center/55% no-repeat;
+}
+#mode2-enhanced .empty .icon svg { display: none; }
+#mode2-enhanced .empty::after { content: "增強後的影像會顯示在這裡"; font-size: var(--note); }
+#mode2-viewer:has(#mode2-enhanced .empty) .zoom-tools { display: none; }
+#mode2-viewer .zoom-tools button { color: var(--on-solid); background: var(--solid); border: 0; border-radius: 12px; }
+#mode2-viewer .zoom-tools output { color: var(--ink); font-size: var(--action); }
+#mode2-viewer .zoom-tools button:disabled { background: var(--soft); color: var(--muted); opacity: 1; }
+
+/* Grow the answer again after a change in type size. Without this, the inline
+   height set by Gradio for the previous font can crop the last line on a phone. */
+@supports (field-sizing: content) {
+    #findsee-tabs textarea[disabled] { field-sizing: content; height: auto !important; min-height: 2.7em; }
+}
+#findsee-tabs input[type=radio]:not(:checked) { background: var(--surface); border: 2px solid #698b7f; }
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) > [data-testid=block-label] {
+    position: static;
+    display: block;
+    padding: 8px 14px;
+    border: none;
+    width: 100%;
+    max-width: none;
+    text-align: left;
+}
+#findsee-tabs [data-testid=block-label] > span { display: none; }
+#findsee-tabs .icon-button-wrapper button { min-width: 36px; min-height: 36px; }
+#findsee-tabs .icon-button-wrapper button svg { width: 20px; height: 20px; }
+
+/* Global preferences belong to this browser. The phone preview fits the height of
+   a desktop screen and reflows the same controls, retaining unsaved work and focus. */
+.gradio-container:has(#findsee-tabs) {
+    container: findsee / inline-size;
+    --phone-width: clamp(356px, 46.2dvh, 460px);
+}
+.gradio-container[data-layout=phone]:has(#findsee-tabs) {
+    max-width: min(100%, var(--phone-width)) !important;
+    padding-inline: 12px !important;
+    border-inline: 1px solid var(--line);
+}
+.masthead .layout-options { display: grid; gap: 8px; margin: 18px 0; }
+.masthead .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.masthead .layout-options label, .masthead :is(.auto-answer-option,.voice-upload-option) { background: var(--field); }
+.masthead .layout-options legend { margin-bottom: 10px; font-weight: bold; }
+.masthead .layout-options label, .masthead .auto-answer-option:not([hidden]) {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 0;
+    min-height: 50px;
+}
+.masthead .layout-options label:has(:checked) { background: var(--soft); font-weight: bold; }
+/* Gradio's reset targets native form controls. Keep selection and the confirmation legible in dialogs. */
+#findsee-header dialog input {
+    appearance: none; flex: none; width: 24px; height: 24px;
+    border-radius: 6px; border: 2px solid #588379; background: var(--surface);
+}
+#findsee-header dialog input[type=radio] { border-radius: 50%; }
+#findsee-header dialog input[type=radio]:checked { border: 7px solid var(--leaf); }
+#findsee-header dialog input[type=checkbox]:checked {
+    border-color: #116755;
+    background: #116755 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3 10l5 5 9-10' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E") center/cover;
+}
+#findsee-header dialog .settings-done { width: 100%; background: var(--solid); color: var(--on-solid); margin-top: 16px; }
+#findsee-header dialog .settings-done:hover { background: var(--solid-hover); }
+@media (forced-colors: active) { #findsee-header dialog input { appearance: auto; } }
+.masthead .reading-controls button { white-space: nowrap; }
+.gradio-container.large-print .masthead { min-height: 90px; }
+.gradio-container.large-print #findsee-tabs > .tab-wrapper {
+    position: static; width: 100%; transform: none; margin-bottom: 18px;
+}
+.gradio-container.large-print #findsee-tabs [role=tablist] { width: 100%; }
+
+/* Keep the result heading and compact, local-only playback action on a single line when possible. */
+.answer-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#findsee-tabs .answer-heading h2 { font-size: var(--action); }
+.answer-heading button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 100px;
+    border: 0;
+    padding: 6px 12px;
+    min-height: 44px;
+    background: var(--soft);
+    color: var(--leaf);
+    font-weight: bold;
+    font-size: var(--note);
+    cursor: pointer;
+}
+.answer-heading svg { width: 22px; height: 22px; }
+
+/* On a slow first OCR call, show the destination immediately and remove stale results. */
+#mode2-result:not([data-pending]) #read-progress,
+#mode2-result[data-pending] .form, #mode2-result[data-pending] #mode2-viewer > :not(#read-progress) { display: none; }
+#mode2-result[data-pending] #read-progress p {
+    padding: 26px 18px;
+    border-radius: 14px;
+    background: var(--soft);
+    color: var(--ink);
+    font-size: var(--action);
+    font-weight: 700;
+    text-align: center;
+}
+#read-actions[inert] { opacity: .65; cursor: progress; }
+#find-library .form:has(#scene-status [data-testid=status-tracker]:not(.hide)),
+#find-library #scene-status:has([data-testid=status-tracker]:not(.hide)) { display: block; }
+
+/* Two rows avoid collisions among the brand, help, and tabs on small laptops or in large print. */
+@container findsee (max-width: 1050px) {
+    .masthead { min-height: 84px; }
+    #findsee-tabs > .tab-wrapper {
+        position: static;
+        transform: none;
+        width: 100%;
+        margin: 0 0 18px;
+    }
+    #findsee-tabs [role=tablist] { width: 100%; }
+    #find-hero { padding: 26px; gap: 12px; }
+    #findsee-tabs h1 { font-size: calc(var(--action) * 1.8); }
+    #read-workspace, #mode2-result { padding: 15px; }
+}
+@container findsee (max-width: 700px) {
+    #findsee-tabs [role=tabpanel] > .column { gap: 16px; }
+    #find-library:has(#library-intro), #mode2-images { display: grid; grid-template-columns: minmax(0, 1fr); }
+    #findsee-tabs [role=tab] { padding: 10px 12px; min-height: 50px; gap: 7px; }
+    #findsee-tabs button.lg { min-height: 50px; }
+    #read-workspace, #mode2-result, #find-results { padding: 14px; border-radius: 18px; }
+    #mode2-enhanced { height: min(380px, 85cqw) !important; }
+    #find-library > .gr-accordion > button.label-wrap { min-height: 60px; }
+    #findsee-tabs :is(.row, .column, .form, .block) { min-width: 0 !important; }
+    #findsee-tabs .row:not(#mode1-quick-row, #mode2-preset-row, #read-actions, #find-hero, #mode2-images, #find-examples) > :is(.column, .form, .block) {
+        flex-basis: 100%;
+    }
+    #library-intro > .column { align-items: stretch; }
+    #findsee-tabs .zoom-tools button { min-height: 44px; }
+}
+@container findsee (max-width: 700px) {
+    .masthead { min-height: 76px; gap: 5px; }
+    /* Hide just the two captions in phone layouts, including a desktop's narrow phone preview. */
+    .masthead :is([data-guide], [data-settings]) span { display: none; }
+    .masthead .reading-controls button:is([data-guide], [data-settings]) { width: 44px; padding: 0; }
+    .masthead .reading-controls [data-size] svg { display: none; }
+    .wordmark { font-size: 23px; letter-spacing: -1px; gap: 5px; }
+    .wordmark svg { width: 34px; height: 36px; }
+    .reading-controls { gap: 5px; }
+    .masthead .reading-controls button { padding: 7px 9px; gap: 5px; min-height: 44px; font-size: 16px; }
+    .masthead dialog { padding: 20px; }
+    #findsee-tabs [role=tab] { font-size: min(var(--action), 5.45cqw); }
+    #find-hero {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 18px;
+        border-radius: 22px;
+        position: relative;
+    }
+    #find-form { gap: 12px; }
+    /* Start at the task on a phone. The safety notice lives outside the magnifier intro.
+       Keep the collapsed search toggle and the optional file source available. */
+    #find-art, #read-title, #find-hero:not(.folded) #find-title h1, #find-title .query-hint,
+    .gradio-container:not(.voice-files) #find-hero:not(.folded) #find-title,
+    #find-hero:not(.folded) #find-title:not(:has([data-switch-audio])) { display: none; }
+    #findsee-tabs #find-title p { margin: 0; }
+    #find-title { margin-bottom: 0; }
+    #find-hero:not(.folded) #find-title { order: 1; text-align: center; }
+    #find-query textarea {
+        font-size: var(--note);
+        min-height: 56px;
+        padding: 12px 12px 12px 41px;
+        background-position: 11px center;
+        background-size: 22px;
+    }
+    #mode1-quick-row { gap: 10px; }
+    #findsee-tabs #find-submit, #find-quick .wrap-inner { min-height: 54px; padding: 0 6px; gap: 6px; }
+    #find-quick .secondary-wrap { gap: 4px; }
+    #find-quick .icon-wrap { padding: 0; min-width: 12px; }
+    #find-quick .dropdown-arrow { width: 18px; }
+    #findsee-tabs #find-submit, #find-quick .secondary-wrap::before { font-size: min(var(--action), 5.55cqw); }
+    #find-examples { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+    #findsee-tabs #find-examples button { padding: 10px 16px; border-radius: 16px; }
+    #find-examples button::before { width: 48px; height: 48px; border-radius: 14px; }
+    #findsee-tabs .gr-accordion > button.label-wrap { padding: 12px 14px; }
+    #findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 12px 12px; }
+    #demo-title { margin-top: 3px; }
+    #read-actions { gap: 10px; }
+    #findsee-tabs #read-actions button { flex-basis: auto; }
+    #findsee-tabs .zoom-tools { gap: 6px; }
+}
+@container findsee (max-width: 330px) {
+    .masthead .reading-controls button { font-size: 15px; }
+    .masthead .wordmark { font-size: 20px; }
+    .masthead .wordmark svg { width: 26px; }
+    #find-hero { padding: 18px 12px 12px; }
+    .wordmark { font-size: 22px; }
+    .wordmark svg { width: 31px; }
+    .masthead .reading-controls button { padding: 6px 9px; }
+    #find-submit::before { display: none; }
+    #findsee-tabs [role=tab] { padding-inline: 7px; }
+    #find-query textarea { background-image: none; padding-left: 12px; }
+}
+
+/* Both groups remain fixed and keep their labels while the user reads the image.
+   Compact spacing never shrinks an action below a 48 px touch target. */
+.gradio-container[data-compact-dock] {
+    --dock-inset: 5px;
+    --dock-button-height: 48px;
+    --dock-button-inset: 6px;
+    --dock-minimum: 80px;
+}
+/* Scroll the full canvas behind the floating controls. Reserve space only at the end
+   so the last result can clear the buttons. Keep focused fields above them as well. */
+.gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
+    /* Account for wrapped controls at browser zoom, including translations and large print. */
+    --dock-space: max(var(--measured-dock, 0px), var(--dock-minimum, 104px) + env(safe-area-inset-bottom));
+    height: 100dvh;
+    min-height: 0 !important;
+    flex: none !important;
+    padding-bottom: 0 !important;
+    scroll-padding-bottom: var(--dock-space);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* Gradio's outer flex wrapper stops at the viewport even when the tab continues beyond it.
+   The space must follow the actual tab content to be reachable on a long page. */
+#findsee-tabs > [role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space); }
+/* Gradio positions its image labels and tools above the photo. Contain their stacking
+   order so they pass under both groups without covering or intercepting the buttons. */
+#read-source, #mode2-result { isolation: isolate; }
+/* The folded search and mobile buttons soften the background slightly beyond their edges. The transparent
+   layer is behind the controls, so the labels stay sharp and gaps still pass clicks through.
+   Fade the upper and lower edges rather than drawing a solid tray over the photo. */
+#findsee-tabs #find-hero.folded::before { content: ""; }
+#findsee-tabs #find-hero.folded::before,
+#findsee-tabs #read-actions::before {
+    position: absolute;
+    inset: -30px -26px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 28px;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    /* Soften all four sides and the corners. Match a smooth curve with gentle stops near
+       both endpoints instead of stopping the blur abruptly beside text or an icon. */
+    --falloff: transparent, #0001 5px, #0005 12px, #000b 19px, #000e 25px, #000 31px,
+        #000 calc(100% - 31px), #000e calc(100% - 25px), #000b calc(100% - 19px),
+        #0005 calc(100% - 12px), #0001 calc(100% - 5px), transparent;
+    --blur-fade: linear-gradient(to bottom, var(--falloff)), linear-gradient(to right, var(--falloff));
+    -webkit-mask-image: var(--blur-fade);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--blur-fade);
+    mask-composite: intersect;
+}
+/* Keep a solid fallback on devices without backdrop filters. */
+@supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) and (background: color-mix(in srgb, white, transparent)) {
+    .gradio-container:has(#read-actions) {
+        --dock-surface: color-mix(in srgb, var(--surface) 74%, transparent);
+        --mobile-button-opacity: 94%;
+    }
+}
+#findsee-tabs #read-actions {
+    position: fixed;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    right: max(24px, calc(50% - 560px));
+    width: min(550px, calc(100% - 48px));
+    z-index: 50;
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 12px;
+    background: var(--dock-surface, var(--surface));
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    border: 0;
+    border-radius: 22px;
+    padding: var(--dock-inset, 10px) 10px;
+    box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
+}
+#findsee-tabs #read-actions button {
+    min-width: 0; padding: var(--dock-button-inset, 12px) 6px;
+    min-height: var(--dock-button-height, 56px); align-self: stretch;
+}
+/* The desktop picker already exposes the gear. Mobile gets the chevron instead, and
+   reuses the same mounted controls when it opens the sheet above the bottom buttons. */
+#findsee-tabs #tuning-arrow { align-self: stretch; min-width: 0 !important; display: none; }
+#tuning-arrow .html-container, #tuning-arrow .html-container > div { width: 100%; height: 100%; }
+#findsee-tabs #tuning-arrow button {
+    display: grid; place-items: center; width: 100%; height: 100%; padding: 0;
+    border: 0; border-radius: 14px; color: var(--leaf); background: var(--soft);
+    cursor: pointer;
+}
+#tuning-arrow svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
+#findsee-tabs #tuning-arrow button[aria-expanded=true] { background: var(--solid); color: var(--on-solid); }
+#tuning-arrow button[aria-expanded=true] svg { transform: rotate(180deg); }
+#findsee-tabs #mode2-settings:not(.details-open) #mode2-tuning,
+#findsee-tabs #mode2-settings:not(.floating-details) #tuning-heading { display: none; }
+#findsee-tabs :is(#mode2-preset-column, #mode2-preset-row, #read-voice) { min-width: 0 !important; }
+/* On a wide display the presets sit immediately to the left of the action buttons. Both groups
+   use the same gutter and bottom safe area. Narrow windows keep the presets in the document. */
+@container findsee (min-width: 960px) {
+    #findsee-tabs #read-actions {
+        width: min(44cqw, 510px);
+        grid-template-columns: minmax(0, .81fr) minmax(0, 1.19fr);
+    }
+    #findsee-tabs #read-actions button { font-size: min(var(--action), 2.22cqw); }
+    /* Anchor both the expanded and collapsed picker to the same desktop edge. */
+    #findsee-tabs #mode2-settings {
+        --preset-right: calc(max(24px, 50% - 560px) + min(44cqw, 510px) + 12px);
+        --preset-width: calc(100cqw - min(44cqw, 510px) - 12px);
+        --preset-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    #findsee-tabs #mode2-settings:not(.floating-details) {
+        position: fixed;
+        z-index: 49;
+        bottom: var(--preset-bottom);
+        right: var(--preset-right);
+        width: var(--preset-width);
+        min-width: 0 !important;
+        padding: var(--dock-inset, 10px) 10px;
+        background: var(--dock-surface, var(--surface));
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
+        border-radius: 22px;
+        box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
+    }
+    #mode2-settings:not(.floating-details) #mode2-preset-row { align-items: stretch; }
+    /* A resize may pin an expanded inline form before its ResizeObserver can reset the gear. */
+    #findsee-tabs #mode2-settings:not(.floating-details) #mode2-tuning { display: none; }
+    #findsee-tabs #mode2-settings:not(.floating-details) { height: auto !important; }
+    #mode2-preset-row fieldset > .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #mode2-settings:not(.floating-details) #mode2-preset-row label {
+        justify-content: center; padding-inline: 5px; min-height: var(--dock-button-height, 56px);
+    }
+    #mode2-settings:not(.floating-details) #mode2-preset-row label span { font-size: min(var(--note), 1.88cqw); }
+    /* Keep the radio group's name available to screen readers without adding a second dock line. */
+    #mode2-settings:not(.floating-details) #mode2-preset-row [data-testid=block-info] {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    }
+}
+#findsee-tabs #mode2-settings.floating-details {
+    position: fixed; z-index: 49; right: var(--preset-right, max(24px, 50% - 560px));
+    bottom: var(--preset-bottom, var(--panel-bottom));
+    max-height: calc(100dvh - var(--preset-bottom, var(--panel-bottom)) - 14px);
+    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow: hidden;
+    flex-flow: column nowrap; gap: 0;
+    background: var(--surface); border: 0; border-radius: 20px;
+    padding: 0 18px 18px; box-shadow: 0 8px 44px #143a3440;
+}
+/* The header never overlaps the controls. Its sibling owns scrolling and clips the entire
+   width, including the gutter beside a slider and the scrollbar on short screens. */
+#findsee-tabs #mode2-settings.floating-details #mode2-settings-body {
+    flex: 1 1 auto !important;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 4px 6px;
+    scroll-padding-block: 12px;
+}
+#findsee-tabs #tuning-heading {
+    flex: none !important; background: var(--surface); padding-block: 10px;
+    display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line);
+}
+#tuning-heading h2 { color: var(--ink); font-size: var(--action); font-weight: bold; }
+#tuning-heading .html-container { width: 100%; }
+#tuning-heading .html-container > div { display: flex; align-items: center; justify-content: space-between; }
+#tuning-heading button {
+    min-height: 44px; padding: 6px 22px; background: var(--solid); color: var(--on-solid); border-radius: 14px;
+    font-weight: 700; font-size: var(--note); cursor: pointer;
+}
+#findsee-tabs :is(#read-text, #read-status) { scroll-margin-block: 18px; }
+#findsee-tabs #read-text textarea { font-size: var(--action); line-height: 1.65; }
+#findsee-tabs #find-quick .icon-wrap { display: flex; align-items: center; justify-content: center; transform: none; }
+#findsee-tabs #find-quick .dropdown-arrow { position: static; transform: none; }
+
+@container findsee (max-width: 700px) {
+    #findsee-tabs #mode2-settings:not(.floating-details) { display: none; }
+    #findsee-tabs #tuning-arrow { display: flex; }
+    /* Only the compact layout loses the tray. The phone override on a desktop uses this
+       same container width. A touch between buttons should reach the picture behind them. */
+    #findsee-tabs #read-actions {
+        background: transparent;
+        box-shadow: none;
+        pointer-events: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr) 44px;
+        left: 50%;
+        transform: translateX(-50%);
+        right: auto;
+        width: min(calc(100cqw + 8px), 100vw - 16px);
+        bottom: max(10px, env(safe-area-inset-bottom));
+        gap: 8px;
+        padding: var(--dock-inset, 8px) 8px;
+    }
+    #findsee-tabs #read-actions::before { content: ""; }
+    #findsee-tabs #read-actions button {
+        font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px;
+        pointer-events: auto;
+        box-shadow: 0 3px 12px #143a3430, 0 1px 3px #143a341a;
+    }
+    #findsee-tabs #read-actions button.primary,
+    #findsee-tabs #read-actions #tuning-arrow button[aria-expanded=true] {
+        background: color-mix(in srgb, var(--solid) var(--mobile-button-opacity, 100%), transparent);
+    }
+    #findsee-tabs #read-actions button.primary:hover { background: var(--solid-hover); }
+    #findsee-tabs #read-actions #tuning-arrow button[aria-expanded=false] {
+        background: color-mix(in srgb, var(--soft) var(--mobile-button-opacity, 100%), transparent);
+    }
+    #findsee-tabs #mode2-settings.floating-details {
+        left: 0; right: 0; margin-inline: auto; padding-inline: 12px;
+        width: min(calc(100cqw + 8px), 100vw - 16px);
+    }
+}
+
+/* Gradio gives the image a fixed height. Reserve the caption's real height
+   so the camera picker, bottom pixels, and fullscreen controls remain reachable. */
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) > :is(.image-container,.empty) { min-height: 0; }
+
+/* The camera preview remains local, with the numbered legend adjacent to its matching still. */
+#camera-preview .camera {
+    scroll-margin-top: 88px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px;
+    color: var(--ink);
+    font-size: var(--note);
+    line-height: 1.5;
+}
+#camera-preview .camera:fullscreen { border-radius: 0; overflow: auto; }
+#camera-preview [hidden], #camera-preview [data-mode=scheduled] .browser-only,
+#camera-preview [data-mode=browser] .timer-only, #camera-preview .camera-status:empty { display: none; }
+#camera-preview .camera-intro, #camera-preview .camera-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+#camera-preview .camera-actions { gap: 10px; }
+#camera-preview .camera-actions button {
+    background: var(--solid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--on-solid);
+    font-weight: bold;
+    font-size: var(--action);
+    border-radius: 14px;
+    min-height: 52px;
+    padding: 10px 20px;
+    cursor: pointer;
+}
+#camera-preview .camera-actions button[hidden] { display: none; }
+#camera-preview .camera-actions button[data-camera-stop] { background: #a3352d; color: white; }
+#camera-preview .camera-status { margin: 16px 0 0; padding: 10px 16px; border-radius: 12px; background: var(--soft); }
+#camera-preview .camera-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+    gap: 18px;
+    margin-top: 16px;
+}
+#camera-preview .camera-stage[hidden] { display: none; }
+#camera-preview .camera-stage figure { margin: 0; }
+#camera-preview .camera-result {
+    display: grid;
+    place-items: center;
+    background: #102e29;
+    color: white;
+    min-height: 164px;
+    border-radius: 12px;
+    overflow: hidden;
+}
+#camera-preview .camera-stage img, #camera-preview .camera-stage video {
+    width: 100%;
+    max-height: 60dvh;
+    object-fit: contain;
+}
+#camera-preview .camera-stage video { max-height: 22dvh; border-radius: 12px; background: #102e29; }
+#camera-preview .camera-detail h3 { color: var(--ink); font-weight: 700; font-size: var(--action); margin-top: 8px; }
+#camera-preview .camera-legend { line-height: 1.65; white-space: pre-line; }
+@container findsee (max-width: 700px) {
+    #camera-preview .camera { padding: 16px; }
+    #camera-preview .camera-stage { grid-template-columns: minmax(0,1fr); }
+    #camera-preview .camera-detail figure { width: 38%; float: right; margin-left: 6px; }
+    #camera-preview .camera-detail figcaption { font-size: 16px; }
+    #camera-preview .camera-actions, #camera-preview .camera-actions button { flex: 1 1 auto; }
+}
+
+/* An upright tablet keeps the single-column default. The global desktop option
+   can opt out on a wide tablet. Narrow screens always keep the safe touch layout. */
+@media (max-width: 700px), (orientation: portrait) {
+    .gradio-container:not([data-layout=desktop]) :is(#mode2-images, #find-library:has(#library-intro)) {
+        --library-panel: block;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@container findsee (max-width: 700px) {
+    .large-print #findsee-tabs [role=tab] { font-size: 22px; padding-inline: 6px; }
+    .large-print #findsee-tabs [role=tab]::before, .large-print #find-submit::before { display: none; }
+    .large-print #findsee-tabs #find-submit, .large-print #find-quick .secondary-wrap::before { font-size: 22px; }
+    .large-print #findsee-tabs #read-actions button { font-size: 22px; white-space: normal; align-self: stretch; }
+    .large-print #findsee-tabs #find-title h1 { font-size: 29px; }
+    .large-print #find-art { display: none; }
+}
+@container findsee (max-width: 330px) {
+    #findsee-tabs #find-quick .icon-wrap { width: 14px; }
+    #find-quick .secondary-wrap::before { white-space: nowrap; }
+    .large-print #findsee-tabs #find-submit, .large-print #find-quick .secondary-wrap::before { font-size: 20px; }
+}
+
+/* A floating form preserves the query when collapsed. The first line remains
+   a keyboard-operable control throughout the search, even on a short screen. */
+/* Gradio uses absolute labels above the ordinary form controls. Keep them in their own
+   stacking context below the floating search bar, including the demo scene and upload forms. */
+#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }
+#findsee-tabs:has(#find-hero) { overflow-anchor: none; }
+/* Keep the final part of the scroll range available when a short page loses the form.
+   Otherwise the browser can clamp the scroll offset mid-gesture and unfold it again. */
+#findsee-tabs [role=tabpanel]:has(#find-hero[data-sizing], #find-hero.folded) { min-height: calc(100dvh + 80px); }
+#findsee-tabs #find-hero[data-sizing] {
+    height: var(--query-height);
+    padding-block: var(--query-padding);
+    overflow: clip;
+    align-items: start;
+}
+#findsee-tabs #find-hero.folded[data-sizing] { align-items: center; }
+#find-library :is(.block, .gr-accordion, button.label-wrap), #find-results { scroll-margin-top: 84px; }
+#findsee-tabs #find-hero {
+    position: sticky;
+    top: 8px;
+    z-index: 51;
+    box-shadow: 0 3px 12px #163c3210;
+}
+#find-title [data-find-toggle] {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font: inherit;
+    color: var(--ink);
+    cursor: pointer;
+}
+#find-title [data-find-toggle]::after {
+    content: "";
+    height: 28px;
+    width: 28px;
+    background: var(--chevron) center / contain no-repeat;
+    transform: rotate(180deg);
+}
+#findsee-tabs #find-hero.folded {
+    grid-template-columns: minmax(0,1fr);
+    padding: 6px 18px;
+    border-radius: 16px;
+    background: transparent;
+    box-shadow: 0 3px 12px #163c3218;
+}
+/* Paint the solid search card after its wider blur so even its rounded edge stays sharp. */
+#findsee-tabs #find-hero.folded::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--green-panel);
+}
+#find-hero.folded #find-art, #find-hero.folded #find-form > :not(#find-title),
+#find-hero.folded #find-title p, #find-results:not([data-pending]) #find-pending,
+#find-results[data-pending] > :not(#find-pending) { display: none; }
+#find-hero.folded #find-title { margin: 0; }
+#findsee-tabs #find-hero.folded #find-title h1 { padding: 0; font-size: var(--action); }
+#find-hero.folded [data-find-toggle] { width: 100%; justify-content: center; }
+#find-hero.folded [data-find-toggle]::after { transform: none; }
+#find-hero.folded [data-find-toggle]::before { content: ""; width: 24px; height: 24px; background: var(--search-icon); }
+#findsee-tabs #find-results { scroll-margin-top: 82px; }
+#findsee-tabs #find-results[data-pending] { display: flex; min-height: 130px; justify-content: center; }
+#find-pending p { text-align: center; font-size: var(--action); }
+
+@container findsee (max-width: 700px) {
+    #find-title [data-find-toggle] { gap: 0; }
+    #find-title [data-find-toggle]::after { width: 21px; }
+}
+@media (max-height: 530px) {
+    #findsee-tabs #find-hero:not(.folded) { max-height: 72dvh; overflow-y: auto; }
+}
+.gradio-container:has(#find-hero):not(:has([role=tabpanel]:not([style*="display: none"]) #read-actions)) { overflow: clip; }
+
+/* The microphones default to a single, explicit record action. Enabling uploads
+   in global settings reveals only the audio file controls. */
+.masthead .voice-upload-option:not([hidden]) {
+    display: flex; gap: 12px; align-items: center;
+    margin-top: 10px; padding: 12px; border: 0; border-radius: 12px; cursor: pointer;
+}
+:is(#find-title, #command-prompt) [data-switch-audio] { color: var(--leaf); text-decoration: underline; font-weight: 700; min-height: 44px; }
+.gradio-container:not(.voice-files) [data-switch-audio],
+.gradio-container:not(.voice-files) #mode2-command .source-selection,
+:is(#find-voice, #mode2-command) .source-selection { display: none; }
+#findsee-tabs :is(#find-voice, #mode2-command) {
+    min-height: 56px; background: transparent; padding: 0; border: 0; border-radius: 14px; box-shadow: none;
+}
+:is(#find-voice, #mode2-command) :is(.audio-container, .component-wrapper, .controls, .controls .wrapper) {
+    min-height: 0; width: 100%; gap: 0; padding: 0; margin: 0; border: none; background: transparent;
+}
+:is(#find-voice, #mode2-command) :is(.mic-select, .pause-button, .timestamps, .waveform-container, .control-wrapper, .settings-wrapper,
+    .resume-button, .stop-button-paused, .microphone, [data-testid=recording-waveform], .skip, .rewind),
+:is(#find-voice, #mode2-command) .icon-button-wrapper { display: none !important; }
+/* Both tabs use the same recording action. Only the enabled file selector can switch sources. */
+:is(#find-voice, #mode2-command) .record-button, :is(#find-voice, #mode2-command) .stop-button {
+    align-items: center; justify-content: center; gap: 10px;
+    padding: 10px 12px; min-height: 56px; width: 100%; margin: 0;
+    border-radius: 14px; border: 0; font-size: 0; color: var(--blue-text); background: var(--blue-panel);
+}
+:is(#find-voice, #mode2-command) .record-button { display: flex; }
+:is(#find-voice, #mode2-command) .record-button::before, :is(#find-voice, #mode2-command) .stop-button::before {
+    content: ""; width: 26px; height: 26px; margin: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23215684' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+:is(#find-voice, #mode2-command) .record-button::after { content: "語音輸入"; font-size: var(--action); font-weight: bold; }
+:is(#find-voice, #mode2-command) .stop-button { color: var(--red-text); background: var(--red-panel); }
+:is(#find-voice, #mode2-command) .stop-button::before {
+    background: #c02126; border-radius: 50%; width: 17px; height: 17px; flex: none;
+    animation: recording-pulse 1.3s ease-in-out infinite alternate;
+}
+:is(#find-voice, #mode2-command) .stop-button::after { content: "錄音中，按一下停止"; font-size: var(--action); font-weight: bold; }
+@keyframes recording-pulse { from { opacity: 1; } to { opacity: .22; } }
+@media (prefers-reduced-motion: reduce) { :is(#find-voice, #mode2-command) .stop-button::before { animation: none; } }
+:is(#find-voice, #mode2-command) .record-button:focus-visible, :is(#find-voice, #mode2-command) .stop-button:focus-visible { outline-offset: -4px; }
+/* Audio input has exactly three equal-height states. Never show the interim clip player. */
+:is(#find-voice, #mode2-command) .speech-pending:empty,
+:is(#find-voice, #mode2-command).transcribing .audio-container,
+:is(#find-voice, #mode2-command) .audio-container:has(.play-pause-button) { display: none !important; }
+:is(#find-voice, #mode2-command) .speech-pending:not(:empty) {
+    display: grid; place-items: center; width: 100%; min-height: 56px; box-sizing: border-box;
+    background: var(--blue-panel); color: var(--blue-text); border: 0; border-radius: 14px;
+    font-size: var(--action); font-weight: 700;
+}
+#find-speech-hint:not(:has(p)), #read-voice:not(:has(#command-status textarea:not(:placeholder-shown))) #command-heading { display: none; }
+#find-speech-hint p { font-size: var(--note); color: var(--red-text); }
+#command-prompt p { font-size: var(--note); line-height: 1.6; color: var(--ink); }
+#command-text textarea, #command-status textarea { font-size: var(--action); }
+#findsee-tabs #command-run { color: var(--on-solid); background: var(--solid); }
+:is(#find-voice, #mode2-command) .upload-container { background: var(--surface); min-height: 90px; height: auto !important; }
+:is(#find-voice, #mode2-command) [data-testid=upload-text] { font-size: 0; }
+:is(#find-voice, #mode2-command) [data-testid=upload-text]::after { content: "選擇語音檔"; font-size: var(--action); }
+#find-hero:has(.recording) #mode1-quick-row { opacity: .6; }
+
+/* One family per task, including the expanded section, pickers and chips. The caption, icon,
+   checkbox and keyboard outline remain visible independently of the color. */
+#recent-panel, #read-voice { --tint: var(--blue-panel); --accent: var(--blue-text); }
+#photo-panel { --tint: var(--green-panel); --accent: var(--green-text); }
+#video-panel, #read-workspace > .gr-accordion { --tint: var(--violet-panel); --accent: var(--violet-text); }
+#manage-panel { --tint: var(--amber-panel); --accent: var(--amber-text); }
+#personal-panel { --tint: var(--pink-panel); --accent: var(--pink-text); }
+#quick-editor { --tint: var(--teal-panel); --accent: var(--teal-text); }
+#findsee-tabs .gr-accordion > button.label-wrap { background: var(--tint, var(--surface)); color: var(--accent, var(--ink)); }
+#findsee-tabs .gr-accordion > button.label-wrap:hover { background: color-mix(in srgb, var(--tint), var(--accent) 9%); }
+#findsee-tabs .gr-accordion > [data-testid=accordion-content] {
+    padding-top: 6px; border: 0; box-shadow: none; background: var(--tint, var(--surface));
+}
+#findsee-tabs .gr-accordion:has(> [data-testid=accordion-content]:not([style*="display: none"])) > button.label-wrap {
+    background: var(--tint, var(--surface));
+}
+#findsee-tabs .gr-accordion > button.label-wrap::before { background: currentColor; mask: var(--symbol, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7q0-2 2-2h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM10 9l5 3-5 3Z'/%3E%3C/svg%3E")) center/contain no-repeat; }
+#findsee-tabs #scene-load, #findsee-tabs #mode2-sample-row button {
+    background: var(--amber-panel); color: var(--amber-text); border: 0;
+}
+#findsee-tabs #read-actions button.secondary, #findsee-tabs #mode2-settings-toggle {
+    background: var(--blue-panel); color: var(--blue-text); border: 0;
+}
+@container findsee (max-width: 700px) {
+    #findsee-tabs #read-actions button.secondary {
+        background: color-mix(in srgb, var(--blue-panel) var(--mobile-button-opacity, 100%), transparent);
+    }
+}
+#findsee-tabs #scene-load:hover, #findsee-tabs #mode2-sample-row button:hover,
+#findsee-tabs #read-actions button.secondary:hover, #findsee-tabs #mode2-settings-toggle:hover { filter: brightness(.94); }
+
+/* Give Gradio's nested form, media and dropdown components their panel's palette, including
+   the inner removable choices. A stronger fill separates actions from the editable fields. */
+#findsee-tabs :is(.gr-accordion, #command-review) {
+    --card: color-mix(in srgb, var(--tint) 60%, var(--surface));
+    --entry: color-mix(in srgb, var(--tint) 32%, var(--surface));
+    --chip: color-mix(in srgb, var(--tint), var(--accent) 10%);
+    --block-background-fill: var(--card);
+    --block-label-background-fill: var(--card);
+    --background-fill-primary: var(--entry);
+    --background-fill-secondary: var(--tint);
+    --input-background-fill: var(--entry);
+    --block-border-color: transparent;
+    --border-color-primary: transparent;
+    --checkbox-label-background-fill: var(--entry);
+    --checkbox-label-background-fill-hover: var(--chip);
+    --checkbox-label-background-fill-selected: var(--chip);
+}
+#findsee-tabs :is(.gr-accordion, #command-review) :is(.form, .wrap:not([data-testid]), .token, .token-remove, textarea) {
+    border-color: transparent;
+    box-shadow: none;
+}
+#findsee-tabs .gr-accordion :is(.token, .token-remove, button.secondary) {
+    background: var(--chip); color: var(--accent); border: 0;
+}
+/* Related actions share the panel hue. The main action gets a stronger tint than reset
+   or refresh. Mix in the theme text color to preserve contrast on the deeper fill. */
+#findsee-tabs .gr-accordion button.lg.primary {
+    background: color-mix(in srgb, var(--tint), var(--accent) 22%);
+    color: color-mix(in srgb, var(--accent) 68%, var(--ink));
+}
+#findsee-tabs .gr-accordion button.lg.primary:hover {
+    background: color-mix(in srgb, var(--tint), var(--accent) 29%);
+}
+#findsee-tabs .gr-accordion :is([data-testid=upload-text], .source-selection button) { color: var(--accent); }
+#findsee-tabs .gr-accordion [data-testid=block-label] { border-color: transparent; }
+#findsee-tabs .gr-accordion .token-remove { background: var(--entry); }
+#findsee-tabs .gr-accordion :is(button.secondary, .token-remove):hover {
+    background: color-mix(in srgb, var(--tint), var(--accent) 20%);
+}
+#findsee-tabs .gr-accordion .wrap:has(input[role=combobox]:focus) {
+    outline: 3px solid var(--focus-ring); outline-offset: -3px;
+}
+/* The command stays editable in one place. A modal at the top keeps the proposed operation
+   distinct from feedback about the previous one. No typed command is spoken automatically. */
+#read-voice { gap: 8px; }
+#read-voice > #command-confirm { display: none; }
+#command-review {
+    position: fixed; margin: max(16px, env(safe-area-inset-top)) auto auto;
+    width: min(600px, 94cqw); max-height: 86dvh; overflow-y: auto;
+    border: 0; padding: 20px; border-radius: 20px;
+    background: var(--tint); color: var(--ink);
+    box-shadow: 0 8px 44px #071b1940;
+}
+#command-review::backdrop { background: #091b1aa8; }
+#command-review h2 { margin-bottom: 14px; }
+#command-confirm #command-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+#findsee-tabs #command-actions button { min-width: 0 !important; padding-inline: 8px; }
+#findsee-tabs #command-cancel { background: var(--entry); color: var(--blue-text); }
+
+/* Keep OCR prominent. Routine completion details default to a small disclosure, whereas
+   missing-image and failure guidance is explicitly opened by the result handler. */
+#mode2-result[data-pending] :is(#read-ocr, #read-status-panel),
+#read-ocr:not(:has(textarea:not(:placeholder-shown))),
+#read-status-panel:not(:has(textarea:not(:placeholder-shown))) { display: none; }
+#read-status-panel {
+    display: grid;
+    grid-template-rows: auto 0fr;
+    gap: 0;
+    min-width: 0 !important;
+}
+#read-status-panel > .form {
+    min-height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    border: 0;
+    box-shadow: none;
+}
+#read-status-panel:has(button[aria-expanded=true]) { grid-template-rows: auto 1fr; }
+#read-status-panel:has(button[aria-expanded=true]) > .form { visibility: visible; }
+#read-status-toggle button {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 14px;
+    background: var(--violet-panel);
+    color: var(--violet-text);
+    font: 700 var(--note)/1.4 var(--font);
+    border-radius: 14px;
+    cursor: pointer;
+}
+#read-status-toggle button span {
+    width: 10px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+#read-status-toggle button[aria-expanded=true] span { transform: rotate(45deg); }
+/* Only style the interface. Never alter image pixels, the medication warning or OCR text. */
+#mode2-result #read-ocr {
+    position: relative;
+    isolation: isolate;
+    min-width: 0 !important;
+    gap: 0;
+    border-radius: 16px;
+    background: var(--violet-panel);
+}
+/* Reserve space only in the heading. The recognized lines always keep their full width. */
+#read-ocr:has(#ocr-reader) #read-text label > span {
+    display: flex;
+    align-items: center;
+    padding-right: 50px;
+    min-height: 42px;
+}
+#read-ocr #ocr-reader, #ocr-reader .html-container, #ocr-reader .html-container > div {
+    position: static;
+    min-height: 0;
+    overflow: visible;
+}
+#ocr-reader button {
+    /* Gradio's label uses z-index 40. Stay above it within this result's own stacking context. */
+    position: absolute; inset: 8px 10px auto auto; z-index: 50;
+    display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer;
+    border-radius: 50%; background: color-mix(in srgb, var(--violet-text) 12%, var(--violet-panel));
+    color: var(--violet-text);
+}
+#ocr-reader button[aria-pressed=true] { background: var(--violet-text); color: var(--violet-panel); }
+#ocr-reader svg { width: 24px; height: 24px; stroke: currentColor; fill: currentColor; }
+#ocr-reader .waves { fill: none; stroke-width: 2; stroke-linecap: round; }
+#ocr-reader button[aria-pressed=false] .stop, #ocr-reader button[aria-pressed=true] .waves { display: none; }
+#ocr-reader p { padding: 0 14px 14px; color: var(--violet-text); font-size: var(--note); }
+#mode2-result .form:has(#read-text), #mode2-result :is(#read-text, #read-status) {
+    background: var(--violet-panel); border: 0; box-shadow: none;
+    --block-label-text-color: var(--violet-text);
+    --block-label-background-fill: var(--violet-panel);
+}
+#mode2-result :is(#read-text, #read-status) textarea {
+    color: var(--ink); background: color-mix(in srgb, var(--violet-panel) 50%, var(--surface));
+    border: 0; padding: 14px; box-shadow: none;
+}
+#mode2-result #read-text label > span { color: var(--violet-text); font-weight: 750; font-size: var(--action); }
+
+/* Increase the contrast of small, fixed-color icons only. Photos and camera pixels are unaffected. */
+.gradio-container[data-theme=dark] .wordmark > svg { filter: hue-rotate(51deg) brightness(2.3); }
+.gradio-container[data-theme=dark] .label-wrap .icon { filter: hue-rotate(51deg) brightness(2.4); }
+.gradio-container[data-theme=dark] #find-title [data-find-toggle]::after,
+.gradio-container[data-theme=dark] #find-title [data-find-toggle]::before { filter: hue-rotate(51deg) brightness(2.5); }
+/* The microphone artwork is already blue. It only needs more luminance on navy. */
+.gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
+.gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
+
+/* Leave the masthead and tab labels stationary. The indicator and active workspace travel
+   in the same direction. Keep movement optional for readers who request reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+    #findsee-tabs {
+        --mode-slide: 460ms cubic-bezier(.34, .05, .16, 1);
+        --mode-distance: min(28vw, 290px);
+    }
+    /* One rounded selection moves as a single shape while resizing to fit the new label. */
+    #findsee-tabs [role=tablist] {
+        display: grid;
+        grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+        position: relative;
+        isolation: isolate;
+    }
+    #findsee-tabs [role=tablist]::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        z-index: -1;
+        inset: 5px calc(56% + 1px) 5px 5px;
+        border-radius: inherit;
+        background: var(--solid);
+        box-shadow: 0 2px 4px #173d3030;
+        transition: left var(--mode-slide), right var(--mode-slide), scale 160ms ease-out;
+    }
+    #findsee-tabs [role=tablist]:has([data-tab-id=mode2][aria-selected=true])::before {
+        left: calc(44% + 3px);
+        right: 5px;
+    }
+    #findsee-tabs [role=tablist]:has([role=tab]:active)::before { scale: .98 .92; }
+    #findsee-tabs [role=tablist] [role=tab] {
+        background: transparent;
+        box-shadow: none;
+        transition: color 90ms linear 115ms;
+    }
+    /* A relative offset keeps fixed controls anchored to the viewport. A transform on the
+       panel would rebase the dock against the entire scrolling document until it finishes. */
+    @keyframes findsee-mode {
+        from { left: var(--mode-from); opacity: .2; }
+        to { left: 0; opacity: 1; }
+    }
+    @keyframes findsee-dock {
+        from { translate: var(--mode-from) 0; }
+        to { translate: 0 0; }
+    }
+    #findsee-tabs > [role=tabpanel] {
+        position: relative;
+        --mode-from: var(--mode-distance);
+        animation: findsee-mode var(--mode-slide);
+    }
+    #findsee-tabs > [role=tabpanel]:has(#read-actions) { --mode-from: calc(-1 * var(--mode-distance)); }
+    #findsee-tabs #read-actions { animation: findsee-dock var(--mode-slide); }
+    @container findsee (min-width: 960px) {
+        #findsee-tabs #mode2-settings { animation: findsee-dock var(--mode-slide); }
+    }
+
+    @keyframes findsee-reveal {
+        from { opacity: .68; translate: 0 5px; }
+        to   { opacity: 1; translate: 0 0; }
+    }
+    @keyframes findsee-dialog {
+        from { opacity: .7; translate: 0 -6px; }
+        to   { opacity: 1; translate: 0 0; }
+    }
+    #read-workspace .gr-accordion > [data-testid=accordion-content] {
+        animation: findsee-reveal 170ms ease-out;
+    }
+    #read-status-panel { transition: grid-template-rows 220ms ease-out; }
+    #read-status-panel > .form { transition: visibility 220ms; }
+    #read-status-toggle button span { transition: transform 180ms ease-out; }
+    .masthead dialog[open], #command-review[open] { animation: findsee-dialog 160ms ease-out; }
+    #findsee-tabs :is(.label-wrap .icon, #tuning-arrow svg), #find-title [data-find-toggle]::after {
+        transition: transform 180ms ease-out;
+    }
+    .masthead .reading-controls button, .masthead .layout-options label, #findsee-tabs [role=tab],
+    #findsee-tabs .gr-accordion > button.label-wrap, #mode2-preset-row label {
+        transition: background-color 150ms ease-out, color 150ms ease-out;
+    }
+    #findsee-tabs #find-hero { transition: border-radius 190ms ease-out, box-shadow 190ms ease-out; }
+    /* Both bottom groups change their spacing together. Keep touch targets and hit testing live. */
+    #findsee-tabs #read-actions, #findsee-tabs #read-actions button {
+        transition: padding-block 170ms ease-out, min-height 170ms ease-out;
+    }
+    @container findsee (min-width: 960px) {
+        #findsee-tabs #mode2-settings:not(.floating-details),
+        #mode2-settings:not(.floating-details) #mode2-preset-row label {
+            transition: padding-block 170ms ease-out, min-height 170ms ease-out, background-color 150ms ease-out;
+        }
+    }
+}

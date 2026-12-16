@@ -4,6 +4,8 @@ Nothing here installs packages or starts the app: every subprocess call is repla
 command, and the setup record is written to pytest's tmp_path.
 """
 
+import __future__  # Verify the launcher defers type annotations even before handing off to Python 3.11.
+import ast  # Check syntax against the oldest supported bootstrap interpreter.
 import json  # build fake "conda env list --json" output and read the setup record
 import os  # os.pathsep for the PYTHONPATH check
 import subprocess  # CompletedProcess for fake conda results
@@ -296,7 +298,64 @@ def test_setup_command_does_not_launch(isolated, monkeypatch):
     assert all("findsee.app" not in cmd for cmd, _ in isolated)
 
 
-def test_current_record_launches_directly(tmp_path, monkeypatch):
+@pytest.mark.parametrize("relative", ["start.py", "src/findsee/__init__.py", "src/findsee/accelerator.py"])
+def test_launch_imports_defer_annotations_on_python38(relative):
+    """The default device path imports both source modules before selecting the app interpreter."""
+    # Parsing alone accepts expressions like Path | None, which fail when evaluated on Python 3.8.
+    source = (Path(start.__file__).parent / relative).read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=relative, feature_version=(3, 8))
+    code = compile(tree, relative, "exec", dont_inherit=True)
+    assert code.co_flags & __future__.annotations.compiler_flag
+
+
+@pytest.mark.parametrize("flags,enabled", [
+    ([], True), (["--device", "cuda"], True), (["--device=auto"], True),
+    (["--device=cpu"], False), (["--mode1", "demo"], False),
+    (["--device=cuda", "--device", "cpu"], False),
+])
+def test_local_cuda_pair_is_automatic_and_child_only(tmp_path, monkeypatch, flags, enabled):
+    """Prefer a complete local torch pair unless the last flag forces CPU or the app uses demo mode."""
+    monkeypatch.setattr(start, "ROOT", tmp_path)
+    monkeypatch.setenv("PYTHONPATH", "inherited")
+    overlay = tmp_path / ".cache" / "findsee-cu130"
+    for package in ("torch", "torchvision"):
+        (overlay / package).mkdir(parents=True)
+        (overlay / package / "__init__.py").touch()
+        if package == "torch":
+            assert str(overlay) not in start.app_environment(use_cuda=True)["PYTHONPATH"]
+
+    def check_child(cmd, *, cwd, env):
+        """Capture the launch contract without starting Python or installing packages."""
+        assert cmd == ["python", "-m", "findsee.app", *flags] and cwd == str(tmp_path)
+        paths = env["PYTHONPATH"].split(os.pathsep)
+        assert paths[2:] == ([str(overlay), "inherited"] if enabled else ["inherited"])
+        return 0
+
+    assert start.launch("python", flags, call=check_child) == 0
+    assert os.environ["PYTHONPATH"] == "inherited"
+
+
+def test_direct_cli_cuda_pair_is_optional_and_idempotent(tmp_path, monkeypatch):
+    """A direct module can use the same pair without adding duplicate paths or importing torch."""
+    from findsee import accelerator  # Real discovery with a temporary source tree and mock wheels.
+
+    monkeypatch.setattr(accelerator, "__file__", str(tmp_path / "src" / "findsee" / "accelerator.py"))
+    monkeypatch.setattr(accelerator.sys, "path", ["entry", "packages"])  # Isolate any process-wide edits.
+    (tmp_path / "start.py").touch()
+    overlay = tmp_path / ".cache" / "findsee-cu130"
+    for package in ("torch", "torchvision"):
+        accelerator.enable_local_cuda("auto")  # Missing and partial installations preserve the CPU path.
+        assert accelerator.sys.path == ["entry", "packages"]
+        (overlay / package).mkdir(parents=True)
+        (overlay / package / "__init__.py").touch()
+    accelerator.enable_local_cuda("cpu")
+    assert accelerator.sys.path == ["entry", "packages"]
+    accelerator.enable_local_cuda("auto")
+    accelerator.enable_local_cuda("cuda")
+    assert accelerator.sys.path == ["entry", str(overlay), "packages"]
+
+
+def test_current_record_launches_directly(tmp_path, monkeypatch, capsys):
     """With a current record the app starts at once with the recorded interpreter, no setup."""
     python = tmp_path / "python.exe"
     python.write_bytes(b"")
@@ -307,6 +366,8 @@ def test_current_record_launches_directly(tmp_path, monkeypatch):
     monkeypatch.setattr(start.subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
     assert start.main(["--port", "8860"]) == 0
     assert calls == [[str(python), "-m", "findsee.app", "--port", "8860"]]
+    # The command still reaches the subprocess, but a shared terminal reveals no path or arguments.
+    assert capsys.readouterr().out == "[start] Starting FindSee...\n"
 
 
 def test_failed_step_stops_with_exit_2(isolated, monkeypatch, capsys):
