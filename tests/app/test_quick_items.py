@@ -331,6 +331,19 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert "--measured-dock" in arrow.js_on_load and "--preset-bottom" in app_main.RESPONSIVE_CSS
     assert 'classList.add("floating-details")' in arrow.js_on_load
 
+    # The image must continue behind the controls. Keep room to scroll the last result and
+    # keyboard focus into view without reserving a permanent empty strip below the canvas.
+    css = app_main.RESPONSIVE_CSS
+    viewport = css.split("--dock-space:", 1)[1].split("}", 1)[0]
+    assert "height: 100dvh;" in viewport and "margin-bottom:" not in viewport
+    assert "scroll-padding-bottom: var(--dock-space)" in viewport
+    assert "[role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space)" in css
+    # Limit the translucent backdrop to the two rounded, fixed groups. Text stays sharp.
+    for group in ("#read-actions", "#mode2-settings:not(.floating-details)"):
+        fixed = css.split(f"#findsee-tabs {group} {{", 1)[1].split("}", 1)[0]
+        assert "position: fixed" in fixed and "backdrop-filter: blur(" in fixed
+        assert "background: var(--dock-surface" in fixed
+
     # The sample loader sits alone in its own row, above the settings row in the same tab.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
     sample_row = sample.parent
@@ -427,6 +440,10 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert "display: var(--library-panel, contents)" in css and "--library-panel: block" in css
     assert "order: calc(var(--header-order) + 1)" in css and "grid-column: 1 / -1" in css
     assert "--chip: color-mix(in srgb, var(--tint)" in css and "background: var(--violet-panel)" in css
+    # Primary actions and their hover states must use their own panel's palette in both themes.
+    for suffix in ("", ":hover"):
+        rule = css.split(f".gr-accordion button.lg.primary{suffix} {{", 1)[1].split("}", 1)[0]
+        assert "color-mix(in srgb, var(--tint), var(--accent)" in rule
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}

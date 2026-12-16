@@ -84,3 +84,19 @@ Final checks used the same conda findsee command prefix.
   atomic video indexing and harness permissions have no change in this UI pass.
 - Closed the temporary browser and stopped the test servers. Verified the project and scratch paths,
   checked for redirected entries and removed 411 generated files and 112 directories in this session only.
+
+## Follow-up at 2026-12-16T17:12Z — full canvas and panel colors
+
+Same Windows conda findsee command prefix and E0 conditions. The new height regression check failed on
+ae8093a. With a full-height scroller the 181 app tests passed, but the T3 browser at 528×716 showed
+the last card could still end under the buttons. Gradio's outer flex wrapper stopped at the viewport.
+Moved the measured end padding to the tab content itself and checked the result again.
+
+- Used `-m findsee.app --mode1 demo --port 8872` followed by `-m findsee.mode1 --voice --port 8872`
+  with empty scratch data. On the second run at 528×716, content passed behind the controls,
+  each action received its own hit test and the final card ended 12 px above them at maximum scroll.
+  At 1280×766 the left and right groups floated over the two columns, both with 4 px backdrop blur
+  and 74% surface opacity. All four controls received the intended hit. No physical phone or recordings.
+- Read computed styles for the photo, video, personal items and quick editor buttons. The main actions
+  followed their respective mint, lavender, rose and teal surfaces. Open panels still coexisted here.
+- `-m pytest -q tests/app/test_quick_items.py --tb=short` passed 28 tests after the final adjustment.

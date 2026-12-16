@@ -400,8 +400,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 #find-library > :not(.gr-accordion) { grid-column: 1/-1; }
-/* In the desktop grid lay out each pair of buttons before either body. A second open panel
-   gets its own full-width row without moving either heading. Single-column views keep DOM order. */
+/* In the desktop grid lay out each pair of buttons before the active full-width body.
+   Switching within a pair keeps both headings in place. Single-column views keep DOM order. */
 @container findsee (min-width: 701px) {
     #find-library:has(#library-intro) > .gr-accordion { display: var(--library-panel, contents); }
     #recent-panel, #photo-panel { --header-order: 1; }
@@ -743,18 +743,31 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     --dock-button-inset: 6px;
     --dock-minimum: 80px;
 }
-/* Keep a separate viewport for the magnifier. Gradio places image controls
-   at z-index 20 too, so content must scroll above, never through, this dock. */
+/* Scroll the full canvas behind the floating controls. Reserve space only at the end
+   so the last result can clear the buttons. Keep focused fields above them as well. */
 .gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
     /* Account for wrapped controls at browser zoom, including translations and large print. */
     --dock-space: max(var(--measured-dock, 0px), var(--dock-minimum, 104px) + env(safe-area-inset-bottom));
-    height: calc(100dvh - var(--dock-space));
+    height: 100dvh;
     min-height: 0 !important;
     flex: none !important;
-    padding-bottom: 18px !important;
+    padding-bottom: 0 !important;
+    scroll-padding-bottom: var(--dock-space);
     overflow-y: auto;
     overscroll-behavior: contain;
-    margin-bottom: var(--dock-space);
+}
+/* Gradio's outer flex wrapper stops at the viewport even when the tab continues beyond it.
+   The space must follow the actual tab content to be reachable on a long page. */
+#findsee-tabs > [role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space); }
+/* Gradio positions its image labels and tools above the photo. Contain their stacking
+   order so they pass under both groups without covering or intercepting the buttons. */
+#read-source, #mode2-result { isolation: isolate; }
+/* Tint only the rounded frames. Leave buttons opaque and the rest of the image sharp.
+   Older browsers without blur or color mixing retain the solid theme surface. */
+@supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) and (background: color-mix(in srgb, white, transparent)) {
+    .gradio-container:has(#read-actions) {
+        --dock-surface: color-mix(in srgb, var(--surface) 74%, transparent);
+    }
 }
 #findsee-tabs #read-actions {
     position: fixed;
@@ -765,7 +778,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     display: grid;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) 52px;
     gap: 12px;
-    background: var(--surface);
+    background: var(--dock-surface, var(--surface));
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
     border: 0;
     border-radius: 22px;
     padding: var(--dock-inset, 10px) 10px;
@@ -812,7 +827,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         width: var(--preset-width);
         min-width: 0 !important;
         padding: var(--dock-inset, 10px) 10px;
-        background: var(--surface);
+        background: var(--dock-surface, var(--surface));
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
         border-radius: 22px;
         box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
     }
@@ -1144,6 +1161,17 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs .gr-accordion :is(.token, .token-remove, button.secondary) {
     background: var(--chip); color: var(--accent); border: 0;
 }
+/* Related actions share the panel hue. The main action gets a stronger tint than reset
+   or refresh. Mix in the theme text color to preserve contrast on the deeper fill. */
+#findsee-tabs .gr-accordion button.lg.primary {
+    background: color-mix(in srgb, var(--tint), var(--accent) 22%);
+    color: color-mix(in srgb, var(--accent) 68%, var(--ink));
+}
+#findsee-tabs .gr-accordion button.lg.primary:hover {
+    background: color-mix(in srgb, var(--tint), var(--accent) 29%);
+}
+#findsee-tabs .gr-accordion :is([data-testid=upload-text], .source-selection button) { color: var(--accent); }
+#findsee-tabs .gr-accordion [data-testid=block-label] { border-color: transparent; }
 #findsee-tabs .gr-accordion .token-remove { background: var(--entry); }
 #findsee-tabs .gr-accordion :is(button.secondary, .token-remove):hover {
     background: color-mix(in srgb, var(--tint), var(--accent) 20%);
