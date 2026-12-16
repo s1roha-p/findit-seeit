@@ -520,10 +520,17 @@ def setup(env: Env, profiles: set[str], assume_yes: bool, dry_run: bool, call=No
     return env.python
 
 
-def app_environment(environ: dict | None = None) -> dict:
-    """Copy of the environment with src/ and the project folder prepended to PYTHONPATH (os.pathsep-joined)."""
+def app_environment(environ: dict | None = None, *, use_cuda: bool = False) -> dict:
+    """Prepare only the child process, leaving the launcher's environment and CPU packages alone."""
     env = dict(os.environ if environ is None else environ)
     parts = [str(ROOT / "src"), str(ROOT)]  # findsee package first, then the root (eval/ and ci/ imports)
+    # An explicitly installed project-local pair can coexist with CPU wheels. Never install or probe here.
+    # Exclude redirected directories and partial targets. A normal GPU environment needs no overlay.
+    if use_cuda:
+        overlay = ROOT / ".cache" / "findsee-cu130"
+        if (overlay.resolve() == overlay and all(
+                (overlay / package / "__init__.py").is_file() for package in ("torch", "torchvision"))):
+            parts.append(str(overlay))
     if env.get("PYTHONPATH"):
         parts.append(env["PYTHONPATH"])  # keep what the user already had, after ours
     env["PYTHONPATH"] = os.pathsep.join(parts)
@@ -537,7 +544,11 @@ def launch(python: str, app_args: list[str], call=None) -> int:
     # Give immediate feedback during imports without exposing the interpreter path or forwarded arguments.
     print("[start] Starting FindSee...", flush=True)
     try:
-        return call(cmd, cwd=str(ROOT), env=app_environment())
+        # Resolve the last forwarded device flag exactly as the app does, including --device=auto.
+        device_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        device_parser.add_argument("--device", default="cpu")
+        options, _ = device_parser.parse_known_args(app_args)
+        return call(cmd, cwd=str(ROOT), env=app_environment(use_cuda=options.device in ("auto", "cuda")))
     except KeyboardInterrupt:  # Ctrl+C stops the app; exit like a shell would
         return 130
 

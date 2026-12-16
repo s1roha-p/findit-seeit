@@ -296,6 +296,32 @@ def test_setup_command_does_not_launch(isolated, monkeypatch):
     assert all("findsee.app" not in cmd for cmd, _ in isolated)
 
 
+@pytest.mark.parametrize("flags,enabled", [
+    ([], False), (["--device", "cuda"], True), (["--device=auto"], True),
+    (["--device=cuda", "--device", "cpu"], False),
+])
+def test_local_cuda_pair_is_explicit_and_child_only(tmp_path, monkeypatch, flags, enabled):
+    """Only a complete, opted-in torch pair precedes inherited paths in the child process."""
+    monkeypatch.setattr(start, "ROOT", tmp_path)
+    monkeypatch.setenv("PYTHONPATH", "inherited")
+    overlay = tmp_path / ".cache" / "findsee-cu130"
+    for package in ("torch", "torchvision"):
+        (overlay / package).mkdir(parents=True)
+        (overlay / package / "__init__.py").touch()
+        if package == "torch":
+            assert str(overlay) not in start.app_environment(use_cuda=True)["PYTHONPATH"]
+
+    def check_child(cmd, *, cwd, env):
+        """Capture the launch contract without starting Python or installing packages."""
+        assert cmd == ["python", "-m", "findsee.app", *flags] and cwd == str(tmp_path)
+        paths = env["PYTHONPATH"].split(os.pathsep)
+        assert paths[2:] == ([str(overlay), "inherited"] if enabled else ["inherited"])
+        return 0
+
+    assert start.launch("python", flags, call=check_child) == 0
+    assert os.environ["PYTHONPATH"] == "inherited"
+
+
 def test_current_record_launches_directly(tmp_path, monkeypatch, capsys):
     """With a current record the app starts at once with the recorded interpreter, no setup."""
     python = tmp_path / "python.exe"

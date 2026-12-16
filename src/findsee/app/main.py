@@ -1079,7 +1079,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     Returns:
         Configured ``argparse.ArgumentParser`` supporting ``--host``, ``--port``, ``--share``,
-        ``--mode1``, ``--voice`` and ``--no-launch``.
+        ``--mode1``, ``--device``, ``--voice`` and ``--no-launch``.
     """
     parser = argparse.ArgumentParser(
         prog="findsee.app",
@@ -1102,6 +1102,10 @@ def _build_parser() -> argparse.ArgumentParser:
     # Temporary team demo default (user decision 2026-12-13). Direct builders stay offline.
     parser.add_argument("--mode1", choices=("demo", "local"), default="local",
                         help="Local photo/video detection (default) or offline examples without weights (demo)")
+    # Keep classroom machines CPU-only unless requested. Each optional engine has its own CUDA runtime.
+    parser.add_argument("--device", choices=("cpu", "auto", "cuda"), default="cpu",
+                        help="Local detector: CPU (default), prefer CUDA (auto), or require CUDA (cuda). "
+                             "Both GPU options let speech and OCR choose their own supported device.")
     # Medium is an opt-in CPU tradeoff. The demo backend never loads either model.
     parser.add_argument("--mode1-model", choices=("small", "medium"), default="small",
                         help="YOLO-World size for local Mode 1 (default: small)")
@@ -1178,7 +1182,7 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         prompts = args.mode1_prompts or ("synonyms" if ranking == "fused" else "single")
         if args.share:
             parser.error("--share is disabled for non-stub backends (DATA_POLICY.md)")
-        from findsee.mode1.detect import Detector
+        from findsee.mode1.detect import CudaUnavailableError, Detector
         from findsee.mode1.memory import MemoryStore
 
         # Preflight both weights before opening the store. Never substitute demo answers on failure.
@@ -1188,7 +1192,10 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
             # rescue=True builds the CLIP rescue after the weights are in place (bool keeps tests model-free).
             detector = Detector(download_weights=True, rescue=args.mode1_rescue == "on",
                                 medium=args.mode1_model == "medium", fused=ranking == "fused",
-                                synonyms=prompts == "synonyms")
+                                synonyms=prompts == "synonyms", device=args.device)
+        except CudaUnavailableError as exc:
+            # The CUDA preflight reports an actionable, path-free diagnostic before loading weights.
+            parser.error(str(exc))
         except (FileNotFoundError, ImportError) as exc:
             # Mention only the expected public model names, never a path from an exception message.
             from findsee.mode1.weights import MEDIUM_WORLD, WEIGHT_FILES
@@ -1201,8 +1208,12 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         # Record resolved options together so defaults and overrides describe the same detector.
         detector_summary = (f" | YOLO-World={args.mode1_model} ranking={ranking}"
                             f" prompts={prompts} CLIP-rescue={args.mode1_rescue}")
-        # Reuse the same detector settings and store for typed and spoken searches.
-        backend_type = LocalBackend
+        if args.device != "cpu":
+            detector_summary += f" device={args.device}->{detector.device}"
+            if detector.device_reason:
+                detector_summary += f" ({detector.device_reason})"
+        # A working torch GPU does not imply GPU support in Paddle or CTranslate2.
+        auxiliary_device = "cpu" if args.device == "cpu" else "auto"
         if voice_mode != "off":
             # Why voice cannot run here (ASCII, for the console), or None when it can.
             reason = None if args.host in _LOOPBACK_HOSTS else "host is not loopback"
@@ -1213,8 +1224,10 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         if use_voice:
             from findsee.voice.backend import VoiceBackend  # Optional engines load on first use.
 
-            backend_type = VoiceBackend
-        controller = AppController(backend=backend_type(MemoryStore(), detector=detector))
+            backend = VoiceBackend(MemoryStore(), detector=detector, device=auxiliary_device)
+        else:
+            backend = LocalBackend(MemoryStore(), detector=detector)
+        controller = AppController(backend=backend, ocr_device=auxiliary_device)
 
     # Refuse public --share tunnel upfront if caller passed a non-stub controller (A-014).
     if controller is not None and args.share and not controller.is_stub:

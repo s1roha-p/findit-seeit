@@ -11,7 +11,7 @@ import cv2
 from findsee.app.controller import AppController
 from findsee.app.main import main as launch_app
 from findsee.mode1.backend import LocalBackend
-from findsee.mode1.detect import Detector
+from findsee.mode1.detect import CudaUnavailableError, DEVICE_CHOICES, Detector
 from findsee.mode1.memory import MemoryStore
 
 
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--location", help="Room name required for a new capture")
     parser.add_argument("--interval-seconds", type=int, help="Repeat camera capture while the UI runs")
     parser.add_argument("--port", type=int, default=7860, help="Loopback web UI port")
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="cpu",
+                        help="Detector: cpu (default), auto (prefer CUDA), or cuda (require GPU)")
     parser.add_argument("--voice", action="store_true", help="Enable local Mandarin ASR and spoken answers")
     parser.add_argument("--whisper-model", type=Path, help="Local converted faster-whisper model directory")
     parser.add_argument("--vision-model", help="Local Ollama vision tag on a server with cloud disabled")
@@ -74,19 +76,28 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(f"--vision-model: {exc}")
 
-    # Preflight camera mode before the first read. Browser-only mode loads weights on demand.
-    detector = Detector() if args.camera is not None else None
+    # Preflight an explicit GPU request even without a fixed camera. The default browser path stays lazy.
+    try:
+        if args.device != "cpu":
+            detector = Detector(device=args.device)
+        else:
+            detector = Detector() if args.camera is not None else None
+    except CudaUnavailableError as exc:
+        parser.error(str(exc))
+    # GPU support in torch, Whisper and Paddle is independent on a mixed installation.
+    auxiliary_device = "cpu" if args.device == "cpu" else "auto"
     if args.voice:
         # Keep optional voice dependencies out of the original text-only launch path.
         from findsee.voice.asr import DEFAULT_MODEL
         from findsee.voice.backend import VoiceBackend
 
-        backend = VoiceBackend(MemoryStore(), detector=detector,
+        backend = VoiceBackend(MemoryStore(), detector=detector, device=auxiliary_device,
                                model_dir=args.whisper_model or DEFAULT_MODEL, vision_model=args.vision_model)
     else:
         backend = LocalBackend(MemoryStore(), detector=detector)
-    controller = AppController(backend=backend)
-    if detector is not None:
+    controller = AppController(backend=backend, ocr_device=auxiliary_device)
+    # Constructing a detector for a browser preview must never authorize a hardware read.
+    if args.camera is not None:
         count = backend.capture_once(detector, args.camera, args.location)
         print(f"Indexed one snapshot with {count} detections.")
     if interval is None:

@@ -602,6 +602,7 @@ class AppController:
         *,
         backend: object | None = None,
         ocr_fn: Callable[[np.ndarray], str] | None = None,
+        ocr_device: str = "cpu",
     ) -> None:
         """Create an ``AppController`` with an optional backend and optional OCR callable.
 
@@ -610,6 +611,7 @@ class AppController:
                 ``describe_location``, ``transcribe_audio``, and ``is_stub``. Defaults to ``DemoBackend()``.
             ocr_fn: optional callable ``(image_bgr: np.ndarray) -> str`` used when ``run_ocr=True``.
                 When ``None``, ``eval.ocr.read_text`` is imported lazily on first OCR call.
+            ocr_device: device preference for the built-in OCR engine. Injected readers own their runtime.
 
         Raises:
             TypeError: ``ocr_fn`` is provided and is not callable.
@@ -621,6 +623,7 @@ class AppController:
         self._backend: object = DemoBackend() if backend is None else backend
         # Store optional injected OCR function (None triggers lazy eval.ocr.read_text import).
         self._ocr_fn: Callable[[np.ndarray], str] | None = ocr_fn
+        self._ocr_device = ocr_device  # Keep Paddle imports and accelerator probing deferred until OCR.
 
     @property
     def backend(self) -> object:
@@ -899,7 +902,7 @@ class AppController:
                 # Lazy import keeps controller startup and non-OCR paths free of paddleocr/eval.ocr.
                 from eval.ocr import read_text
 
-                raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht")
+                raw_ocr = read_text(ocr_crop_bgr, lang="chinese_cht", device=self._ocr_device)
             ocr_text: str | None = format_ocr_output(raw_ocr, include_disclaimer=True)
         else:
             ocr_text = None

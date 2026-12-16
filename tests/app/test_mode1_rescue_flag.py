@@ -40,6 +40,40 @@ def test_voice_preserves_detector(detector: Mock, monkeypatch: pytest.MonkeyPatc
     assert backend.vision_model is None
 
 
+@pytest.mark.parametrize("requested,auxiliary", [("cpu", "cpu"), ("cuda", "auto"), ("auto", "auto")])
+def test_device_policy_reaches_local_engines(detector: Mock, monkeypatch, requested, auxiliary) -> None:
+    """CUDA may be available to torch while the independent OCR or speech engine is CPU-only."""
+    builder = Mock()
+    monkeypatch.setattr(app_main, "build_app", builder)
+    monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)
+    assert app_main.main(["--voice", "--device", requested, "--no-launch"]) == 0
+    controller = builder.call_args.kwargs["controller"]
+    assert detector.call_args.kwargs["device"] == requested
+    assert controller.backend.device == auxiliary and controller._ocr_device == auxiliary
+
+
+def test_cuda_failure_is_actionable(detector: Mock, capsys) -> None:
+    """A strict request stops before opening the app and keeps the safe recovery hint."""
+    detector.side_effect = detect.CudaUnavailableError("CUDA unavailable. Try auto or cpu.")
+    with pytest.raises(SystemExit) as error:
+        app_main.main(["--device=cuda", "--no-launch"])
+    assert error.value.code == 2 and "Try auto or cpu" in capsys.readouterr().err
+
+
+def test_browser_gpu_does_not_open_camera(monkeypatch, tmp_path) -> None:
+    """The camera CLI can preload a detector for browser uploads without capturing a single frame."""
+    import findsee.mode1.__main__ as cli
+
+    monkeypatch.setenv("FINDSEE_DATA_DIR", str(tmp_path))
+    factory, launch = Mock(), Mock(return_value=0)
+    monkeypatch.setattr(cli, "Detector", factory)
+    monkeypatch.setattr(cli, "launch_app", launch)
+    monkeypatch.setattr(cli.LocalBackend, "capture_once", lambda *args: pytest.fail("camera opened"))
+    assert cli.main(["--device", "auto"]) == 0
+    factory.assert_called_once_with(device="auto")
+    assert launch.call_args.kwargs["controller"].backend._detector is factory.return_value
+
+
 def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.MonkeyPatch, caplog) -> None:
     """No flag: voice turns on when available and shares a single log record with detector settings."""
     from findsee.voice.backend import VoiceBackend
@@ -139,7 +173,9 @@ def test_local_ranking_default_and_overrides(detector: Mock, caplog, argv: list[
 
 def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch) -> None:
     """rescue=True builds a ClipRescue over the detector's items; False and None leave it off."""
-    monkeypatch.setattr(detect, "_clip_classifier", lambda prompts: (lambda crop: np.ones(len(prompts)) / len(prompts)))
+    # Accept the resolved backend in the same position as the actual classifier factory.
+    monkeypatch.setattr(detect, "_clip_classifier",
+                        lambda prompts, device="cpu": (lambda crop: np.ones(len(prompts)) / len(prompts)))
     model = Mock()  # Injected model: no weights read.
     model.predict.return_value = [SimpleNamespace(boxes=SimpleNamespace(
         xyxy=np.zeros((0, 4)), conf=np.zeros(0), cls=np.zeros(0)))]
