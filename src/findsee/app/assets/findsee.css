@@ -799,15 +799,22 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #find-hero.folded::before,
 #findsee-tabs #read-actions::before {
     position: absolute;
-    inset: -18px -16px;
+    inset: -30px -26px;
     z-index: -1;
     pointer-events: none;
     border-radius: 28px;
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
-    --blur-fade: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+    /* Soften all four sides and the corners. Match a smooth curve with gentle stops near
+       both endpoints instead of stopping the blur abruptly beside text or an icon. */
+    --falloff: transparent, #0001 5px, #0005 12px, #000b 19px, #000e 25px, #000 31px,
+        #000 calc(100% - 31px), #000e calc(100% - 25px), #000b calc(100% - 19px),
+        #0005 calc(100% - 12px), #0001 calc(100% - 5px), transparent;
+    --blur-fade: linear-gradient(to bottom, var(--falloff)), linear-gradient(to right, var(--falloff));
     -webkit-mask-image: var(--blur-fade);
+    -webkit-mask-composite: source-in;
     mask-image: var(--blur-fade);
+    mask-composite: intersect;
 }
 /* Keep a solid fallback on devices without backdrop filters. */
 @supports ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) and (background: color-mix(in srgb, white, transparent)) {
@@ -1076,9 +1083,16 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
    stacking context below the floating search bar, including the demo scene and upload forms. */
 #find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }
 #findsee-tabs:has(#find-hero) { overflow-anchor: none; }
-/* On short desktop pages, folding can remove the entire scrollbar and send the browser
-   straight back to the top. Keep one viewport below the masthead until the user returns there. */
-#findsee-tabs [role=tabpanel]:has(#find-hero.folded) { min-height: calc(100dvh - 8px); }
+/* Keep the final part of the scroll range available when a short page loses the form.
+   Otherwise the browser can clamp the scroll offset mid-gesture and unfold it again. */
+#findsee-tabs [role=tabpanel]:has(#find-hero[data-sizing], #find-hero.folded) { min-height: calc(100dvh + 80px); }
+#findsee-tabs #find-hero[data-sizing] {
+    height: var(--query-height);
+    padding-block: var(--query-padding);
+    overflow: clip;
+    align-items: start;
+}
+#findsee-tabs #find-hero.folded[data-sizing] { align-items: center; }
 #find-library :is(.block, .gr-accordion, button.label-wrap), #find-results { scroll-margin-top: 84px; }
 #findsee-tabs #find-hero {
     position: sticky;
@@ -1291,7 +1305,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 
 /* Keep OCR prominent. Routine completion details default to a small disclosure, whereas
    missing-image and failure guidance is explicitly opened by the result handler. */
-#mode2-result[data-pending] #read-status-panel,
+#mode2-result[data-pending] :is(#read-ocr, #read-status-panel),
+#read-ocr:not(:has(textarea:not(:placeholder-shown))),
 #read-status-panel:not(:has(textarea:not(:placeholder-shown))) { display: none; }
 #read-status-panel {
     display: grid;
@@ -1329,6 +1344,38 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 #read-status-toggle button[aria-expanded=true] span { transform: rotate(45deg); }
 /* Only style the interface. Never alter image pixels, the medication warning or OCR text. */
+#mode2-result #read-ocr {
+    position: relative;
+    isolation: isolate;
+    min-width: 0 !important;
+    gap: 0;
+    border-radius: 16px;
+    background: var(--violet-panel);
+}
+/* Reserve space only in the heading. The recognized lines always keep their full width. */
+#read-ocr:has(#ocr-reader) #read-text label > span {
+    display: flex;
+    align-items: center;
+    padding-right: 50px;
+    min-height: 42px;
+}
+#read-ocr #ocr-reader, #ocr-reader .html-container, #ocr-reader .html-container > div {
+    position: static;
+    min-height: 0;
+    overflow: visible;
+}
+#ocr-reader button {
+    /* Gradio's label uses z-index 40. Stay above it within this result's own stacking context. */
+    position: absolute; inset: 8px 10px auto auto; z-index: 50;
+    display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer;
+    border-radius: 50%; background: color-mix(in srgb, var(--violet-text) 12%, var(--violet-panel));
+    color: var(--violet-text);
+}
+#ocr-reader button[aria-pressed=true] { background: var(--violet-text); color: var(--violet-panel); }
+#ocr-reader svg { width: 24px; height: 24px; stroke: currentColor; fill: currentColor; }
+#ocr-reader .waves { fill: none; stroke-width: 2; stroke-linecap: round; }
+#ocr-reader button[aria-pressed=false] .stop, #ocr-reader button[aria-pressed=true] .waves { display: none; }
+#ocr-reader p { padding: 0 14px 14px; color: var(--violet-text); font-size: var(--note); }
 #mode2-result .form:has(#read-text), #mode2-result :is(#read-text, #read-status) {
     background: var(--violet-panel); border: 0; box-shadow: none;
     --block-label-text-color: var(--violet-text);
@@ -1349,11 +1396,14 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
 .gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
 
-/* Keep the navigation and reading surface in place. Transforming a tab would anchor the
-   fixed buttons to that tab instead of the screen. Only the two titles move a few pixels. */
+/* Leave the masthead and tab labels stationary. The indicator and active workspace travel
+   in the same direction. Keep movement optional for readers who request reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-    /* One rounded selection slides and grows to fit the longer magnifier label. The leading
-       edge starts first, then the trailing edge catches up. Actual tab buttons stay put. */
+    #findsee-tabs {
+        --mode-slide: 460ms cubic-bezier(.34, .05, .16, 1);
+        --mode-distance: min(28vw, 290px);
+    }
+    /* One rounded selection moves as a single shape while resizing to fit the new label. */
     #findsee-tabs [role=tablist] {
         display: grid;
         grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
@@ -1369,37 +1419,38 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         border-radius: inherit;
         background: var(--solid);
         box-shadow: 0 2px 4px #173d3030;
-        /* Stretch toward the selected label before retracting the opposite end. The same
-           shape can reverse in flight on another press, with no jump across the gap. */
-        transition: left 290ms cubic-bezier(.25,.75,.3,1), right 270ms cubic-bezier(.5,0,.24,1) 95ms,
-            scale 160ms ease-out;
+        transition: left var(--mode-slide), right var(--mode-slide), scale 160ms ease-out;
     }
     #findsee-tabs [role=tablist]:has([data-tab-id=mode2][aria-selected=true])::before {
         left: calc(44% + 3px);
         right: 5px;
-        transition: left 270ms cubic-bezier(.5,0,.24,1) 95ms, right 290ms cubic-bezier(.25,.75,.3,1),
-            scale 160ms ease-out;
     }
     #findsee-tabs [role=tablist]:has([role=tab]:active)::before { scale: .98 .92; }
     #findsee-tabs [role=tablist] [role=tab] {
         background: transparent;
         box-shadow: none;
-        transition: color 80ms linear 155ms;
+        transition: color 90ms linear 115ms;
     }
-    #findsee-tabs [role=tablist] [role=tab][aria-selected=true] { transition-delay: 45ms; }
-    /* A fresh panel fades in whenever Gradio reveals it, including a photo handoff. */
+    /* A relative offset keeps fixed controls anchored to the viewport. A transform on the
+       panel would rebase the dock against the entire scrolling document until it finishes. */
     @keyframes findsee-mode {
-        from { opacity: .55; }
-        to { opacity: 1; }
+        from { left: var(--mode-from); opacity: .2; }
+        to { left: 0; opacity: 1; }
     }
-    @keyframes findsee-title {
-        from { translate: var(--title-shift) 0; }
+    @keyframes findsee-dock {
+        from { translate: var(--mode-from) 0; }
         to { translate: 0 0; }
     }
-    #findsee-tabs > [role=tabpanel] { animation: findsee-mode 210ms ease-out; }
-    #find-title { --title-shift: -12px; }
-    #read-title { --title-shift: 12px; }
-    #find-title, #read-title { animation: findsee-title 220ms ease-out; }
+    #findsee-tabs > [role=tabpanel] {
+        position: relative;
+        --mode-from: var(--mode-distance);
+        animation: findsee-mode var(--mode-slide);
+    }
+    #findsee-tabs > [role=tabpanel]:has(#read-actions) { --mode-from: calc(-1 * var(--mode-distance)); }
+    #findsee-tabs #read-actions { animation: findsee-dock var(--mode-slide); }
+    @container findsee (min-width: 960px) {
+        #findsee-tabs #mode2-settings { animation: findsee-dock var(--mode-slide); }
+    }
 
     @keyframes findsee-reveal {
         from { opacity: .68; translate: 0 5px; }

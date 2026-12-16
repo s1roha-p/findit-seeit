@@ -87,9 +87,30 @@ searchTab.addEventListener("click", event => {
 
 let resize = null; // Only the latest request can own the height while a user changes direction.
 let reveal = null; // Keep the label and fields aligned with the moving edge of the card.
+let progress = 0; // The card moves continuously between full height (0) and compact (1).
+let target = 0; // Scroll position determines the destination, including intermediate heights.
+let frameId = 0;
+let previousTime = 0;
+let sizes = null; // Measure once per gesture, never repeatedly force layout in a scroll event.
+let origin = 24; // Start changing size after the header has begun moving out of view.
+
+function showCompactLabel(collapsed) {
+    card.classList.toggle("folded", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    label.textContent = collapsed ? "重新查詢" : heading;
+    toggle.title = collapsed ? "展開查詢" : "收合查詢";
+}
+function clearScrollSize() {
+    cancelAnimationFrame(frameId);
+    frameId = previousTime = 0;
+    sizes = null;
+    card.style.removeProperty("--query-height");
+    card.style.removeProperty("--query-padding");
+    delete card.dataset.sizing;
+}
 function fold(collapsed, focusInput = false) {
     // Read the actual height on each device, including wrapped large text and optional voice controls.
-    const smooth = motion.matches && card.animate && collapsed !== card.classList.contains("folded");
+    const smooth = motion.matches && card.animate && (sizes || collapsed !== card.classList.contains("folded"));
     const frame = () => ({
         height: card.getBoundingClientRect().height + "px",
         paddingBlock: getComputedStyle(card).paddingBlock,
@@ -99,10 +120,11 @@ function fold(collapsed, focusInput = false) {
     const start = smooth ? frame() : null;
     resize?.cancel();
     reveal?.cancel();
-    card.classList.toggle("folded", collapsed);
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    label.textContent = collapsed ? "重新查詢" : heading;
-    toggle.title = collapsed ? "展開查詢" : "收合查詢";
+    clearScrollSize();
+    progress = target = collapsed ? 1 : 0;
+    // An explicit reopen lower down starts a new scroll range at the current position.
+    origin = collapsed ? 24 : Math.max(24, window.scrollY);
+    showCompactLabel(collapsed);
     if (smooth) {
         // Measure both endpoints, including large text. The compact button stays centered while
         // shrinking and the full form unfolds from its top edge on the way back.
@@ -120,8 +142,45 @@ function fold(collapsed, focusInput = false) {
     }
 }
 toggle.addEventListener("click", () => fold(!card.classList.contains("folded"), true));
-// Start while the header is leaving the screen. Use separate thresholds so reversing a
-// gesture can ease back to full size without a bounce or opening the mobile keyboard.
+// Follow small scroll increments exactly. Ease large wheel steps over several frames so
+// even a fast swipe or Home key cannot replace the full card with a one-frame collapse.
+function renderScrollSize(now) {
+    frameId = 0;
+    if (!card.getClientRects().length) return clearScrollSize();
+    if (!sizes) {
+        resize?.cancel();
+        reveal?.cancel();
+        const compact = card.classList.contains("folded");
+        card.classList.remove("folded");
+        const full = card.getBoundingClientRect().height;
+        const padding = parseFloat(getComputedStyle(card).paddingTop);
+        card.classList.add("folded");
+        const small = card.getBoundingClientRect().height;
+        card.classList.toggle("folded", compact);
+        sizes = {full, small, padding};
+        card.dataset.sizing = "";
+    }
+    const elapsed = previousTime ? Math.min(50, now - previousTime) : 16;
+    previousTime = now;
+    const gap = target - progress;
+    progress += Math.abs(gap) < .002 ? gap : gap * (1 - Math.exp(-elapsed / 60));
+    const ratio = progress * progress * (3 - 2 * progress);
+    const height = sizes.full + (sizes.small - sizes.full) * ratio;
+    card.style.setProperty("--query-height", height + "px");
+    card.style.setProperty("--query-padding", (sizes.padding + (6 - sizes.padding) * ratio) + "px");
+    // The compact label and the real controls share one button. Keep a little hysteresis
+    // around their cross-over so a shaky finger does not repeatedly replace the label.
+    const compact = card.classList.contains("folded");
+    if (compact ? progress < .44 : progress > .56) {
+        showCompactLabel(!compact);
+        reveal?.cancel();
+        reveal = card.querySelector("#find-form").animate(
+            [{opacity: .15, translate: "0 6px"}, {opacity: 1, translate: "0 0"}],
+            {duration: 180, easing: "ease-out"});
+    }
+    if (progress !== target) frameId = requestAnimationFrame(renderScrollSize);
+    else if (progress === 0 || progress === 1) clearScrollSize();
+}
 let previousScroll = window.scrollY;
 function followScroll() {
     if (!card.isConnected) {
@@ -132,14 +191,30 @@ function followScroll() {
     const delta = position - previousScroll;
     previousScroll = position;
     if (!card.getClientRects().length || toggle.disabled || !delta) return;
-    const collapsed = card.classList.contains("folded");
-    if (position <= 12 && delta < 0 && collapsed) {
-        fold(false);
-    } else if (!collapsed && delta > 0 && position > 48) {
-        // Leave a held-open quick picker available until the user actually selects a row.
-        if (!card.querySelector('[role="combobox"][aria-expanded="true"]')) fold(true);
+    // Leave open lists, recordings and their focus alone until an action actually completes.
+    if (card.querySelector('[role="combobox"][aria-expanded="true"], .recording')) return;
+    if (delta < 0) origin = Math.max(24, Math.min(origin, position));
+    const fraction = Math.min(1, Math.max(0, (position - origin) / 144));
+    // A manual search folds the card immediately. Its downward trip to the result must
+    // never reopen it. Scrolling back towards the header again follows the same range.
+    target = delta > 0 ? Math.max(target, fraction) : Math.min(target, fraction);
+    if (target === progress && !sizes) return;
+    if (!motion.matches || !card.animate) {
+        if (target === 0 || target === 1) fold(target === 1);
+        return;
     }
+    if (!frameId) frameId = requestAnimationFrame(renderScrollSize);
 }
+// Recalculate natural heights when the device rotates or the reader changes text size.
+function resetScrollSize() {
+    if (sizes) fold(card.classList.contains("folded"));
+}
+window.addEventListener("resize", resetScrollSize, {passive: true});
+card.closest(".gradio-container").querySelector("[data-size]")?.addEventListener("click", resetScrollSize);
+// Keep the recording and its stop control fully visible if the user paused mid-scroll.
+card.addEventListener("click", event => {
+    if (sizes && event.target.closest("#find-voice, #find-query")) fold(false);
+}, true);
 window.addEventListener("scroll", followScroll, {passive: true});
 // Search starts immediately. Wait only for the card height to settle before measuring the
 // scroll destination. A fast answer supersedes the pending notice during the same fold.

@@ -163,3 +163,37 @@ Successful sample enhancement left status folded at 44 px. No source opened the 
 The first app test run had one stale selector assertion. After updating the responsive layout
 checks, `-m pytest -q tests/app/test_quick_items.py tests/app/test_main.py --tb=short` passed 42.
 No physical phone, camera, human recording or real prescription was used.
+
+## 18:22Z OCR preparation, manual listening and scroll distance
+
+Windows 10, RTX 3060 laptop, conda findsee, CPU Paddle 3.3.1 and PaddleOCR 3.7.0. E0 only.
+One synthetic bundled sample at 2x zoom, default center crop 480 by 270. No evaluation split.
+The T3 browser timed the OCR action from click until the pending state cleared. Before
+preparation the first click took 18.99 s and the repeat 4.11 s. A direct probe measured
+torch import at 5.94 s, PaddleOCR import at 3.48 s, model construction at 7.32 s, first
+prediction at 3.44 s. Additional runs with four, two and one CPU threads gave no reliable
+improvement. The regular reader retained its default settings.
+
+Preparation now runs in the magnifier select listener with no image or output. The local
+five-model constructor and the original reader returned identical text for this sample.
+A direct preparation took 16.42 s. In two fresh browser runs the first click after spending
+time in the tab took 7.53 s and 3.89 s. A repeat took 3.55 s. Setup overlaps other activity
+and is still payable on an immediate click. These are individual observations on one
+computer, without a change in preprocessing or a general accuracy or speed claim.
+
+Manual OCR playback is a user-requested addition separate from command TTS. The initial
+speaker target was covered by Gradio's label at z-index 40. With the icon above that label
+in its own layer, a real browser press changed the synthesizer to speaking, a second press
+stopped it, and switching modes also stopped it. Three local zh-TW voices were offered.
+No human listening assessment. Only the sample was read, with the mandatory warning first.
+
+At 360 by 780, scroll offsets 24, 25, 48, 65, 92, 112, 140 and 180 produced card heights of
+220, 220, 208, 188, 145, 111, 72 and 56 px. Returning to zero restored 220 px. The quick menu
+remained usable midway. During the slide towards Mode 2 the pill moved from x=5 through 68
+and 130 to 144. The content moved from x=-89 through -43 and 2 to 12. The masthead stayed at
+x=12. The reverse slide and a phone-sized light-theme blur were also checked.
+
+The two preparation checks failed before wiring. Then `FINDSEE_TEST_WORLD=1` with
+`-m pytest -q --tb=short` passed 1789 tests and 6 subtests in 72.21 s, with the existing
+torch.jit.load warning. Ruff E9,F63,F7,F82 passed. Additional F401/F841 checks reported nine
+baseline findings in eval/eval_mode2_ocr.py, controller.py, personal.py and test_scene.py.

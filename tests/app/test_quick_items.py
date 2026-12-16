@@ -424,6 +424,10 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     demo = app_main.build_app(controller=create_demo_controller())
     blocks = list(demo.blocks.values())
     result = next(b for b in blocks if isinstance(b, gr.Column) and b.elem_id == "mode2-result")
+    # Preparing cached weights is private and has no access to a picture, OCR result or voice.
+    prepare, = _fn(demo, "prepare_mode2_ocr")
+    assert prepare.inputs == prepare.outputs == [] and prepare.api_visibility == "private"
+    assert prepare.show_progress == "hidden" and prepare.targets[0][1] == "select"
     enhanced = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-enhanced")
     ocr_text = next(b for b in blocks if getattr(b, "label", None) == "\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)")
     status = next(b for b in blocks if isinstance(b, gr.Textbox) and b.label == "\u72c0\u614b")
@@ -476,7 +480,7 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert "#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }" in css
     assert "overflow-anchor: none" in css
     # A short desktop document must retain scroll room after folding, or the browser immediately reopens it.
-    assert "[role=tabpanel]:has(#find-hero.folded) { min-height: calc(100dvh - 8px)" in css
+    assert ":has(#find-hero[data-sizing], #find-hero.folded) { min-height: calc(100dvh + 80px)" in css
     # On desktop only the contents span both columns. Closed headings retain their own half-row.
     assert "display: var(--library-panel, contents)" in css and "--library-panel: block" in css
     assert "order: calc(var(--header-order) + 1)" in css and "grid-column: 1 / -1" in css
@@ -514,6 +518,11 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     # Motion is optional. Results follow the settled card and controls keep responding during a press.
     animated = css.split("@media (prefers-reduced-motion: no-preference)", 1)[1]
     assert "findsee-mode" in animated and "[role=tablist]:has([data-tab-id=mode2]" in animated
+    assert "left var(--mode-slide), right var(--mode-slide)" in animated
+    assert "findsee-dock var(--mode-slide)" in animated and "left: var(--mode-from)" in animated
+    assert "mask-composite: intersect" in css and "--falloff:" in css
+    assert "renderScrollSize" in search and "(position - origin) / 144" in search
+    assert "height: var(--query-height)" in css and "requestAnimationFrame(renderScrollSize)" in search
     assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
     assert "[data-resizing]" in css and "paddingBlock: getComputedStyle(card).paddingBlock" in search
     assert "--solid: #116755" in css and "--solid: #8ecaff" in css.split("[data-theme=dark]", 1)[1]

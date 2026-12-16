@@ -207,3 +207,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
 - (codex) Equal preset targets, mobile-only arrow, desktop tray, independent scrolling under the
   settings header, compact status, navy dark theme and motion fixes. The T3 browser covered
   both layouts and 42 focused tests passed. [Checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T18:22Z - Cached OCR and manual playback (Codex MAIN, Part D)
+- (codex) Local voice mode has a manual, on-device speaker for OCR. A fully cached reader
+  can initialize as the user chooses a photo. The search card follows scroll distance,
+  and both modes slide under the masthead. 1789 tests and 6 subtests passed in conda findsee.
+  [Sample timings and browser checks](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).

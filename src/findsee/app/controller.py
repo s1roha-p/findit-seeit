@@ -5,8 +5,8 @@ Contract: ``work/gemini-main/D-20261201T0951Z-gemini-c68b/LANES.md`` section 1.3
 Design rules:
 - Zero ``gradio`` imports: the controller operates strictly on BGR ``uint8`` NumPy arrays and shared
   dataclasses from ``findsee.types`` so it can be unit-tested headlessly and reused across UIs.
-- Zero top-level ``eval.ocr`` / ``paddleocr`` imports: OCR is imported lazily inside
-  ``AppController.enhance_mode2(..., run_ocr=True)`` only when no ``ocr_fn`` was injected.
+- No top-level OCR imports. An explicit magnifier visit may prepare its existing local weights.
+  Only an OCR request runs prediction. Injected readers always own their own initialization.
 - Medication safety (``B-17``, ``docs/project/DATA_POLICY.md``): every OCR read-out is formatted
   through ``format_ocr_output(..., include_disclaimer=True)`` and every Mode 2 / handoff result
   carries ``MEDICATION_DISCLAIMER``.
@@ -660,6 +660,13 @@ class AppController:
         if hasattr(self._backend, "known_demo_items"):
             return tuple(self._backend.known_demo_items())
         return _DEMO_ITEMS
+
+    def prepare_mode2_ocr(self) -> None:
+        """Use the time spent choosing a photo to prepare cached models, without touching a photo."""
+        if self._ocr_fn is None:
+            from eval.ocr import prepare_cached_ocr
+
+            prepare_cached_ocr(self._ocr_device)
 
     def load_sample_mode2_image(self) -> np.ndarray:
         """Return a fresh BGR ``uint8`` sample image for Mode 2 quick testing."""

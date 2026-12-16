@@ -50,6 +50,42 @@ def test_device_cache_and_logging(engines, caplog):
     assert ocr._keep_paddlex_record not in logging.getLogger("paddlex").filters
 
 
+def test_prepare_cached_reader_uses_all_local_models_and_no_images(engines, monkeypatch, tmp_path):
+    """A tab visit can load only a complete pinned pipeline. No pixels enter the constructor."""
+    from findsee import accelerator
+
+    # Fake files and constructor only. A missing component must not start a library or a download.
+    monkeypatch.setattr(ocr, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(ocr, "version", lambda package: "3.7.0")
+    monkeypatch.delenv("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", raising=False)
+    calls = []
+    monkeypatch.setattr(accelerator, "prepare_ocr_runtime", lambda: calls.append("runtime"))
+    ocr.prepare_cached_ocr("auto")
+    assert not calls and not engines
+    for name in ocr._LOCAL_MODELS.values():
+        folder = tmp_path / "paddlex" / "official_models" / name
+        folder.mkdir(parents=True)
+        for filename in ("inference.json", "inference.yml", "inference.pdiparams"):
+            (folder / filename).write_bytes(b"fake")
+
+    def create(**kwargs):
+        """Require a fixed local directory for every component and track real prediction calls."""
+        assert kwargs["device"] == "gpu:0" and kwargs["enable_mkldnn"] is False
+        assert kwargs["use_textline_orientation"] is True
+        assert len([key for key in kwargs if key.endswith("_model_dir")]) == 5
+        for part, name in ocr._LOCAL_MODELS.items():
+            assert kwargs[part + "_model_dir"] == str(tmp_path / "paddlex" / "official_models" / name)
+        calls.append("loaded")
+        return SimpleNamespace(predict=lambda image: calls.append("predict"))
+
+    monkeypatch.setattr(sys.modules["paddleocr"], "PaddleOCR", create)
+    ocr.prepare_cached_ocr("auto")
+    ocr.prepare_cached_ocr("auto")
+    assert calls == ["runtime", "loaded"]
+    assert ocr.read_text(FRAME, device="auto") == ""
+    assert calls == ["runtime", "loaded", "predict"]
+
+
 @pytest.mark.parametrize("condition", ["cpu-build", "no-device", "driver-failure"])
 def test_cuda_unavailable(engines, condition, caplog):
     """Only auto downgrades on unavailable CUDA, without logging system exception details."""

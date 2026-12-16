@@ -47,7 +47,11 @@ Only the scheduled capture or an explicit save creates a sighting. See [device s
 
 Both voice inputs transcribe locally on completion. The user can edit the words before submitting.
 Mode 1 displays a short summary and the recorded description. Only the summary is synthesized for a hit.
-The magnifier reads back only fixed operation confirmations and prompts, never transcripts, OCR or medication text.
+Magnifier voice commands speak only fixed operation confirmations and prompts. They cannot initiate OCR playback.
+In the local voice UI a separate button reads the visible OCR result only after a user activation. The browser
+requires a local Mandarin voice and speaks the medication disclaimer first. No OCR audio is sent to the server.
+Selecting the magnifier prepares the pinned reader if all five local models exist. No image is processed by
+that event. The first explicit OCR request can still initialize a reader if preparation was skipped.
 The same presets and adjustments are mounted once for inline and floating views.
 Mode 2 accepts a photo or the Mode 1 sighting crop. The lightweight demo uses built-in examples.
 

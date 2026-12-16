@@ -9,7 +9,7 @@ from ci import package_demo  # Desktop spec and post-build validation.
 from ci.docker import context  # Tracked-file Docker staging.
 
 # Include a future template to exercise discovery independently of the current git index.
-ASSETS = ("header.html", "header.js", "still-life.html", "findsee.css", "extra.html")
+ASSETS = ("header.html", "header.js", "still-life.html", "findsee.css", "ocr-reader.js", "extra.html")
 APP = "src/findsee/app"  # Git lists repository paths with forward slashes on every platform.
 
 

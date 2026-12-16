@@ -3,20 +3,22 @@
 Interface (frozen): ``work/gemini-main/C-20261129T1900Z-gemini-9e4b/LANES.md`` section 1.1.
 OCR engine decision: PP-OCR (``paddleocr``, default language ``"chinese_cht"``).
 
-``paddleocr`` is imported lazily ONLY inside ``read_text`` when ``backend is None``, so importing this
-module, running ``extract_paddle_text``, ``compute_cer``, or ``compute_cer_details``, and testing with
-injectable fake backends all work with zero optional OCR packages installed.
+Paddle imports are deferred to real reads or explicit preparation of a fully cached magnifier.
+Importing this module, computing metrics and using injected readers need no OCR packages.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping  # typing and safe runtime container checks
+from importlib.metadata import version  # Prepare only the exact PaddleOCR pipeline pinned by the app.
 import logging  # package-style logging (never prints)
+import os  # Avoid network probes while opening existing local models.
 from threading import Lock  # serialize cold starts when several app requests arrive together
 import unicodedata  # NFKC normalization for full-width/half-width CER consistency (A-009)
 
 import numpy as np  # array type for image validation and defensive copying
 
+from findsee.config import CACHE_DIR  # Only consider the Git-ignored model cache in this checkout.
 from findsee.mode2.pipeline import _validate_image  # shared BGR uint8 (H, W, 3) H, W >= 8 validator
 
 # Public API exported by ``from eval.ocr import *``.
@@ -29,6 +31,7 @@ __all__ = [
     "compute_cer_details",
     "extract_paddle_text",
     "get_ocr_engine_spec",
+    "prepare_cached_ocr",
     "read_text",
 ]
 
@@ -48,6 +51,64 @@ DEFAULT_CER_NORMALIZATION: str = "nfkc_no_whitespace"
 # Cache by language and device policy so auto probes only once and cannot override explicit requests.
 _OCR_INSTANCES: dict[tuple[str, str], object] = {}
 _OCR_INIT_LOCK = Lock()  # Protect construction and cache publication, never inference.
+
+# All five stages of the pinned Traditional Chinese pipeline. Pass every directory explicitly
+# so entering the magnifier cannot request a model download or choose a different OCR family.
+_LOCAL_MODELS = {
+    "doc_orientation_classify": "PP-LCNet_x1_0_doc_ori",
+    "doc_unwarping": "UVDoc",
+    "textline_orientation": "PP-LCNet_x1_0_textline_ori",
+    "text_detection": "PP-OCRv6_medium_det",
+    "text_recognition": "PP-OCRv6_medium_rec",
+}
+
+
+def prepare_cached_ocr(device: str) -> None:
+    """Load an installed reader on the magnifier's worker, with no image, result or prediction."""
+    if device not in ("cpu", "auto", "cuda"):
+        return  # Invalid policies keep their ordinary error on an explicit read.
+    try:
+        # Repeated visits cost a cache lookup. Respect an operator's request to check model
+        # sources by leaving initialization to the explicit OCR action on those installations.
+        with _OCR_INIT_LOCK:
+            if (DEFAULT_OCR_LANG, device) in _OCR_INSTANCES:
+                return
+        if os.environ.get("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "true").lower() != "true":
+            return
+        # Do not scan another cache, follow a redirected directory, or prepare a partial install.
+        options = {}
+        for part, model in _LOCAL_MODELS.items():
+            folder = CACHE_DIR / "paddlex" / "official_models" / model
+            for name in ("inference.json", "inference.pdiparams", "inference.yml"):
+                file = folder / name
+                if file.resolve() != file or not file.is_file() or not file.stat().st_size:
+                    return
+            options[part + "_model_dir"] = str(folder)
+            options[part + "_model_name"] = model
+        if version("paddleocr") != "3.7.0":
+            return  # Other versions negotiate their own defaults at the first explicit read.
+        _get_paddle_instance(DEFAULT_OCR_LANG, device, local_models=options)
+    except Exception as exc:
+        # Preparation is optional. An import or model error must not disable ordinary enlargement.
+        # The next explicit OCR request can retry through the normal path with its user-facing error.
+        logger.warning("OCR preparation skipped (%s)", type(exc).__name__)
+
+
+def _open_cached_models(device: str, options: dict[str, str]) -> object:
+    """Construct the fully local pipeline while holding the initialization lock."""
+    # PaddleX can probe remote sources during import. Explicit directories also prevent
+    # a model lookup. Restore the caller's environment if an import or constructor fails.
+    setting = "PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"
+    unset = setting not in os.environ
+    if unset:
+        os.environ[setting] = "True"
+    try:
+        from paddleocr import PaddleOCR
+
+        return PaddleOCR(device=device, use_textline_orientation=True, enable_mkldnn=False, **options)
+    finally:
+        if unset:
+            os.environ.pop(setting, None)
 
 
 def _resolve_device(requested: str) -> tuple[str, str]:
@@ -204,12 +265,19 @@ class _UnsupportedGPU(RuntimeError):
     """Signal a constructor without device support, distinct from a broken model."""
 
 
-def _get_paddle_instance(lang: str, device: str = "cpu") -> object:
+def _get_paddle_instance(lang: str, device: str = "cpu", *, local_models: dict[str, str] | None = None) -> object:
     """Initialize once per language and policy, reusing an equivalent explicit engine for auto."""
     with _OCR_INIT_LOCK:
         key = (lang, device)
         if key in _OCR_INSTANCES:
             return _OCR_INSTANCES[key]
+
+        if local_models:
+            # Use the same Windows DLL order as an explicit read. The lock also protects an
+            # immediate tap on OCR while the first tab-select event is preparing the reader.
+            from findsee.accelerator import prepare_ocr_runtime
+
+            prepare_ocr_runtime()
 
         # The public cuda policy maps to Paddle's first visible GPU, never a CPU engine.
         effective, reason = _resolve_device(device)
@@ -220,7 +288,10 @@ def _get_paddle_instance(lang: str, device: str = "cpu") -> object:
             for channel in channels:
                 channel.addFilter(_keep_paddlex_record)
             try:
-                _OCR_INSTANCES[target] = _create_paddle_instance(lang, effective)
+                if local_models:
+                    _OCR_INSTANCES[target] = _open_cached_models(effective, local_models)
+                else:
+                    _OCR_INSTANCES[target] = _create_paddle_instance(lang, effective)
             except _UnsupportedGPU:
                 # Only auto may retry a legacy constructor without device support.
                 if device != "auto":

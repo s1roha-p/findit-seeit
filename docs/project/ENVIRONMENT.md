@@ -87,7 +87,14 @@ Try 載入示範藥袋 (load sample),
 放大三倍 (3× zoom), then 看清楚 (enhance). Adjustments use the same steps and limits as the sliders.
 Increasing or decreasing yellow compensation also selects the color compensation display.
 **Voice control never runs OCR or reads image, medication or OCR text aloud.** It speaks only control
-confirmations and fixed prompts. The separate OCR button displays text on screen.
+confirmations and fixed prompts. Press the separate speaker beside the OCR result to read it aloud,
+starting with 「僅供參考，以藥師說明為準」. The browser must expose an installed local Mandarin voice.
+There is no remote speech fallback. A second press or leaving the tab stops reading.
+
+Selecting the magnifier prepares PaddleOCR 3.7.0 on a worker only if the complete project cache is present
+in `.cache/paddlex/official_models/`. It uses the two PP-LCNet classifiers, UVDoc and PP-OCRv6 medium
+detection and recognition. No image enters this step. The OCR button can still incur setup time if pressed
+immediately or if a model is missing. No extra packages are needed for preparation.
 
 For custom weights or optional vision use `python -m findsee.mode1 --voice` with `--whisper-model <folder>`
 or `--vision-model <tag>`. Only this entry point accepts those two options. The vision tag

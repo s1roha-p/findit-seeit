@@ -76,7 +76,10 @@ location summary. The dated sentence stays on screen. **播放語音回答** rep
 **全域設定** lets you disable automatic playback or enable audio file uploads, which are hidden by default.
 In the magnifier, press **語音輸入**, say “放大一點” and press again to stop.
 Review or edit the command at the top, then choose **執行語音指令** or **取消**.
-FindSee speaks only the operation confirmation. It never reads OCR or medicine text aloud.
+Commands speak only the operation confirmation. To hear OCR text, tap the speaker beside
+**文字辨識結果 (OCR)**. Tap again to stop. This needs an installed Mandarin browser voice.
+Playback always starts with the safety notice and never starts automatically. OCR can make mistakes.
+Always follow your pharmacist's instructions.
 Use `--no-voice` for text only. [Voice testing](docs/zh-TW/PART_B_VOICE.md) used synthetic input.
 
 **GPU acceleration** is automatic. `python start.py` prefers a working NVIDIA CUDA installation and falls

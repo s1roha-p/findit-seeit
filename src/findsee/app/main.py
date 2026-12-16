@@ -218,6 +218,11 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 if audio_enabled else "")
         header = header.replace("__READ_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u5728\u4e0a\u65b9\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u6216\u300c\u53d6\u6d88\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
+        # Manual reading is available only in the local voice UI, independent of autoplay.
+        header = header.replace("__READ_ALOUD__", (
+            "<li>\u6309\u8fa8\u8b58\u7d50\u679c\u53f3\u5074\u7684\u5587\u53ed\u6717\u8b80\uff0c"
+            "\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u9700\u6709\u672c\u6a5f\u4e2d\u6587\u8a9e\u97f3\u3002</li>"
+        ) if voice_controls else "")
         gr.HTML(html_template=header, js_on_load=(_ASSETS / "header.js").read_text(encoding="utf-8"),
                 elem_id="findsee-header", apply_default_css=False)
 
@@ -429,7 +434,13 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # One-line result of the last save or reset.
                         quick_status = gr.Textbox(label="\u5feb\u901f\u67e5\u8a62\u72c0\u614b", interactive=False, lines=1)
 
-            with gr.Tab(label="\u667a\u6167\u653e\u5927\u93e1", id="mode2"):
+            with gr.Tab(label="\u667a\u6167\u653e\u5927\u93e1", id="mode2") as magnifier:
+                # Prepare cached models on Gradio's worker while the user chooses an image.
+                # This private event never receives pixels or text and cannot trigger a read.
+                magnifier.select(
+                    fn=active_controller.prepare_mode2_ocr, inputs=[], outputs=[], api_visibility="private",
+                    trigger_mode="once", concurrency_limit=1, show_progress="hidden",
+                )
                 # A permanent safety banner stays above the source and the OCR controls.
                 gr.HTML(html_template="<h1>\u60f3\u770b\u6e05\u695a\u4ec0\u9ebc\uff1f</h1><p>\u4e0a\u50b3\u7167\u7247\u6216\u8f09\u5165\u793a\u7bc4\u85e5\u888b\uff0c\u518d\u6309\u300c\u589e\u5f37\u5f71\u50cf\u300d\u3002</p>",
                         elem_id="read-title", apply_default_css=False)
@@ -457,7 +468,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 )
                                 # The recorder opens this native modal only after successful recognition.
                                 gr.HTML(html_template=(
-                                    '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u3002\u4e0d\u6717\u8b80\u85e5\u888b\u6216\u8fa8\u8b58\u6587\u5b57\u3002'
+                                    '<p>\u4e00\u6b21\u8aaa\u4e00\u500b\u6307\u4ee4\uff0c\u4f8b\u5982\u300c\u653e\u5927\u4e00\u9ede\u300d\u3002\u8a9e\u97f3\u6307\u4ee4\u53ea\u64ad\u5831\u64cd\u4f5c\u7d50\u679c\u3002'
                                     '<button type="button" data-switch-audio>\u4e0a\u50b3\u8a9e\u97f3\u6a94</button></p>'
                                     '<dialog aria-labelledby="command-title" id="command-review">'
                                     '<h2 id="command-title">\u8981\u57f7\u884c\u9019\u500b\u6307\u4ee4\u55ce\uff1f</h2></dialog>'
@@ -635,12 +646,31 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
                             )
 
-                        # OCR read-out box (always includes MEDICATION_DISCLAIMER when populated) and status box.
-                        mode2_ocr_output = gr.Textbox(
-                            label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
-                            interactive=False,
-                            lines=4, placeholder=" ", elem_classes="empty-status", elem_id="read-text",
-                        )
+                        # OCR stays a read-only textbox, separate from command replies and autoplay.
+                        # Only an explicit press can start the local browser reader. No Gradio event
+                        # sends recognized text back to a speech endpoint or creates cached audio.
+                        with gr.Column(min_width=0, elem_id="read-ocr"):
+                            mode2_ocr_output = gr.Textbox(
+                                label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
+                                interactive=False,
+                                lines=4, placeholder=" ", elem_classes="empty-status", elem_id="read-text",
+                            )
+                            if voice_controls:
+                                gr.HTML(
+                                    html_template=(
+                                        '<button type="button" aria-pressed="false" aria-controls="read-text" '
+                                        'aria-label="\u64ad\u653e\u8fa8\u8b58\u7d50\u679c" title="\u64ad\u653e\u8fa8\u8b58\u7d50\u679c">'
+                                        '<svg viewBox="0 0 24 24" aria-hidden="true">'
+                                        '<path d="M3 9h4l5-4v14l-5-4H3z"/>'
+                                        '<path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/>'
+                                        '<path class="stop" d="M16 9h6v6h-6z"/></svg></button>'
+                                        '<p role="status" hidden></p>'
+                                    ),
+                                    js_on_load=(_ASSETS / "ocr-reader.js").read_text(encoding="utf-8").replace(
+                                        "__NOTICE__", MEDICATION_DISCLAIMER
+                                    ),
+                                    elem_id="ocr-reader", apply_default_css=False,
+                                )
                         # Keep routine status compact and the actual message mounted. This lets the
                         # client reveal missing-image guidance or a failure before moving focus.
                         with gr.Column(min_width=0, elem_id="read-status-panel"):

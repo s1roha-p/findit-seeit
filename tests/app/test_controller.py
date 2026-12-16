@@ -418,6 +418,20 @@ def test_first_ocr_runtime_order(monkeypatch, frame, platform, present, loaded, 
     assert events == (["torch", "paddle"] if preload else ["paddle"])
 
 
+def test_prepare_only_builtin_reader(monkeypatch) -> None:
+    """Preparing the local reader never sends pixels or triggers a custom OCR callback."""
+    from eval import ocr
+
+    prepare = Mock()
+    custom = Mock()
+    monkeypatch.setattr(ocr, "prepare_cached_ocr", prepare)
+    AppController(ocr_fn=custom).prepare_mode2_ocr()
+    custom.assert_not_called()
+    prepare.assert_not_called()
+    AppController(ocr_device="auto").prepare_mode2_ocr()
+    prepare.assert_called_once_with("auto")
+
+
 def test_enhance_mode2_skips_ocr_and_preserves_source(frame: np.ndarray) -> None:
     """Return a Mode 2 image and disclaimer with no OCR call when disabled."""
     ocr = Mock()
