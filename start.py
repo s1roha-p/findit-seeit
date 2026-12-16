@@ -534,7 +534,8 @@ def launch(python: str, app_args: list[str], call=None) -> int:
     """Run ``python -m findsee.app <app_args>`` in the project folder; return its exit code (130 on Ctrl+C)."""
     call = call or subprocess.call  # resolved at call time (tests replace it)
     cmd = [python, "-m", "findsee.app"] + list(app_args)
-    print(f"[start] {show(cmd)}", flush=True)
+    # Give immediate feedback during imports without exposing the interpreter path or forwarded arguments.
+    print("[start] Starting FindSee...", flush=True)
     try:
         return call(cmd, cwd=str(ROOT), env=app_environment())
     except KeyboardInterrupt:  # Ctrl+C stops the app; exit like a shell would

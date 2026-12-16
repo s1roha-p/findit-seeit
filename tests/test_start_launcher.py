@@ -296,7 +296,7 @@ def test_setup_command_does_not_launch(isolated, monkeypatch):
     assert all("findsee.app" not in cmd for cmd, _ in isolated)
 
 
-def test_current_record_launches_directly(tmp_path, monkeypatch):
+def test_current_record_launches_directly(tmp_path, monkeypatch, capsys):
     """With a current record the app starts at once with the recorded interpreter, no setup."""
     python = tmp_path / "python.exe"
     python.write_bytes(b"")
@@ -307,6 +307,8 @@ def test_current_record_launches_directly(tmp_path, monkeypatch):
     monkeypatch.setattr(start.subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
     assert start.main(["--port", "8860"]) == 0
     assert calls == [[str(python), "-m", "findsee.app", "--port", "8860"]]
+    # The command still reaches the subprocess, but a shared terminal reveals no path or arguments.
+    assert capsys.readouterr().out == "[start] Starting FindSee...\n"
 
 
 def test_failed_step_stops_with_exit_2(isolated, monkeypatch, capsys):
