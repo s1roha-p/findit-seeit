@@ -21,7 +21,7 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
     # zh-TW only, without the "/ English" halves (Gemini zh-TW review 5.3): each category choice
     # shows and returns the canonical item name, the same value the registry already stored.
     categories = list(TARGET_ITEMS)
-    with gr.Accordion("\u6211\u7684\u7269\u54c1", open=False):
+    with gr.Accordion("\u6211\u7684\u7269\u54c1", open=False, elem_id="personal-panel"):
         # Same noun as the upload slot labels below; reference photos never become sightings.
         gr.Markdown("\u5148\u767b\u8a18\u7269\u54c1\uff0c\u518d\u4e0a\u50b3\u5834\u666f\u7167\u7247\u4e26\u5132\u5b58\u3002\u53c3\u8003\u7167\u7247\u4e0d\u7b97\u627e\u6771\u897f\u7684\u7d00\u9304\u3002")
         with gr.Row():
@@ -60,7 +60,7 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
         except sqlite3.IntegrityError as exc:
             raise gr.Error("\u9019\u500b\u540d\u7a31\u5df2\u7d93\u7528\u904e\u4e86\uff0c\u8acb\u63db\u4e00\u500b\u540d\u7a31\u3002") from exc
         except sqlite3.Error as exc:
-            _LOGGER.exception("Personal item registration database failure")
+            _LOGGER.error("Personal item registration failed (%s)", type(exc).__name__)
             raise gr.Error("\u767b\u8a18\u5931\u6557\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002") from exc
         except (ValueError, TypeError, cv2.error) as exc:
             raise gr.Error("\u8acb\u8f38\u5165\u7269\u54c1\u540d\u7a31\u3001\u9078\u64c7\u985e\u5225\uff0c\u4e26\u4e0a\u50b3\u81f3\u5c11 1 \u5f35\u8fd1\u7167\u3002") from exc
@@ -74,7 +74,7 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
         try:
             registry.delete(value)
         except sqlite3.Error as exc:
-            _LOGGER.exception("Personal item deletion database failure")
+            _LOGGER.error("Personal item deletion failed (%s)", type(exc).__name__)
             raise gr.Error("\u522a\u9664\u5931\u6557\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002") from exc
         return picker(), "\u5df2\u522a\u9664\u767b\u8a18\u3002", [], False  # Status ends with a full stop like other status lines
 
@@ -88,7 +88,7 @@ def build_personal_panel(demo: gr.Blocks, backend: LocalBackend) -> None:
         except ValueError as exc:
             raise gr.Error("\u8acb\u91cd\u65b0\u6574\u7406\u6e05\u55ae\u3002") from exc
         except sqlite3.Error as exc:
-            _LOGGER.exception("Personal item search database failure")
+            _LOGGER.error("Personal item search failed (%s)", type(exc).__name__)
             raise gr.Error("\u6bd4\u5c0d\u5931\u6557\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66\u3002") from exc
         previews = []
         for match in candidates:

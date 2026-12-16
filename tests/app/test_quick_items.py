@@ -305,8 +305,9 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert enhance.parent is ocr.parent  # One row of two buttons.
     assert all(preset_column not in _ancestors(control) for control in tuning)
     # Both action events scroll to their result.
-    for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
-        assert all(event.scroll_to_output for event in _fn(demo, name))
+    # Gradio would scroll both listeners to the image. OCR uses a dedicated completion callback.
+    assert all(event.scroll_to_output for event in _fn(demo, "_on_enhance_mode2"))
+    assert all(not event.scroll_to_output for event in _fn(demo, "_on_ocr_mode2"))
     # The tuning column starts hidden; the gear flips it open and closed without touching control values.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
     assert tuning_column.visible is False
@@ -369,10 +370,14 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     source = next(b for b in blocks if isinstance(b, gr.Image) and b.label == "\u539f\u59cb\u5f71\u50cf")
     assert result not in _ancestors(source)
     assert result.parent is next(a for a in _ancestors(source) if isinstance(a, gr.Row))
-    # The first output of both action events is the top of the result block (scroll target).
+    # Preserve both server response contracts. The client scrolls OCR directly to text, then falls back
+    # to status on failures. It has no input to pass on to any speech or logging service.
     for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
         for event in _fn(demo, name):
-            assert event.scroll_to_output and event.outputs[0] is enhanced
+            assert event.outputs == [enhanced, ocr_text, status]
+    jump = next(event for event in demo.fns.values() if event.js and "#read-text" in event.js)
+    assert "#read-status" in jump.js and not jump.inputs and not jump.outputs
+    assert jump.trigger_after in {event._id for event in _fn(demo, "_on_ocr_mode2")}
 
 
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:

@@ -119,7 +119,8 @@ def test_cli_passes_host_port_and_share_to_gradio(
     # Only the demo backend allows the share case in this argument matrix.
     assert app_main.main(["--mode1", "demo", *argv]) == 0
     # css: the responsive PC/phone rules are passed at launch (Gradio 6 takes page CSS there).
-    launch.assert_called_once_with(server_name=host, server_port=port, share=share, css=app_main.RESPONSIVE_CSS)
+    launch.assert_called_once_with(server_name=host, server_port=port, share=share, css=app_main.RESPONSIVE_CSS,
+                                   footer_links=[], run_history=False)
 
 
 def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

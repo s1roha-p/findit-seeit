@@ -107,12 +107,30 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return options
 
 
+def _ui_assets(root: Path) -> list[Path]:
+    """List required UI inputs and any additional templates relative to findsee/app."""
+    # Keep mandatory names even if absent so a missing source fails before PyInstaller runs.
+    required = {"header.html", "header.js", "still-life.html", "findsee.css"}
+    # Collect only visible direct UI files, in stable order for reproducible spec generation.
+    directory = root / "src" / "findsee" / "app" / "assets"
+    # Reject redirected directories before enumerating their contents.
+    if directory.resolve() != directory:
+        raise ValueError(f"Untrusted FindSee asset directory: {directory}")
+    names = {
+        item.name for item in directory.iterdir()
+        if not item.name.startswith(".") and item.suffix in {".html", ".css", ".js"} and not item.is_symlink()
+        and item.is_file()
+    }
+    # Preserve the assets subdirectory alongside the existing viewer script.
+    return [Path("assets") / name for name in sorted(required | names)]
+
+
 def render_spec(root: Path, app_name: str = APP_NAME) -> str:
     """Render a PyInstaller 6 one-folder ``.spec`` file for FindSee.
 
     PyInstaller has no CLI flag for ``module_collection_mode``, which Gradio requires so its
     runtime component introspection can read ``.py`` source files on disk. Generating an explicit
-    ``.spec`` file also guarantees ``src/findsee/app/viewer.js`` is bundled even when ``findsee``
+    ``.spec`` file also guarantees the viewer and UI assets are bundled even when ``findsee``
     is imported from ``pathex`` rather than installed into ``site-packages``.
 
     Args:
@@ -123,7 +141,7 @@ def render_spec(root: Path, app_name: str = APP_NAME) -> str:
         Pure 7-bit ASCII Python source text for the PyInstaller ``.spec`` file.
 
     Raises:
-        FileNotFoundError: if ``ci/launch_demo.py`` or ``src/findsee/app/viewer.js`` is missing.
+        FileNotFoundError: if the launcher, viewer or required UI files are missing.
     """
     # Resolve the entry script, package source tree, and viewer.js asset explicitly.
     entry_script: Path = (root / "ci" / "launch_demo.py").resolve()
@@ -141,7 +159,14 @@ def render_spec(root: Path, app_name: str = APP_NAME) -> str:
     entry_literal: str = repr(str(entry_script))
     src_literal: str = repr(str(src_dir))
     repo_literal: str = repr(str(repo_dir))
-    viewer_literal: str = repr(str(viewer_js))
+    # Explicit file pairs avoid recursively shipping unrelated files from the checkout.
+    datas = [(str(viewer_js), "findsee/app")]
+    for relative in _ui_assets(repo_dir):
+        # Refuse links in the asset path before passing a local file to the freezer.
+        source = src_dir / "findsee" / "app" / relative
+        if source.resolve() != source or not source.is_file():
+            raise FileNotFoundError(f"Missing or untrusted FindSee UI asset: {source}")
+        datas.append((str(source), "findsee/app/assets"))
     app_name_literal: str = repr(app_name)
     optional_pkgs_literal: str = repr(OPTIONAL_GRADIO_DATA_PACKAGES)
 
@@ -153,8 +178,8 @@ def render_spec(root: Path, app_name: str = APP_NAME) -> str:
         "import importlib.util",
         "from PyInstaller.utils.hooks import collect_all, collect_data_files, copy_metadata",
         "",
-        "# Explicit repository data files: bundle viewer.js next to findsee/app/main.",
-        f"datas = [({viewer_literal}, 'findsee/app')]",
+        "# Preserve the relative paths used by the FindSee UI.",
+        f"datas = {ascii(datas)}",
         "# Native shared libraries collected from Gradio and its sub-packages.",
         "binaries = []",
         "# Modules loaded dynamically at runtime (lazy OCR import and app entry point).",
@@ -265,7 +290,7 @@ def verify_bundle_assets(bundle_dir: Path, executable: Path) -> None:
         executable: expected path to the frozen launcher executable inside ``bundle_dir``.
 
     Raises:
-        RuntimeError: if the executable, ``findsee/app/viewer.js``, Gradio frontend templates,
+        RuntimeError: if the executable, viewer, UI resources, Gradio frontend templates,
             or ``gradio_client/types.json`` are missing from ``bundle_dir``.
     """
     # Collect all missing requirements before raising so a single CI log shows every gap.
@@ -276,12 +301,18 @@ def verify_bundle_assets(bundle_dir: Path, executable: Path) -> None:
         missing.append(f"executable ({executable.name})")
 
     # 2. FindSee Mode 2 viewer script must sit at findsee/app/viewer.js for Path(__file__).with_name().
-    has_viewer_js: bool = any(
-        candidate.parent.name == "app" and candidate.parent.parent.name == "findsee"
+    # Locate the actual package directory regardless of PyInstaller's internal folder name.
+    app_dirs = [
+        candidate.parent
         for candidate in bundle_dir.rglob("viewer.js")
-    )
-    if not has_viewer_js:
+        if candidate.parent.name == "app" and candidate.parent.parent.name == "findsee" and candidate.is_file()
+    ]
+    if not app_dirs:
         missing.append("findsee/app/viewer.js")
+    # A same-named template elsewhere (e.g. in Gradio) cannot satisfy the app's relative lookup.
+    for relative in _ui_assets(_repo_root()):
+        if not any((directory / relative).is_file() for directory in app_dirs):
+            missing.append(f"findsee/app/{relative.as_posix()}")
 
     # 3. Gradio frontend HTML templates must be present under gradio/templates/.
     has_gradio_templates: bool = any(

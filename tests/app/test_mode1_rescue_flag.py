@@ -40,8 +40,8 @@ def test_voice_preserves_detector(detector: Mock, monkeypatch: pytest.MonkeyPatc
     assert backend.vision_model is None
 
 
-def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """No flag: voice turns on when it can run here, and the effective state is printed."""
+def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    """No flag: voice turns on when available and shares a single log record with detector settings."""
     from findsee.voice.backend import VoiceBackend
 
     builder = Mock()  # Captures the controller instead of building the UI.
@@ -49,11 +49,15 @@ def test_voice_is_default_when_available(detector: Mock, monkeypatch: pytest.Mon
     monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: None)
     assert app_main.main(["--no-launch"]) == 0
     assert isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
-    assert "Voice requested=auto effective=on" in capsys.readouterr().out
+    # Ignore third-party library messages when checking the complete startup record.
+    assert [record.message for record in caplog.records if record.name == app_main.__name__] == [
+        "Mode 1 requested=local effective=local | YOLO-World=small ranking=fused prompts=synonyms "
+        "CLIP-rescue=on | Voice requested=auto effective=on"
+    ]
 
 
-def test_default_voice_falls_back_with_reason(detector: Mock, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """No flag and no ASR model: the text-only backend starts and the reason is printed, not an error."""
+def test_default_voice_falls_back_with_reason(detector: Mock, monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    """No flag and no ASR model: the text-only backend starts and logs the reason."""
     from findsee.voice.backend import VoiceBackend
 
     builder = Mock()
@@ -61,7 +65,24 @@ def test_default_voice_falls_back_with_reason(detector: Mock, monkeypatch: pytes
     monkeypatch.setattr(app_main, "_voice_unavailable_reason", lambda: "Whisper model missing")
     assert app_main.main(["--no-launch"]) == 0
     assert not isinstance(builder.call_args.kwargs["controller"].backend, VoiceBackend)
-    assert "Voice requested=auto effective=off (Whisper model missing)" in capsys.readouterr().out
+    assert "Voice requested=auto effective=off (Whisper model missing)" in caplog.text
+
+
+def test_demo_summary_skips_detector_settings(detector: Mock, caplog) -> None:
+    """Offline demo reports its own backend and voice fallback without suggesting a model loaded."""
+    assert app_main.main(["--mode1", "demo", "--no-launch"]) == 0
+    detector.assert_not_called()  # Demo stays offline even when the default local options are present.
+    assert "Mode 1 requested=demo effective=demo | Voice requested=auto effective=off (offline demo)" in caplog.messages
+
+
+def test_missing_weights_hide_paths(detector: Mock, capsys) -> None:
+    """A handled startup failure preserves the cause and offline hint without exposing a private path."""
+    detector.side_effect = FileNotFoundError("private-folder/model.pt")  # Synthetic path only.
+    with pytest.raises(SystemExit) as error:
+        app_main.main(["--no-launch"])
+    stderr = capsys.readouterr().err  # argparse reports usage errors to stderr.
+    assert error.value.code == 2 and "FileNotFoundError" in stderr and "--mode1 demo" in stderr
+    assert "private-folder" not in stderr and "Traceback" not in stderr
 
 
 def test_forced_voice_without_model_is_an_error(detector: Mock, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -96,24 +117,24 @@ def test_voice_is_local_only(detector: Mock, options: list[str]) -> None:
 
 @pytest.mark.parametrize("argv, expected", [([], True), (["--mode1-rescue", "on"], True),
                                             (["--mode1-rescue", "off"], False)])
-def test_rescue_option_reaches_detector(detector: Mock, capsys, argv: list[str], expected: bool) -> None:
-    """Default and explicit values are passed as Detector(rescue=...) and printed as the effective option."""
+def test_rescue_option_reaches_detector(detector: Mock, caplog, argv: list[str], expected: bool) -> None:
+    """Default and explicit values are passed as Detector(rescue=...) and logged as the effective option."""
     assert app_main.main(["--no-launch", *argv]) == 0
     kwargs = detector.call_args.kwargs  # Keyword arguments of the single construction.
     assert kwargs["rescue"] is expected and kwargs["download_weights"] is True
-    assert f"Mode 1 CLIP rescue {'on' if expected else 'off'}" in capsys.readouterr().out
+    assert f"CLIP-rescue={'on' if expected else 'off'}" in caplog.text
 
 
 @pytest.mark.parametrize("argv, fused", [
     ([], True), (["--mode1-ranking", "standard"], False),
     (["--mode1-rescue", "off"], False), (["--mode1-ranking", "fused"], True),
 ])
-def test_local_ranking_default_and_overrides(detector: Mock, capsys, argv: list[str], fused: bool) -> None:
+def test_local_ranking_default_and_overrides(detector: Mock, caplog, argv: list[str], fused: bool) -> None:
     """Keep the temporary Small Fused default reversible and preserve detector-only commands."""
     assert app_main.main(["--no-launch", *argv]) == 0
     options = detector.call_args.kwargs
     assert options["medium"] is False and options["fused"] is fused
-    assert f"Mode 1 ranking {'fused' if fused else 'standard'}" in capsys.readouterr().out
+    assert f"ranking={'fused' if fused else 'standard'}" in caplog.text
 
 
 def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,11 +155,11 @@ def test_detector_rescue_true_builds_clip_rescue(monkeypatch: pytest.MonkeyPatch
     ([], True), (["--mode1-prompts", "synonyms"], True), (["--mode1-prompts", "single"], False),
     (["--mode1-rescue", "off"], False), (["--mode1-ranking", "standard"], False),
 ])
-def test_prompt_option_reaches_detector(detector: Mock, capsys, argv: list[str], synonyms: bool) -> None:
+def test_prompt_option_reaches_detector(detector: Mock, caplog, argv: list[str], synonyms: bool) -> None:
     """Synonyms are the fused default, single prompts remain available, and standard ranking never uses them."""
     assert app_main.main(["--no-launch", *argv]) == 0
     assert detector.call_args.kwargs["synonyms"] is synonyms
-    assert f"Mode 1 prompts {'synonyms' if synonyms else 'single'}" in capsys.readouterr().out
+    assert f"prompts={'synonyms' if synonyms else 'single'}" in caplog.text
 
 
 def test_synonym_prompts_require_fused_ranking(detector: Mock) -> None:

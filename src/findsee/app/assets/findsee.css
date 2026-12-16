@@ -1,0 +1,590 @@
+/* Both tasks use the same paper, dark ink, and leaf-green controls. Explicit widget
+   colors keep Gradio's automatic system theme from mixing dark fields and light panels. */
+gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#findsee-tabs) {
+    color-scheme: light;
+    background: #f8faf7 !important;
+}
+.gradio-container:has(#findsee-tabs) {
+    --ink: #153f37;
+    --leaf: #116755;
+    --line: #cdded6;
+    --muted: #405f56;
+    --note: 18px;
+    --action: 20px;
+    --font: "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+    --body-text-size: var(--note);
+    --body-text-color: var(--ink);
+    --body-text-color-subdued: var(--muted);
+    --block-label-text-color: var(--ink);
+    --block-label-text-size: var(--note);
+    --block-label-background-fill: #fff;
+    --block-info-text-color: var(--muted);
+    --block-info-text-size: var(--note);
+    --input-text-size: var(--note);
+    --input-text-color: var(--ink);
+    --input-placeholder-color: #596f68;
+    --input-background-fill: #fff;
+    --input-border-color: #86a89c;
+    --input-border-color-focus: var(--leaf);
+    --input-radius: 10px;
+    --border-color-primary: var(--line);
+    --border-color-accent: var(--leaf);
+    --background-fill-primary: #fff;
+    --background-fill-secondary: #edf5f0;
+    --block-background-fill: #fff;
+    --block-border-color: var(--line);
+    --block-radius: 14px;
+    --block-title-text-color: var(--ink);
+    --color-accent: var(--leaf);
+    --color-accent-soft: #e3f3eb;
+    --link-text-color: var(--leaf);
+    --checkbox-background-color: #fff;
+    --checkbox-background-color-selected: var(--leaf);
+    --checkbox-border-color-selected: var(--leaf);
+    --checkbox-label-background-fill: #fff;
+    --checkbox-label-background-fill-selected: #e5f4ec;
+    --checkbox-label-text-color: var(--ink);
+    --checkbox-label-text-size: var(--note);
+    --checkbox-label-background-fill-hover: #f2f9f4;
+    --button-secondary-background-fill: #edf5f0;
+    --button-secondary-text-color: var(--leaf);
+    --button-secondary-border-color: #a4c2b6;
+    --button-primary-background-fill: var(--leaf);
+    --button-primary-text-color: white;
+    --button-primary-border-color: var(--leaf);
+    --neutral-500: #587169;
+    --checkbox-label-text-color-selected: var(--leaf);
+    --button-large-text-size: var(--action);
+    --button-small-text-size: var(--note);
+    --shadow-drop: 0 5px 14px #2445350d;
+    --search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.3' cy='10.3' r='7.3'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E");
+    --zoom-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.3' cy='10.3' r='7.3'/%3E%3Cpath d='m16 16 5 5M7 10.3h6.6m-3.3-3.3v6.6'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    width: 100% !important;
+    max-width: 1200px !important;
+    margin: 0 auto;
+    padding: 0 40px 60px !important;
+    color: var(--ink);
+    font-family: var(--font);
+}
+.gradio-container.large-print:has(#findsee-tabs) { --note: 23px; --action: 25px; }
+.gradio-container .main:has(#findsee-tabs) { padding: 0; }
+.gradio-container main:has(#findsee-tabs) > .column { gap: 0; }
+.gradio-container :is(button, a, input, textarea, [tabindex]):focus-visible {
+    outline: 3px solid #a4530a !important;
+    outline-offset: 2px;
+}
+#findsee-tabs :is(textarea, input:not([type=radio],[type=checkbox])) {
+    font-size: var(--note);
+    color: var(--ink);
+    opacity: 1;
+}
+#findsee-tabs :is(.prose p, .prose li, [data-testid=block-info], [data-testid=block-label]) {
+    font-size: var(--note);
+    line-height: 1.55;
+    color: var(--ink);
+}
+#findsee-tabs .form { box-shadow: none; }
+#findsee-tabs :is(.hide-container, .html-container), #findsee-header, #findsee-header .html-container {
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+}
+#findsee-tabs :where(button.lg, button.sm):not(.stop), .masthead button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--leaf);
+    background: white;
+    border: 1.5px solid #82aa9d;
+    box-shadow: none;
+    border-radius: 14px;
+    min-height: 50px;
+    padding: 10px 18px;
+    font: 700 var(--action)/1.35 var(--font);
+    cursor: pointer;
+}
+#findsee-tabs button.lg.primary { background: var(--leaf); border-color: var(--leaf); color: white; }
+#findsee-tabs :where(button.lg, button.sm).secondary:hover, .masthead button:hover { background: #eef8f1; border-color: var(--leaf); }
+#findsee-tabs button.lg.primary:hover { background: #084e40; }
+#findsee-tabs button.stop { min-height: 50px; font-size: var(--action); }
+
+/* One header, two destinations. The native tablist stays keyboard accessible. */
+.masthead, .wordmark, .reading-controls, .guide-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.masthead { min-height: 108px; }
+.wordmark {
+    gap: 10px;
+    color: #104f43;
+    font: 750 33px/1 system-ui, sans-serif;
+    letter-spacing: -1.5px;
+}
+.masthead button { font-size: var(--note); border: 1px solid #b5cec4; border-radius: 100px; min-height: 48px; }
+.masthead button[aria-pressed=true] { color: #fff; background: var(--leaf); border-color: var(--leaf); }
+.masthead button svg {
+    width: 1.32em;
+    height: 1.32em;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    fill: none;
+}
+#findsee-tabs { position: relative; gap: 0; }
+#findsee-tabs > .tab-wrapper {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    top: -54px;
+    left: 48%;
+    transform: translate(-50%, -50%);
+    border: none;
+    overflow: visible;
+    z-index: 1;
+    width: max-content;
+}
+#findsee-tabs [role=tablist]::after { display: none; }
+#findsee-tabs [role=tablist] {
+    background: #e6eeea;
+    padding: 5px;
+    border: 1px solid #dbe7e0;
+    border-radius: 100px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow: visible;
+}
+#findsee-tabs [role=tab] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font: 700 var(--action)/1.4 var(--font);
+    color: #35574f;
+    padding: 12px 28px;
+    min-height: 52px;
+    margin: 0;
+    flex: 1 0 auto;
+    border: none;
+    background: transparent;
+    border-radius: 100px;
+}
+#findsee-tabs [role=tab]:hover { background: #d4e6dc; }
+#findsee-tabs [role=tab][aria-selected=true] { color: white; background: var(--leaf); box-shadow: 0 2px 4px #173d3030; }
+#findsee-tabs [role=tab]::before, #find-submit::before, #handoff-row button::before {
+    content: "";
+    width: 1.28em;
+    height: 1.28em;
+    background: currentColor;
+    mask: var(--search-icon) center / contain no-repeat;
+}
+#findsee-tabs [data-tab-id=mode2]::before, #handoff-row button::before { mask-image: var(--zoom-icon); }
+#findsee-tabs [role=tabpanel] { padding: 0; border: 0; }
+#findsee-tabs [role=tabpanel] > .column { gap: 20px; }
+
+/* The modal scrolls within the available height, including at the larger type size. */
+.masthead dialog {
+    margin: auto;
+    width: min(600px, 94vw);
+    max-height: 88dvh;
+    padding: 28px;
+    background: white;
+    border: 0;
+    border-radius: 24px;
+    color: var(--ink);
+    font: 500 var(--note)/1.65 var(--font);
+    box-shadow: 0 18px 75px #102a2366;
+}
+.masthead dialog::backdrop { background: #102d27a8; }
+.masthead [data-close] { padding: 0; width: 48px; }
+.masthead h2 { font-size: 1.5em; font-weight: 750; }
+.masthead h3 { margin-top: 18px; color: var(--leaf); font-weight: 750; font-size: 1.2em; }
+.masthead ol { list-style: decimal outside; padding-left: 1.5em; }
+.masthead li { margin-top: 6px; }
+.masthead dialog p { margin-top: 18px; padding: 12px 16px; border-radius: 12px; background: #eaf5ef; }
+
+/* The search stays first in reading order. The illustration never captures input. */
+#find-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    background: linear-gradient(112deg, #e0f3e9, #ecf7eb);
+    border-radius: 28px;
+    padding: 32px 36px 32px 46px;
+    border: 1px solid #d0e9dc;
+}
+#find-form { gap: 16px; min-width: 0 !important; }
+#find-art { pointer-events: none; }
+#find-art svg { display: block; width: 100%; max-height: 340px; }
+#findsee-tabs h1, #findsee-tabs h2 {
+    margin: 0;
+    color: var(--ink);
+    font-weight: 750;
+    line-height: 1.3;
+}
+#findsee-tabs h1 { font-size: calc(var(--action) * 2.2); letter-spacing: .02em; }
+#findsee-tabs h2 { font-size: calc(var(--action) * 1.45); }
+#findsee-tabs :is(h1, h2) + p {
+    margin: 8px 0 0;
+    font-size: var(--note);
+    line-height: 1.6;
+    color: var(--muted);
+    text-wrap: pretty;
+}
+#find-title { margin-bottom: 7px; }
+#find-query, #find-quick { padding: 0; border: 0; box-shadow: none; background: none; overflow: visible !important; }
+#find-query textarea {
+    min-height: 64px;
+    padding: 14px 18px 14px 54px;
+    border-radius: 15px;
+    border: 2px solid #86afa0;
+    font-size: var(--action);
+    line-height: 1.55;
+    box-shadow: none;
+    background: white var(--search-icon) 17px center / 26px no-repeat;
+}
+#find-query textarea::placeholder { color: #587169; opacity: 1; }
+#mode1-quick-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); flex-wrap: nowrap; gap: 14px; }
+#mode1-quick-row > * { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+#findsee-tabs #find-submit, #find-quick .wrap-inner { min-height: 58px; }
+#find-quick .wrap:not([data-testid]) { background: transparent; border: none; padding: 0; box-shadow: none; }
+#find-quick .wrap-inner {
+    padding: 0;
+    border: 1.5px solid var(--leaf);
+    background: #fff;
+    color: var(--leaf);
+    border-radius: 14px;
+    cursor: pointer;
+}
+#find-quick .wrap-inner:hover { background: #f6fbf8; }
+#find-quick .secondary-wrap { justify-content: center; gap: 10px; padding: 0; }
+#find-quick .icon-wrap { position: static; margin: 0; height: auto; }
+/* The non-filterable list is an instant action. Its accessible name comes from
+   the Gradio label. The visible label stays put when the selection resets. */
+#find-quick input[role=combobox] { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+#find-quick .wrap-inner:focus-within, #find-query:focus-within { outline: 3px solid #a4530a; outline-offset: 2px; border-radius: 14px; }
+#find-quick .secondary-wrap::before { content: "快速查詢"; font: 700 var(--action)/1.4 var(--font); }
+#find-quick .dropdown-arrow { width: 24px; height: 24px; color: var(--leaf); }
+.gradio-container [role=option] { font-size: var(--note); min-height: 48px; padding: 10px 16px; }
+
+/* Give available results priority and keep unpopulated placeholders out of the tab order. */
+#find-results:not(:has(textarea:not(:placeholder-shown), #find-image img)),
+#find-results:not(:has(#find-image img)) :is(#find-image, #handoff-row, #history-row, #history-hint),
+#findsee-tabs .empty-status:has(textarea:placeholder-shown),
+#findsee-tabs .form:has(.empty-status):not(:has(textarea:not(:placeholder-shown), input)),
+#find-reply:has(.empty) { display: none; }
+#find-results, #read-workspace, #mode2-result {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 22px;
+    border-radius: 22px;
+    box-shadow: var(--shadow-drop);
+}
+#findsee-tabs #find-answer textarea { font-size: var(--action); font-weight: 700; background-color: #edf8f0; }
+#find-results { scroll-margin-top: 16px; }
+#findsee-tabs #handoff-row > button { min-height: 54px; }
+#findsee-tabs #history-hint p { color: var(--muted); text-align: center; }
+
+/* The library and the small set of offline examples share a predictable icon and label layout. */
+#demo-title, #library-intro { margin-top: 10px; }
+#findsee-tabs #find-examples button {
+    justify-content: flex-start;
+    gap: 18px;
+    padding: 19px 22px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    color: var(--ink);
+    font-size: calc(var(--action) + 2px);
+    box-shadow: var(--shadow-drop);
+}
+#find-examples button::before {
+    content: "";
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: #ffeed5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ad501c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='2.5' width='14' height='19' rx='2'/%3E%3Cpath d='M5 7h14m-7 4v6m-3-3h6'/%3E%3C/svg%3E") center/62% no-repeat;
+}
+#find-examples button:nth-child(2)::before {
+    background: #e4f4e9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='14' r='4.5'/%3E%3Ccircle cx='18' cy='14' r='4.5'/%3E%3Cpath d='M10.5 14q1.5-2 3 0M1.8 12l2-6q.5-1.5 2-1m16.4 7-2-6q-.5-1.5-2-1'/%3E%3C/svg%3E") center/66% no-repeat;
+}
+#find-examples button:nth-child(3)::before {
+    background: #e7edf9 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23375c94' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='rotate(22 12 12)'%3E%3Crect x='7' y='1.8' width='10' height='20.4' rx='2.8'/%3E%3Cpath d='M10.5 6h.01m3 0h.01'/%3E%3Ccircle cx='12' cy='11' r='2'/%3E%3Cpath d='M10.5 16h.01m3 0h.01m-3 2.8h.01m3 0h.01'/%3E%3C/g%3E%3C/svg%3E") center/66% no-repeat;
+}
+#find-examples button::after {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: var(--chevron) center/contain no-repeat;
+    transform: rotate(-90deg);
+    margin-left: auto;
+}
+#find-library { gap: 14px; }
+#library-intro { align-items: center; }
+#library-intro > .column { gap: 5px; align-items: flex-end; }
+#findsee-tabs #library-intro .prose p { color: var(--muted); }
+#find-library:has(#library-intro) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#find-library > :not(.gr-accordion),
+#find-library > .gr-accordion:has(> [data-testid=accordion-content]:not([style*="display: none"])) { grid-column: 1/-1; }
+#findsee-tabs .gr-accordion {
+    padding: 0;
+    box-shadow: none;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+}
+#findsee-tabs .gr-accordion > button.label-wrap {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 68px;
+    width: 100%;
+    margin: 0;
+    padding: 14px 22px;
+    background: transparent;
+    text-align: left;
+    color: var(--ink);
+    font: 700 var(--action)/1.45 var(--font);
+}
+#findsee-tabs .gr-accordion > button.label-wrap:hover, #findsee-tabs #find-examples button:hover { background: #edf7f1; }
+#findsee-tabs .gr-accordion > button.label-wrap:focus-visible { outline-offset: -4px; }
+#findsee-tabs .gr-accordion .label-wrap span { font: inherit; color: inherit; }
+#findsee-tabs .label-wrap .icon {
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    color: transparent !important;
+    background: var(--chevron) center/contain no-repeat;
+    transform: none !important;
+}
+#findsee-tabs .gr-accordion:has(> [data-testid=accordion-content]:not([style*="display: none"])) > .label-wrap .icon {
+    transform: rotate(180deg) !important;
+}
+#findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 18px 18px; }
+#findsee-tabs .gr-accordion > button.label-wrap::before {
+    content: "";
+    width: 28px;
+    height: 28px;
+    flex: none;
+    background: var(--symbol, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7q0-2 2-2h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM10 9l5 3-5 3Z'/%3E%3C/svg%3E")) center/contain no-repeat;
+}
+#quick-editor { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h10m4 0h2M4 12h2m4 0h10M4 18h7m4 0h5M16 4v4M8 10v4m5 2v4'/%3E%3C/svg%3E"); }
+#recent-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2'/%3E%3C/svg%3E"); }
+#photo-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='3.5' width='19' height='17' rx='3'/%3E%3Cpath d='m3 17 6-6 5 5 3-3 4 4'/%3E%3Ccircle cx='15' cy='8' r='1'/%3E%3C/svg%3E"); }
+#personal-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l3 6 6 .8-4.6 4.5 1 6.5-5.4-3.2-5.4 3.2 1-6.5L3 9.8 9 9Z'/%3E%3C/svg%3E"); }
+#manage-panel { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20'/%3E%3C/svg%3E"); }
+#find-voice, #read-voice {
+    --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23125d50' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6'/%3E%3C/svg%3E");
+}
+#findsee-tabs :is(#find-voice,#read-voice) > button.label-wrap { min-height: 56px; padding-block: 10px; color: var(--leaf); }
+#findsee-tabs #find-voice { border-color: #b6d7c8; background: #ffffffc4; }
+
+/* Magnifier: keep the source, sample and controls together. Hide inactive viewer controls. */
+#read-title { margin: 12px 0 0; }
+#findsee-tabs #read-title h1 { font-size: calc(var(--action) * 1.8); }
+#medicine-note { padding: 12px 18px !important; border-radius: 14px; background: #fff0d6 !important; }
+#medicine-note .prose strong { color: #76400a; }
+#mode2-images { gap: 20px; align-items: start; }
+#read-workspace, #mode2-result, #mode2-viewer, #mode2-preset-column { min-width: 0 !important; }
+#read-source { border: 2px dashed #82aa9d; background: #f4faf6; }
+#read-source:has(img) { border: 1px solid var(--line); }
+#findsee-tabs [data-testid=upload-text] { color: var(--leaf); font-size: var(--note); font-weight: 600; }
+#findsee-tabs .source-selection button { min-width: 44px; min-height: 44px; color: var(--leaf); }
+#findsee-tabs .source-selection button svg { width: 22px; height: 22px; }
+#findsee-tabs #mode2-sample-row button { width: 100%; flex-grow: 1 !important; }
+#mode2-settings { flex-direction: column; }
+#mode2-preset-row { align-items: center; gap: 12px; }
+#mode2-preset-row .form, #mode2-preset-row fieldset { border: none; padding: 0; }
+#mode2-preset-row label {
+    display: flex;
+    min-height: 48px;
+    border-radius: 12px;
+    align-items: center;
+    padding: 9px 12px;
+    border: 1px solid #91ab9e;
+}
+#mode2-preset-row label span { font-size: var(--note); color: var(--ink); }
+#mode2-preset-row label.selected { color: var(--leaf); border: 2px solid var(--leaf); padding: 8px 11px; }
+#findsee-tabs #mode2-settings-toggle { padding: 8px 12px; min-width: max-content !important; white-space: nowrap; }
+#mode2-enhanced .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    background: #f0f6f2;
+    color: var(--muted);
+}
+#mode2-enhanced .empty .icon {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: #dcece2 var(--zoom-icon) center/55% no-repeat;
+}
+#mode2-enhanced .empty .icon svg { display: none; }
+#mode2-enhanced .empty::after { content: "增強後的影像會顯示在這裡"; font-size: var(--note); }
+#mode2-viewer:has(#mode2-enhanced .empty) .zoom-tools { display: none; }
+#mode2-viewer .zoom-tools button { color: white; background: var(--leaf); border-radius: 12px; }
+#mode2-viewer .zoom-tools output { color: var(--ink); font-size: var(--action); }
+#mode2-viewer .zoom-tools button:disabled { background: #edf5f0; color: #405f56; opacity: 1; }
+
+/* Grow the answer again after a change in type size. Without this, the inline
+   height set by Gradio for the previous font can crop the last line on a phone. */
+@supports (field-sizing: content) {
+    #findsee-tabs textarea[disabled] { field-sizing: content; height: auto !important; min-height: 2.7em; }
+}
+#findsee-tabs input[type=radio]:not(:checked) { background: white; border: 2px solid #698b7f; }
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) > [data-testid=block-label] {
+    position: static;
+    display: block;
+    padding: 8px 14px;
+    border: none;
+    width: 100%;
+    max-width: none;
+    text-align: left;
+}
+#findsee-tabs [data-testid=block-label] > span { display: none; }
+#findsee-tabs .icon-button-wrapper button { min-width: 36px; min-height: 36px; }
+#findsee-tabs .icon-button-wrapper button svg { width: 20px; height: 20px; }
+
+/* Two rows avoid collisions among the brand, help, and tabs on small laptops or in large print. */
+@media (max-width: 1100px) {
+    .masthead { min-height: 84px; }
+    #findsee-tabs > .tab-wrapper {
+        position: static;
+        transform: none;
+        width: 100%;
+        margin: 0 0 18px;
+    }
+    #findsee-tabs [role=tablist] { width: 100%; }
+    #find-hero { padding: 26px; gap: 12px; }
+    #findsee-tabs h1 { font-size: calc(var(--action) * 1.8); }
+    #read-workspace, #mode2-result { padding: 15px; }
+}
+@media (max-width: 700px), (orientation: portrait) {
+    .gradio-container:has(#findsee-tabs) { padding: 0 16px 36px !important; }
+    #findsee-tabs [role=tabpanel] > .column { gap: 16px; }
+    #find-library:has(#library-intro), #mode2-images { display: grid; grid-template-columns: minmax(0, 1fr); }
+    #findsee-tabs [role=tab] { padding: 10px 12px; min-height: 50px; gap: 7px; }
+    #findsee-tabs button.lg { min-height: 50px; }
+    #read-workspace, #mode2-result, #find-results { padding: 14px; border-radius: 18px; }
+    #mode2-enhanced { height: min(380px, 85vw) !important; }
+    #find-library > .gr-accordion > button.label-wrap { min-height: 60px; }
+    #findsee-tabs :is(.row, .column, .form, .block) { min-width: 0 !important; }
+    #findsee-tabs .row:not(#mode1-quick-row, #mode2-preset-row, #read-actions, #find-hero, #mode2-images, #find-examples) > :is(.column, .form, .block) {
+        flex-basis: 100%;
+    }
+    #library-intro > .column { align-items: stretch; }
+    #mode2-preset-row { align-items: flex-start; }
+    #findsee-tabs .zoom-tools button { min-height: 44px; }
+}
+@media (max-width: 700px) {
+    .masthead { min-height: 76px; gap: 5px; }
+    .wordmark { font-size: 25px; letter-spacing: -1px; gap: 5px; }
+    .wordmark svg { width: 36px; height: 36px; }
+    .reading-controls { gap: 7px; }
+    .masthead .reading-controls button { padding: 7px 11px; gap: 5px; min-height: 44px; font-size: 16px; }
+    .masthead dialog { padding: 20px; }
+    #findsee-tabs [role=tab] { font-size: min(var(--action), 5.45vw); }
+    #find-hero {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 22px 18px 18px;
+        border-radius: 22px;
+        position: relative;
+    }
+    #find-form { gap: 12px; }
+    #find-art { position: absolute; width: min(28%, 132px); right: 10px; top: 6px; }
+    #find-title h1 { padding: 7px 0 max(14px, 4vw); }
+    #findsee-tabs #find-title h1 { font-size: min(6.9vw, 36px); }
+    #findsee-tabs #find-title p { margin-top: 6px; }
+    #find-title { margin-bottom: 0; }
+    #find-query textarea {
+        font-size: var(--note);
+        min-height: 56px;
+        padding: 12px 12px 12px 41px;
+        background-position: 11px center;
+        background-size: 22px;
+    }
+    #mode1-quick-row { gap: 10px; }
+    #findsee-tabs #find-submit, #find-quick .wrap-inner { min-height: 54px; padding: 0 6px; gap: 6px; }
+    #find-quick .secondary-wrap { gap: 4px; }
+    #find-quick .icon-wrap { padding: 0; min-width: 12px; }
+    #find-quick .dropdown-arrow { width: 18px; }
+    #findsee-tabs #find-submit, #find-quick .secondary-wrap::before { font-size: min(var(--action), 5.55vw); }
+    #find-examples { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+    #findsee-tabs #find-examples button { padding: 10px 16px; border-radius: 16px; }
+    #find-examples button::before { width: 48px; height: 48px; border-radius: 14px; }
+    #findsee-tabs .gr-accordion > button.label-wrap { padding: 12px 14px; }
+    #findsee-tabs .gr-accordion > [data-testid=accordion-content] { padding: 0 12px 12px; }
+    #findsee-tabs #read-title h1 { font-size: calc(var(--action) * 1.45); }
+    #read-title, #demo-title { margin-top: 3px; }
+    #read-actions { gap: 10px; }
+    #findsee-tabs #read-actions button { flex-basis: auto; }
+    #mode2-preset-row { flex-wrap: wrap; }
+    #mode2-preset-row .form { flex-basis: 240px; }
+    #findsee-tabs #mode2-settings-toggle { flex-grow: 1 !important; }
+    #findsee-tabs .zoom-tools { gap: 6px; }
+}
+@media (max-width: 380px) {
+    .gradio-container:has(#findsee-tabs) { padding-inline: 10px !important; }
+    #find-hero { padding: 18px 12px 12px; }
+    .wordmark { font-size: 22px; }
+    .wordmark svg { width: 31px; }
+    .masthead .reading-controls button { padding: 6px 9px; }
+    .masthead [data-guide] svg, #find-submit::before { display: none; }
+    #findsee-tabs [role=tab] { padding-inline: 7px; }
+    #find-query textarea { background-image: none; padding-left: 12px; }
+}
+
+/* Anchor both actions to the lower right of the magnifier. Leave space for
+   the last control and for the phone's gesture area even at large print. */
+#findsee-tabs [role=tabpanel]:has(#read-actions) {
+    padding-bottom: calc(116px + env(safe-area-inset-bottom));
+}
+#findsee-tabs #read-actions {
+    position: fixed;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    right: max(24px, calc(50% - 560px));
+    width: min(550px, calc(100% - 48px));
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    gap: 12px;
+    background: white;
+    border: 1px solid #bdd7cb;
+    border-radius: 22px;
+    padding: 10px;
+    box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
+}
+#findsee-tabs #read-actions button { min-width: 0; padding: 12px 6px; min-height: 56px; }
+#findsee-tabs :is(#read-text, #read-status) { scroll-margin-block: 22px 130px; }
+#findsee-tabs #read-text textarea { font-size: var(--action); line-height: 1.65; }
+#findsee-tabs #find-quick .icon-wrap { display: flex; align-items: center; justify-content: center; transform: none; }
+#findsee-tabs #find-quick .dropdown-arrow { position: static; transform: none; }
+html:has(#read-actions) { scroll-padding-bottom: 110px; }
+@media (max-width: 700px) {
+    #findsee-tabs #read-actions {
+        right: 10px;
+        width: calc(100% - 20px);
+        bottom: max(10px, env(safe-area-inset-bottom));
+        gap: 8px;
+        padding: 8px;
+        border-radius: 18px;
+    }
+    #findsee-tabs #read-actions button { font-size: min(var(--action), 5.2vw); padding-inline: 2px; }
+}
+
+/* Gradio gives the image a fixed height. Reserve the caption's real height
+   so the camera picker, bottom pixels, and fullscreen controls remain reachable. */
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+#findsee-tabs :is(#find-image, #read-source, #mode2-enhanced) > :is(.image-container,.empty) { min-height: 0; }
