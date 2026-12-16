@@ -118,8 +118,9 @@ def test_cli_passes_host_port_and_share_to_gradio(
     monkeypatch.setattr(gr.Blocks, "launch", launch)
     # Only the demo backend allows the share case in this argument matrix.
     assert app_main.main(["--mode1", "demo", *argv]) == 0
-    # css: the responsive PC/phone rules are passed at launch (Gradio 6 takes page CSS there).
-    launch.assert_called_once_with(server_name=host, server_port=port, share=share, css=app_main.RESPONSIVE_CSS,
+    # Preserve native container queries. Gradio's selector scoping otherwise drops the phone preview.
+    assert "@container findsee" in app_main.PAGE_HEAD and app_main.RESPONSIVE_CSS in app_main.PAGE_HEAD
+    launch.assert_called_once_with(server_name=host, server_port=port, share=share, head=app_main.PAGE_HEAD,
                                    footer_links=[], run_history=False)
 
 
@@ -137,7 +138,8 @@ def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path
 
     def check_launch(demo: gr.Blocks, **kwargs: object) -> None:
         """Follow the real sample callback through Gradio postprocessing and download."""
-        sample = next(fn for fn in demo.fns.values() if fn.fn.__name__ == "_on_load_sample")
+        # Client-only focus and playback handlers intentionally have no Python callable.
+        sample = next(fn for fn in demo.fns.values() if getattr(fn.fn, "__name__", None) == "_on_load_sample")
         result = asyncio.run(demo.process_api(sample, inputs=[]))
         file_data = result["data"][0]
         image_path = Path(file_data["path"])

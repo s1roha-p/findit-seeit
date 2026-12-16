@@ -309,9 +309,9 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert enhance.parent is ocr.parent  # One row of two buttons.
     assert all(preset_column not in _ancestors(control) for control in tuning)
     # Both action events scroll to their result.
-    # Gradio would scroll both listeners to the image. OCR uses a dedicated completion callback.
-    assert all(event.scroll_to_output for event in _fn(demo, "_on_enhance_mode2"))
-    assert all(not event.scroll_to_output for event in _fn(demo, "_on_ocr_mode2"))
+    # Navigation starts before inference. Do not also jump to Gradio's first output at completion.
+    for action in ("_on_enhance_mode2", "_on_ocr_mode2"):
+        assert all(not event.scroll_to_output and "scrollIntoView" in event.js for event in _fn(demo, action))
     # The tuning column starts hidden; the gear flips it open and closed without touching control values.
     tuning_column = next(b for b in blocks if getattr(b, "elem_id", None) == "mode2-tuning")
     assert tuning_column.visible is False
@@ -341,6 +341,13 @@ def test_voice_transcript_label_is_distinct_from_ocr(isolated_data: Path) -> Non
     demo = app_main.build_app(controller=AppController(backend=backend))
     labels = [getattr(block, "label", None) for block in demo.blocks.values()]
     assert "\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09" in labels
+    # Autoplay is now a page preference. The compact player must see only the Mode 1 answer audio.
+    answer = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "find-reply")
+    assert answer.autoplay is False
+    player = next(e for e in demo.fns.values() if e.js and "new Audio(" in e.js)
+    assert player.inputs == [answer] and not player.outputs and player.api_visibility == "private"
+    header = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "findsee-header")
+    assert 'id="auto-answer"' in header.html_template and 'value="phone"' in header.html_template
     assert "\u8fa8\u8b58\u6587\u5b57" not in labels
     ocr = [b for b in demo.blocks.values() if isinstance(b, gr.Button) and b.value == "\u8fa8\u8b58\u6587\u5b57 (OCR)"]
     assert len(ocr) == 1
@@ -379,9 +386,11 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     for name in ("_on_enhance_mode2", "_on_ocr_mode2"):
         for event in _fn(demo, name):
             assert event.outputs == [enhanced, ocr_text, status]
-    jump = next(event for event in demo.fns.values() if event.js and "#read-text" in event.js)
-    assert "#read-status" in jump.js and not jump.inputs and not jump.outputs
-    assert jump.trigger_after in {event._id for event in _fn(demo, "_on_ocr_mode2")}
+    jumps = [event for event in demo.fns.values() if event.js and "#read-text" in event.js]
+    assert all("#read-status" in jump.js and not jump.inputs and not jump.outputs for jump in jumps)
+    assert {jump.trigger_after for jump in jumps} == {
+        event._id for name in ("_on_ocr_mode2", "_on_enhance_mode2") for event in _fn(demo, name)
+    }
 
 
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:

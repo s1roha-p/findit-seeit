@@ -1,10 +1,19 @@
 () => {
-    // Wait for the Gradio value and the empty-state CSS to settle. The server may
-    // have returned a status alone. Never send the recognized text to speech.
+    // Clear the busy state on success and on failure. No OCR data enters this handler.
+    const result = document.querySelector("#mode2-result");
+    const actions = document.querySelector("#read-actions");
+    if (!result || !actions) return [];
+    const task = result.dataset.pending;
+    delete result.dataset.pending;
+    actions.inert = false;
     requestAnimationFrame(() => requestAnimationFrame(() => {
-        const result = document.querySelector("#read-text");
-        const target = result?.getClientRects().length ? result : document.querySelector("#read-status");
-        // Someone who left the tab during recognition should stay where they are.
+        // Stay in the active tab if the user switched away while the CPU was busy.
+        if (!result.getClientRects().length) return;
+        const text = result.querySelector("#read-text");
+        const image = result.querySelector("#mode2-enhanced");
+        const status = result.querySelector("#read-status");
+        const target = task === "ocr" && text.getClientRects().length ? text :
+            task === "image" && image.querySelector("img") ? image : status;
         if (!target?.getClientRects().length) return;
         target.setAttribute("tabindex", "-1");
         target.focus({preventScroll: true});

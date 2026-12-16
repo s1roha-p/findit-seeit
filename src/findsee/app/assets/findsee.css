@@ -117,7 +117,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
 }
 .masthead { min-height: 108px; }
 .wordmark {
@@ -142,7 +142,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     margin: 0;
     padding: 0;
     top: -54px;
-    left: 48%;
+    left: 43%;
     transform: translate(-50%, -50%);
     border: none;
     overflow: visible;
@@ -191,7 +191,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 /* The modal scrolls within the available height, including at the larger type size. */
 .masthead dialog {
     margin: auto;
-    width: min(600px, 94vw);
+    width: min(600px, 94cqw);
     max-height: 88dvh;
     padding: 28px;
     background: white;
@@ -467,8 +467,78 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #findsee-tabs .icon-button-wrapper button { min-width: 36px; min-height: 36px; }
 #findsee-tabs .icon-button-wrapper button svg { width: 20px; height: 20px; }
 
+/* Global preferences belong to this browser. The phone preview fits the height of
+   a desktop screen and reflows the same controls, retaining unsaved work and focus. */
+.gradio-container:has(#findsee-tabs) {
+    container: findsee / inline-size;
+    --phone-width: clamp(356px, 46.2dvh, 460px);
+}
+.gradio-container[data-layout=phone]:has(#findsee-tabs) {
+    max-width: min(100%, var(--phone-width)) !important;
+    padding-inline: 12px !important;
+    border-inline: 1px solid var(--line);
+}
+.masthead .layout-options { display: grid; gap: 8px; margin: 18px 0; }
+.masthead .layout-options legend { margin-bottom: 10px; font-weight: bold; }
+.masthead .layout-options label, .masthead .auto-answer-option:not([hidden]) {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid #82aa9d;
+    min-height: 50px;
+}
+.masthead .layout-options label:has(:checked) { background: #e9f5ee; font-weight: bold; }
+.masthead dialog input { width: 22px; height: 22px; accent-color: var(--leaf); appearance: auto; flex: none; }
+.masthead dialog form button { width: 100%; background: var(--leaf); color: white; margin-top: 16px; }
+.masthead dialog form button:hover { background: #084e40; }
+.masthead .reading-controls button { white-space: nowrap; }
+.gradio-container.large-print .masthead { min-height: 90px; }
+.gradio-container.large-print #findsee-tabs > .tab-wrapper {
+    position: static; width: 100%; transform: none; margin-bottom: 18px;
+}
+.gradio-container.large-print #findsee-tabs [role=tablist] { width: 100%; }
+
+/* Keep the result heading and compact, local-only playback action on a single line when possible. */
+.answer-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#findsee-tabs .answer-heading h2 { font-size: var(--action); }
+.answer-heading button:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 100px;
+    border: 1px solid #86ae9f;
+    padding: 6px 12px;
+    min-height: 44px;
+    background: #eef8ef;
+    color: var(--leaf);
+    font-weight: bold;
+    font-size: var(--note);
+    cursor: pointer;
+}
+.answer-heading svg { width: 22px; height: 22px; }
+
+/* On a slow first OCR call, show the destination immediately and remove stale results. */
+#mode2-result:not([data-pending]) #read-progress,
+#mode2-result[data-pending] .form, #mode2-result[data-pending] #mode2-viewer > :not(#read-progress) { display: none; }
+#mode2-result[data-pending] #read-progress p {
+    padding: 26px 18px;
+    border-radius: 14px;
+    background: #e5f3eb;
+    color: var(--ink);
+    font-size: var(--action);
+    font-weight: 700;
+    text-align: center;
+}
+#read-actions[inert] { opacity: .65; cursor: progress; }
+#find-library .form:has(#scene-status [data-testid=status-tracker]:not(.hide)),
+#find-library #scene-status:has([data-testid=status-tracker]:not(.hide)) { display: block; }
+
 /* Two rows avoid collisions among the brand, help, and tabs on small laptops or in large print. */
-@media (max-width: 1100px) {
+@container findsee (max-width: 1050px) {
     .masthead { min-height: 84px; }
     #findsee-tabs > .tab-wrapper {
         position: static;
@@ -481,13 +551,13 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #findsee-tabs h1 { font-size: calc(var(--action) * 1.8); }
     #read-workspace, #mode2-result { padding: 15px; }
 }
-@media (max-width: 700px), (orientation: portrait) {
+@container findsee (max-width: 700px) {
     #findsee-tabs [role=tabpanel] > .column { gap: 16px; }
     #find-library:has(#library-intro), #mode2-images { display: grid; grid-template-columns: minmax(0, 1fr); }
     #findsee-tabs [role=tab] { padding: 10px 12px; min-height: 50px; gap: 7px; }
     #findsee-tabs button.lg { min-height: 50px; }
     #read-workspace, #mode2-result, #find-results { padding: 14px; border-radius: 18px; }
-    #mode2-enhanced { height: min(380px, 85vw) !important; }
+    #mode2-enhanced { height: min(380px, 85cqw) !important; }
     #find-library > .gr-accordion > button.label-wrap { min-height: 60px; }
     #findsee-tabs :is(.row, .column, .form, .block) { min-width: 0 !important; }
     #findsee-tabs .row:not(#mode1-quick-row, #mode2-preset-row, #read-actions, #find-hero, #mode2-images, #find-examples) > :is(.column, .form, .block) {
@@ -497,14 +567,17 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #mode2-preset-row { align-items: flex-start; }
     #findsee-tabs .zoom-tools button { min-height: 44px; }
 }
-@media (max-width: 700px) {
+@container findsee (max-width: 700px) {
     .masthead { min-height: 76px; gap: 5px; }
-    .wordmark { font-size: 25px; letter-spacing: -1px; gap: 5px; }
-    .wordmark svg { width: 36px; height: 36px; }
-    .reading-controls { gap: 7px; }
-    .masthead .reading-controls button { padding: 7px 11px; gap: 5px; min-height: 44px; font-size: 16px; }
+    .masthead [data-settings] span, .masthead [data-guide] svg { display: none; }
+    .masthead .reading-controls button[data-settings] { width: 44px; padding: 0; }
+    .masthead .reading-controls [data-size] svg { display: none; }
+    .wordmark { font-size: 23px; letter-spacing: -1px; gap: 5px; }
+    .wordmark svg { width: 34px; height: 36px; }
+    .reading-controls { gap: 5px; }
+    .masthead .reading-controls button { padding: 7px 9px; gap: 5px; min-height: 44px; font-size: 16px; }
     .masthead dialog { padding: 20px; }
-    #findsee-tabs [role=tab] { font-size: min(var(--action), 5.45vw); }
+    #findsee-tabs [role=tab] { font-size: min(var(--action), 5.45cqw); }
     #find-hero {
         grid-template-columns: minmax(0, 1fr);
         padding: 22px 18px 18px;
@@ -513,8 +586,8 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     }
     #find-form { gap: 12px; }
     #find-art { position: absolute; width: min(28%, 132px); right: 10px; top: 6px; }
-    #find-title h1 { padding: 7px 0 max(14px, 4vw); }
-    #findsee-tabs #find-title h1 { font-size: min(6.9vw, 36px); }
+    #find-title h1 { padding: 7px 0 max(14px, 4cqw); }
+    #findsee-tabs #find-title h1 { font-size: min(6.9cqw, 36px); }
     #findsee-tabs #find-title p { margin-top: 6px; }
     #find-title { margin-bottom: 0; }
     #find-query textarea {
@@ -529,7 +602,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #find-quick .secondary-wrap { gap: 4px; }
     #find-quick .icon-wrap { padding: 0; min-width: 12px; }
     #find-quick .dropdown-arrow { width: 18px; }
-    #findsee-tabs #find-submit, #find-quick .secondary-wrap::before { font-size: min(var(--action), 5.55vw); }
+    #findsee-tabs #find-submit, #find-quick .secondary-wrap::before { font-size: min(var(--action), 5.55cqw); }
     #find-examples { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
     #findsee-tabs #find-examples button { padding: 10px 16px; border-radius: 16px; }
     #find-examples button::before { width: 48px; height: 48px; border-radius: 14px; }
@@ -544,7 +617,11 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
     #findsee-tabs #mode2-settings-toggle { flex-grow: 1 !important; }
     #findsee-tabs .zoom-tools { gap: 6px; }
 }
-@media (max-width: 380px) {
+@container findsee (max-width: 330px) {
+    .masthead .reading-controls button { font-size: 15px; }
+    .masthead .reading-controls button[data-settings] { width: 42px; }
+    .masthead .wordmark { font-size: 20px; }
+    .masthead .wordmark svg { width: 26px; }
     #find-hero { padding: 18px 12px 12px; }
     .wordmark { font-size: 22px; }
     .wordmark svg { width: 31px; }
@@ -559,7 +636,7 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 /* Keep a separate viewport for the magnifier. Gradio places image controls
    at z-index 20 too, so content must scroll above, never through, this dock. */
 .gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
-    --dock-space: calc(112px + env(safe-area-inset-bottom));
+    --dock-space: calc(72px + 2 * var(--action) + env(safe-area-inset-bottom));
     height: calc(100dvh - var(--dock-space));
     min-height: 0 !important;
     flex: none !important;
@@ -589,16 +666,18 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #findsee-tabs #find-quick .icon-wrap { display: flex; align-items: center; justify-content: center; transform: none; }
 #findsee-tabs #find-quick .dropdown-arrow { position: static; transform: none; }
 
-@media (max-width: 700px) {
+@container findsee (max-width: 700px) {
     #findsee-tabs #read-actions {
-        right: 10px;
-        width: calc(100% - 20px);
+        left: 50%;
+        transform: translateX(-50%);
+        right: auto;
+        width: min(calc(100cqw + 8px), 100vw - 16px);
         bottom: max(10px, env(safe-area-inset-bottom));
         gap: 8px;
         padding: 8px;
         border-radius: 18px;
     }
-    #findsee-tabs #read-actions button { font-size: min(var(--action), 5.2vw); padding-inline: 2px; }
+    #findsee-tabs #read-actions button { font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px; }
 }
 
 /* Gradio gives the image a fixed height. Reserve the caption's real height
@@ -672,10 +751,32 @@ gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#f
 #camera-preview .camera-stage video { max-height: 22dvh; border-radius: 12px; background: #102e29; }
 #camera-preview .camera-detail h3 { color: var(--ink); font-weight: 700; font-size: var(--action); margin-top: 8px; }
 #camera-preview .camera-legend { line-height: 1.65; white-space: pre-line; }
-@media (max-width: 700px), (orientation: portrait) {
+@container findsee (max-width: 700px) {
     #camera-preview .camera { padding: 16px; }
     #camera-preview .camera-stage { grid-template-columns: minmax(0,1fr); }
     #camera-preview .camera-detail figure { width: 38%; float: right; margin-left: 6px; }
     #camera-preview .camera-detail figcaption { font-size: 16px; }
     #camera-preview .camera-actions, #camera-preview .camera-actions button { flex: 1 1 auto; }
+}
+
+/* An upright tablet keeps the single-column default. The global desktop option
+   can opt out on a wide tablet. Narrow screens always keep the safe touch layout. */
+@media (max-width: 700px), (orientation: portrait) {
+    .gradio-container:not([data-layout=desktop]) :is(#mode2-images, #find-library) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@container findsee (max-width: 700px) {
+    .large-print #findsee-tabs [role=tab] { font-size: 22px; padding-inline: 6px; }
+    .large-print #findsee-tabs [role=tab]::before, .large-print #find-submit::before { display: none; }
+    .large-print #findsee-tabs #find-submit, .large-print #find-quick .secondary-wrap::before { font-size: 22px; }
+    .large-print #findsee-tabs #read-actions button { font-size: 22px; white-space: normal; align-self: stretch; }
+    .large-print #findsee-tabs #find-title h1 { font-size: 29px; }
+    .large-print #find-art { display: none; }
+}
+@container findsee (max-width: 330px) {
+    #findsee-tabs #find-quick .icon-wrap { width: 14px; }
+    #find-quick .secondary-wrap::before { white-space: nowrap; }
+    .large-print #findsee-tabs #find-submit, .large-print #find-quick .secondary-wrap::before { font-size: 20px; }
 }

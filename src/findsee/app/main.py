@@ -82,7 +82,10 @@ _DENOISE_LABELS = {
 
 # Local assets are packaged with the demo so the reading controls and layout also work offline.
 _ASSETS = Path(__file__).with_name("assets")
-RESPONSIVE_CSS: str = (_ASSETS / "findsee.css").read_text(encoding="utf-8")  # Passed at launch in Gradio 6.
+RESPONSIVE_CSS: str = (_ASSETS / "findsee.css").read_text(encoding="utf-8")
+# Gradio 6's automatic CSS scoping drops @container rules. A static stylesheet in the document
+# head keeps native container queries intact, including the PC's simulated phone layout.
+PAGE_HEAD = f"<style id='findsee-style'>{RESPONSIVE_CSS}</style>"
 
 
 # Default CLI host and port values for launching the Gradio HTTP server.
@@ -228,7 +231,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         with gr.Row(elem_id="mode1-question-row"):
                             mode1_question = gr.Textbox(
                                 label="\u8acb\u8f38\u5165\u8981\u627e\u7684\u7269\u54c1\u6216\u554f\u984c", show_label=False, container=False,
-                                placeholder="\u4f8b\u5982\uff1a\u6211\u7684\u773c\u93e1\u5728\u54ea\u88e1\uff1f", min_width=280, elem_id="find-query",
+                                placeholder="\u4f8b\u5982\uff1a\u773c\u93e1\u5728\u54ea\u88e1\uff1f", min_width=280, elem_id="find-query",
                             )
 
                         # Per-session copy of the quick-search list (list[str], list order); save/reset replace it.
@@ -268,9 +271,14 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
                 # The result region stays empty until a query returns an answer or a useful error.
                 with gr.Column(elem_id="find-results"):
-                    # Mode 1 text response and boxed sighting image output.
+                    # Place a compact replay control alongside the result heading. The invisible
+                    # Gradio audio output still uses the existing local, expiring media route.
+                    if callable(synthesize_audio):
+                        gr.HTML(html_template=(_ASSETS / "play.html").read_text(encoding="utf-8"),
+                                elem_id="answer-heading", apply_default_css=False)
                     mode1_answer_box = gr.Textbox(
                         label="\u67e5\u8a62\u7d50\u679c",
+                        show_label=not callable(synthesize_audio),
                         interactive=False,
                         lines=2, placeholder=" ", elem_id="find-answer",
                     )
@@ -280,9 +288,15 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         voice_outputs = [
                             # Transcript of the recording; named apart from Mode 2's OCR button (user request 2026-12-15).
                             gr.Textbox(label="\u8a9e\u97f3\u8fa8\u8b58\u7d50\u679c\uff08\u4f60\u8aaa\u7684\u8a71\uff09", interactive=False, placeholder=" ", elem_classes="empty-status"),
-                            gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=True, interactive=False, elem_id="find-reply"),
+                            gr.Audio(label="\u64ad\u653e\u8a9e\u97f3\u56de\u7b54", autoplay=False, interactive=False,
+                                     visible="hidden", elem_id="find-reply"),
                             gr.Textbox(label="\u8a9e\u97f3\u72c0\u614b", interactive=False, placeholder=" ", elem_classes="empty-status"),
                         ]
+                        # Only Mode 1 answers reach this browser-only player. Never connect OCR or medicine text.
+                        voice_outputs[1].change(
+                            fn=None, inputs=[voice_outputs[1]], api_visibility="private",
+                            js=(_ASSETS / "play.js").read_text(encoding="utf-8"), show_progress="hidden",
+                        )
                     # Display the photo, history controls and handoff only for a matching sighting.
                     mode1_image = gr.Image(
                         elem_id="find-image",
@@ -431,7 +445,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                     )
                                     # Gear plus a short word, so elders who do not know the icon still read \u300c\u8a2d\u5b9a\u300d.
                                     mode2_settings_btn = gr.Button(
-                                        "\u2699 \u8a2d\u5b9a", size="sm", scale=0, min_width=72,
+                                        "\u2699 \u5f71\u50cf\u8a2d\u5b9a", size="sm", scale=0, min_width=72,
                                         elem_id="mode2-settings-toggle",
                                     )
                                 # The fixed action bar stays inside this tab so it disappears when leaving Mode 2.
@@ -529,6 +543,9 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # Keep the downloadable output at full resolution. Browser zoom changes
                         # only its display, independently of the pipeline's crop/zoom setting.
                         with gr.Column(elem_id="mode2-viewer"):
+                            # A real focus target exists before inference starts, even on the first request.
+                            gr.HTML(html_template='<p role="status" tabindex="-1"></p>',
+                                    elem_id="read-progress", apply_default_css=False)
                             mode2_enhanced_image = gr.Image(
                                 label="\u589e\u5f37\u5f8c\u5f71\u50cf",
                                 type="numpy",
@@ -856,6 +873,18 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
 
         query_handler = _on_voice_ask if voice_outputs else _on_ask_mode1
         query_outputs = [mode1_answer_box, mode1_image, last_answer_state, mode1_handoff_status, *voice_outputs]
+        # All query paths, including the example buttons below the results, share one landing point.
+        # Only scroll when an answer actually appears. Clearing stale output should not move the page.
+        mode1_answer_box.change(
+            fn=None, api_visibility="private", show_progress="hidden",
+            js="""() => {
+                requestAnimationFrame(() => {
+                    const answer = document.querySelector("#find-results");
+                    if (answer?.getClientRects().length) answer.scrollIntoView({block: "start"});
+                });
+                return [];
+            }""",
+        )
         mode1_ask_btn.click(
             fn=query_handler,
             inputs=[mode1_question, mode1_audio],
@@ -1033,22 +1062,17 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 api_visibility="private", trigger_mode="once", show_progress="minimal",
             )
 
-        # Keep the public output order stable. Enhancement goes to the viewer, while OCR navigates
-        # specifically to its text (or an actionable error). The client callback never receives OCR data.
-        mode2_enhance_btn.click(
-            fn=_on_enhance_mode2,
-            inputs=mode2_inputs,
-            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
-            scroll_to_output=True,
-        )
-        mode2_ocr_btn.click(
-            fn=_on_ocr_mode2,
-            inputs=mode2_inputs,
-            outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
-        ).success(
-            fn=None, js=(_ASSETS / "show-result.js").read_text(encoding="utf-8"),
-            api_visibility="private", show_progress="hidden",
-        )
+        # Move to the pending result immediately. Finish at the viewer, OCR text or status, preserving
+        # the server output order. Nothing in these client callbacks forwards OCR or medicine text.
+        begin = (_ASSETS / "start-result.js").read_text(encoding="utf-8")
+        finish = (_ASSETS / "show-result.js").read_text(encoding="utf-8")
+        for button, task, handler in ((mode2_enhance_btn, "image", _on_enhance_mode2),
+                                      (mode2_ocr_btn, "ocr", _on_ocr_mode2)):
+            button.click(
+                fn=handler, inputs=mode2_inputs,
+                outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
+                js=begin.replace("__TASK__", task), trigger_mode="once", show_progress="hidden",
+            ).then(fn=None, js=finish, api_visibility="private", show_progress="hidden")
 
     return demo
 
@@ -1241,9 +1265,9 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
         try:
             demo = build_checked_app()
             demo.GRADIO_CACHE = cache  # Keep Blocks and the individual media components in sync.
-            # css: the responsive PC/phone rules (RESPONSIVE_CSS); Gradio 6 takes page CSS at launch.
+            # Deliver the local stylesheet as a single static head element (see PAGE_HEAD).
             # Omit Gradio's developer links and public run history from the end-user interface.
-            demo.launch(server_name=args.host, server_port=args.port, share=args.share, css=RESPONSIVE_CSS,
+            demo.launch(server_name=args.host, server_port=args.port, share=args.share, head=PAGE_HEAD,
                         footer_links=[], run_history=False)
         finally:
             # Restore the caller's environment even if construction or launch fails.
