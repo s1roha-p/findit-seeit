@@ -50,11 +50,14 @@ Later runs start straight away. Open <http://127.0.0.1:8860>. If that port is ta
   and a matching legend. It creates no search history. Keep people out of view and press **停止預覽** when done.
 - **智慧放大鏡 (Mode 2)** opens a sample with **載入示範藥袋** or accepts a picture. Choose a preset and
   press **增強影像**. On wide screens the presets sit to the left of the bottom action buttons.
+  The bottom controls stay visible, take less space as you scroll down and return to full size at the top.
   The up arrow opens the preset picker. Tap the gear beside the presets to show six adjustments
   and their explanations. **完成** closes the panel. **辨識文字 (OCR)** jumps to the result area
   immediately and shows progress, then the recognized text and status in a violet panel.
 
-**大字** enlarges the text. In **全域設定**, choose **淺色** (light, the default) or **深色** (dark).
+**大字** enlarges the text. Choose **使用說明** on desktop or the question mark on mobile for help.
+In **全域設定**, choose **淺色**
+(light, the default) or **深色** (dark). Short transitions follow your device's reduced-motion preference.
 Changing the interface theme leaves photos and their colors untouched. Choose automatic layout,
 desktop or a phone view that fits the window height. This browser remembers your choices.
 On desktop, the photo and history buttons stay in pairs. Their contents open below both buttons.

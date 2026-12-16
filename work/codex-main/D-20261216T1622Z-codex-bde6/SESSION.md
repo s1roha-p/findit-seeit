@@ -51,3 +51,36 @@ a separate headless Edge profile under session scratch, limited to the loopback 
   The upstream torch.jit.load warning remains. Paddle also reported that its optional compiler cache was absent.
 
 No physical phone, live camera, microphone, human recordings, personal files, or medication decisions were used.
+
+## Compact controls and motion
+
+The same loopback browser verified the changes after `558d597`. At 1060×725 with large print both desktop
+groups went from 76 to 58 to 76 px on scroll down and back. Initially the labels wrapped in the shorter
+desktop window. After adjusting the proportions, both groups shared one row and the settings sheet opened
+upwards from the preset side. At 390×844 and 320×700 the controls went from 72 to 58 to 72 px. Button
+centers hit their intended targets. The 320 px sheet had no horizontal overflow.
+
+The headless test browser reported reduced motion by default. With that preference, opening the guide
+and folding the search card created no animations. With motion enabled in the browser test, the card
+height passed through 109 px between 406 and 56 px. The 320 px action bar passed through 64 px. A
+short desktop page initially returned to scroll position zero after folding and reopened. Keeping a
+viewport of space below the header let the page stay folded at scroll position 144 and reopen at zero,
+verified at 1280×820 with either motion setting and at 390×844 with motion enabled.
+
+At 1280×820 the help control showed its icon and 使用說明 in both automatic and desktop layouts. PC phone
+mode and a 390×844 window showed only a 44 px question-mark button with the same accessible name. Verified
+the help dialog opened in both cases. No overlap with the tab strip or horizontal document overflow.
+
+Final checks used the same conda findsee command prefix.
+
+- Full suite with `FINDSEE_TEST_WORLD=1` passed 1780 tests and 6 subtests in 102.18 s with the same upstream
+  warning. After the short-page CSS adjustment `-m pytest -q tests/app --tb=short` passed 181 tests.
+  After the last desktop caption change `-m pytest -q tests/app/test_quick_items.py --tb=short` passed
+  28 tests. The project Ruff selection and whitespace checks passed.
+- `ci/serve_check.py --port 8874 --timeout 180 -- python -m findsee.app --port 8874` passed with 172
+  components in 40.21 s. The demo check on port 8873 with `--timeout 120` and `--mode1 demo` passed
+  with 86 components in 7.75 s. Times are local startup checks only.
+- Reviewed open HIGH items in all three ledgers. Dataset consent, evaluation allocation, held-out testing,
+  atomic video indexing and harness permissions have no change in this UI pass.
+- Closed the temporary browser and stopped the test servers. Verified the project and scratch paths,
+  checked for redirected entries and removed 411 generated files and 112 directories in this session only.

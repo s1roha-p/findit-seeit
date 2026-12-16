@@ -4,11 +4,25 @@ const card = element.closest("#find-hero");
 const toggle = element.querySelector("[data-find-toggle]");
 const label = toggle.querySelector("span");
 const heading = label.textContent;
-function fold(collapsed, focusInput = false) {
+const motion = window.matchMedia("(prefers-reduced-motion: no-preference)");
+let resize = null; // Only the latest request can own the height while a user changes direction.
+function fold(collapsed, focusInput = false, animate = true) {
+    // Read the actual height on each device, including wrapped large text and optional voice controls.
+    const smooth = animate && motion.matches && card.animate && collapsed !== card.classList.contains("folded");
+    const start = smooth ? card.getBoundingClientRect().height : 0;
+    resize?.cancel();
     card.classList.toggle("folded", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
     label.textContent = collapsed ? "重新查詢" : heading;
     toggle.title = collapsed ? "展開查詢" : "收合查詢";
+    if (smooth) {
+        // Clip only during the short transition. Restore natural sizing and open dropdowns afterwards.
+        const end = card.getBoundingClientRect().height;
+        resize = card.animate([
+            {height: start + "px", overflow: "clip", alignItems: "start"},
+            {height: end + "px", overflow: "clip", alignItems: "start"}
+        ], {duration: 190, easing: "cubic-bezier(.2,.7,.3,1)"});
+    }
     if (!collapsed && focusInput) {
         const input = card.querySelector("textarea");
         input?.focus({preventScroll: true});
@@ -39,7 +53,7 @@ function followScroll() {
 window.addEventListener("scroll", followScroll, {passive: true});
 // The request runs through Gradio as before. The view change touches no submitted values.
 card.addEventListener("find-start", () => {
-    fold(true);
+    fold(true, false, false); // Settle immediately so the pending result scrolls to its final position.
     const result = document.querySelector("#find-results");
     result.dataset.pending = "yes";
     result.scrollIntoView({block: "start", behavior: "instant"});

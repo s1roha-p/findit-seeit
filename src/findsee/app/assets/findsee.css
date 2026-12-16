@@ -185,7 +185,15 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     letter-spacing: -1.5px;
 }
 .masthead button { font-size: var(--note); border: 0; border-radius: 100px; min-height: 48px; }
-.masthead button[aria-pressed=true] { color: var(--on-solid); background: var(--solid); }
+/* Distinguish text size, help and settings by both their shape and their pale fill. */
+.masthead .reading-controls [data-size] { color: var(--green-text); background: var(--green-panel); }
+.masthead .reading-controls [data-guide] {
+    color: var(--amber-text); background: var(--amber-panel);
+}
+.masthead .reading-controls [data-guide] svg { height: 28px; width: 28px; }
+.masthead .reading-controls [data-settings] { color: var(--blue-text); background: var(--blue-panel); }
+.masthead .reading-controls button:hover { filter: brightness(.94); }
+.masthead .reading-controls button[aria-pressed=true] { color: var(--on-solid); background: var(--solid); }
 .masthead button svg {
     width: 1.32em;
     height: 1.32em;
@@ -668,8 +676,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 @container findsee (max-width: 700px) {
     .masthead { min-height: 76px; gap: 5px; }
-    .masthead [data-settings] span, .masthead [data-guide] svg { display: none; }
-    .masthead .reading-controls button[data-settings] { width: 44px; padding: 0; }
+    /* Hide just the two captions in phone layouts, including a desktop's narrow phone preview. */
+    .masthead :is([data-guide], [data-settings]) span { display: none; }
+    .masthead .reading-controls button:is([data-guide], [data-settings]) { width: 44px; padding: 0; }
     .masthead .reading-controls [data-size] svg { display: none; }
     .wordmark { font-size: 23px; letter-spacing: -1px; gap: 5px; }
     .wordmark svg { width: 34px; height: 36px; }
@@ -715,25 +724,30 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 @container findsee (max-width: 330px) {
     .masthead .reading-controls button { font-size: 15px; }
-    .masthead .reading-controls button[data-settings] { width: 42px; }
     .masthead .wordmark { font-size: 20px; }
     .masthead .wordmark svg { width: 26px; }
     #find-hero { padding: 18px 12px 12px; }
     .wordmark { font-size: 22px; }
     .wordmark svg { width: 31px; }
     .masthead .reading-controls button { padding: 6px 9px; }
-    .masthead [data-guide] svg, #find-submit::before { display: none; }
+    #find-submit::before { display: none; }
     #findsee-tabs [role=tab] { padding-inline: 7px; }
     #find-query textarea { background-image: none; padding-left: 12px; }
 }
 
-/* Anchor both actions to the lower right of the magnifier. Leave space for
-   the last control and for the phone's gesture area even at large print. */
+/* Both groups remain fixed and keep their labels while the user reads the image.
+   Compact spacing never shrinks an action below a 48 px touch target. */
+.gradio-container[data-compact-dock] {
+    --dock-inset: 5px;
+    --dock-button-height: 48px;
+    --dock-button-inset: 6px;
+    --dock-minimum: 80px;
+}
 /* Keep a separate viewport for the magnifier. Gradio places image controls
    at z-index 20 too, so content must scroll above, never through, this dock. */
 .gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
     /* Account for wrapped controls at browser zoom, including translations and large print. */
-    --dock-space: max(var(--measured-dock, 0px), 72px + 2 * var(--action) + env(safe-area-inset-bottom));
+    --dock-space: max(var(--measured-dock, 0px), var(--dock-minimum, 104px) + env(safe-area-inset-bottom));
     height: calc(100dvh - var(--dock-space));
     min-height: 0 !important;
     flex: none !important;
@@ -754,10 +768,13 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     background: var(--surface);
     border: 0;
     border-radius: 22px;
-    padding: 10px;
+    padding: var(--dock-inset, 10px) 10px;
     box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
 }
-#findsee-tabs #read-actions button { min-width: 0; padding: 12px 6px; min-height: 56px; }
+#findsee-tabs #read-actions button {
+    min-width: 0; padding: var(--dock-button-inset, 12px) 6px;
+    min-height: var(--dock-button-height, 56px); align-self: stretch;
+}
 /* The third target is a small chevron with a full-size touch area. The panel keeps the
    original preset and all settings mounted and uses the available height above this dock. */
 #findsee-tabs #tuning-arrow { align-self: stretch; min-width: 0 !important; display: flex; }
@@ -776,22 +793,32 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 /* On a wide display the presets sit immediately to the left of the action buttons. Both groups
    use the same gutter and bottom safe area. Narrow windows keep the presets in the document. */
 @container findsee (min-width: 960px) {
-    #findsee-tabs #read-actions { width: min(44cqw, 510px); }
+    #findsee-tabs #read-actions {
+        width: min(44cqw, 510px);
+        grid-template-columns: minmax(0, .81fr) minmax(0, 1.19fr) 52px;
+    }
+    #findsee-tabs #read-actions button { font-size: min(var(--action), 2.22cqw); }
+    /* Anchor both the expanded and collapsed picker to the same desktop edge. */
+    #findsee-tabs #mode2-settings {
+        --preset-right: calc(max(24px, 50% - 560px) + min(44cqw, 510px) + 12px);
+        --preset-width: calc(100cqw - min(44cqw, 510px) - 12px);
+        --preset-bottom: max(16px, env(safe-area-inset-bottom));
+    }
     #findsee-tabs #mode2-settings:not(.floating-details) {
         position: fixed;
         z-index: 49;
-        bottom: max(16px, env(safe-area-inset-bottom));
-        right: calc(max(24px, 50% - 560px) + min(44cqw, 510px) + 12px);
-        width: calc(100cqw - min(44cqw, 510px) - 12px);
+        bottom: var(--preset-bottom);
+        right: var(--preset-right);
+        width: var(--preset-width);
         min-width: 0 !important;
-        padding: 10px;
+        padding: var(--dock-inset, 10px) 10px;
         background: var(--surface);
         border-radius: 22px;
         box-shadow: 0 6px 28px #143a3433, 0 1px 4px #143a3414;
     }
     #mode2-settings:not(.floating-details) #mode2-preset-row { align-items: stretch; }
     #mode2-settings:not(.floating-details) #mode2-preset-row label {
-        flex: 1 1 auto; justify-content: center; padding-inline: 5px; min-height: 56px;
+        flex: 1 1 auto; justify-content: center; padding-inline: 5px; min-height: var(--dock-button-height, 56px);
     }
     #mode2-settings:not(.floating-details) #mode2-preset-row label span { font-size: min(var(--note), 1.88cqw); }
     /* Keep the radio group's name available to screen readers without adding a second dock line. */
@@ -800,9 +827,10 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     }
 }
 #findsee-tabs #mode2-settings.floating-details {
-    position: fixed; z-index: 49; right: max(24px, calc(50% - 560px));
-    bottom: var(--panel-bottom); max-height: calc(100dvh - var(--panel-bottom) - 14px);
-    width: min(580px, calc(100% - 48px)); min-width: 0 !important; overflow-y: auto;
+    position: fixed; z-index: 49; right: var(--preset-right, max(24px, 50% - 560px));
+    bottom: var(--preset-bottom, var(--panel-bottom));
+    max-height: calc(100dvh - var(--preset-bottom, var(--panel-bottom)) - 14px);
+    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow-y: auto;
     overscroll-behavior: contain; flex-flow: column nowrap; gap: 14px;
     background: var(--surface); border: 0; border-radius: 20px;
     padding: 0 18px 18px; box-shadow: 0 8px 44px #143a3440;
@@ -833,7 +861,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         width: min(calc(100cqw + 8px), 100vw - 16px);
         bottom: max(10px, env(safe-area-inset-bottom));
         gap: 8px;
-        padding: 8px;
+        padding: var(--dock-inset, 8px) 8px;
         border-radius: 18px;
     }
     #findsee-tabs #read-actions button { font-size: clamp(16px, 5.4cqw, var(--action)); padding-inline: 2px; }
@@ -952,6 +980,9 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
    stacking context below the floating search bar, including the demo scene and upload forms. */
 #find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }
 #findsee-tabs:has(#find-hero) { overflow-anchor: none; }
+/* On short desktop pages, folding can remove the entire scrollbar and send the browser
+   straight back to the top. Keep one viewport below the masthead until the user returns there. */
+#findsee-tabs [role=tabpanel]:has(#find-hero.folded) { min-height: calc(100dvh - 8px); }
 #find-library :is(.block, .gr-accordion), #find-results { scroll-margin-top: 84px; }
 #findsee-tabs #find-hero {
     position: sticky;
@@ -1157,3 +1188,39 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container[data-theme=dark] #find-title [data-find-toggle]::before,
 .gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
 .gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
+
+/* Use short, local transitions. Moving a whole tab would also move its fixed controls. Never
+   animate the image, the result scroll destination or a live recording's start and stop. */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes findsee-reveal {
+        from { opacity: .68; translate: 0 5px; }
+        to   { opacity: 1; translate: 0 0; }
+    }
+    @keyframes findsee-dialog {
+        from { opacity: .7; translate: 0 -6px; }
+        to   { opacity: 1; translate: 0 0; }
+    }
+    #findsee-tabs .gr-accordion > [data-testid=accordion-content],
+    #mode2-settings.floating-details, #mode2-settings.details-open #mode2-tuning {
+        animation: findsee-reveal 170ms ease-out;
+    }
+    .masthead dialog[open], #command-review[open] { animation: findsee-dialog 160ms ease-out; }
+    #findsee-tabs :is(.label-wrap .icon, #tuning-arrow svg), #find-title [data-find-toggle]::after {
+        transition: transform 180ms ease-out;
+    }
+    .masthead .reading-controls button, .masthead .layout-options label, #findsee-tabs [role=tab],
+    #findsee-tabs .gr-accordion > button.label-wrap, #mode2-preset-row label {
+        transition: background-color 150ms ease-out, color 150ms ease-out;
+    }
+    #findsee-tabs #find-hero { transition: border-radius 190ms ease-out, box-shadow 190ms ease-out; }
+    /* Both bottom groups change their spacing together. Keep touch targets and hit testing live. */
+    #findsee-tabs #read-actions, #findsee-tabs #read-actions button {
+        transition: padding-block 170ms ease-out, min-height 170ms ease-out;
+    }
+    @container findsee (min-width: 960px) {
+        #findsee-tabs #mode2-settings:not(.floating-details),
+        #mode2-settings:not(.floating-details) #mode2-preset-row label {
+            transition: padding-block 170ms ease-out, min-height 170ms ease-out, background-color 150ms ease-out;
+        }
+    }
+}

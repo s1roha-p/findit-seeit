@@ -324,6 +324,11 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert 'gear.setAttribute("aria-controls", "mode2-tuning")' in arrow.js_on_load
     assert 'gear.setAttribute("aria-label", gear.title)' in arrow.js_on_load
     assert "min-width: 960px" in app_main.RESPONSIVE_CSS and gear.min_width == 48
+    # The magnifier has its own scrolling viewport. Both groups stay fixed and retain full touch targets.
+    assert 'page.addEventListener("scroll", followScroll' in arrow.js_on_load
+    assert "page.scrollTop <= 2" in arrow.js_on_load and "page.scrollTop > 48" in arrow.js_on_load
+    assert "data-compact-dock" in arrow.js_on_load and "--dock-button-height: 48px" in app_main.RESPONSIVE_CSS
+    assert "--measured-dock" in arrow.js_on_load and "--preset-bottom" in app_main.RESPONSIVE_CSS
     assert 'classList.add("floating-details")' in arrow.js_on_load
 
     # The sample loader sits alone in its own row, above the settings row in the same tab.
@@ -416,6 +421,8 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     # Gradio field labels have z-index 40. Confine library content to its own layer below sticky search.
     assert "#find-library, #find-results, #camera-preview, #find-examples { isolation: isolate; }" in css
     assert "overflow-anchor: none" in css
+    # A short desktop document must retain scroll room after folding, or the browser immediately reopens it.
+    assert "[role=tabpanel]:has(#find-hero.folded) { min-height: calc(100dvh - 8px)" in css
     # On desktop only the contents span both columns. Closed headings retain their own half-row.
     assert "display: var(--library-panel, contents)" in css and "--library-panel: block" in css
     assert "order: calc(var(--header-order) + 1)" in css and "grid-column: 1 / -1" in css
@@ -429,6 +436,19 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert 'name="findsee-theme" value="dark"' in header.html_template
     assert '["layout", "theme"]' in header.js_on_load and "choice.defaultChecked" in header.js_on_load
     assert "[data-theme=dark]" in css and "outline: 3px solid var(--focus-ring)" in css
+    # Only phone layouts hide the help caption. Its name remains available to screen readers.
+    assert 'data-guide aria-label="\u4f7f\u7528\u8aaa\u660e"' in header.html_template
+    assert "<span>\u4f7f\u7528\u8aaa\u660e</span>" in header.html_template
+    captions = ".masthead :is([data-guide], [data-settings]) span { display: none; }"
+    assert captions in css.split("@container findsee (max-width: 700px) {", 1)[1]
+    assert "[data-guide] svg { display: none" not in css
+    for name, tint in (("size", "green"), ("guide", "amber"), ("settings", "blue")):
+        rule = css.split(f".reading-controls [data-{name}] {{", 1)[1].split("}", 1)[0]
+        assert f"background: var(--{tint}-panel)" in rule
+    # Avoid moving the result while the inference request begins or when reduced motion is enabled.
+    assert "(prefers-reduced-motion: no-preference)" in css
+    assert "motion.matches" in by_id["find-title"].js_on_load
+    assert "fold(true, false, false)" in by_id["find-title"].js_on_load
     # Automatic folding must not focus the search field and summon a phone keyboard.
     assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
     assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load

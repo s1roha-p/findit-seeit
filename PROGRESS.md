@@ -190,3 +190,9 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   controls and optional CUDA on `part-d/elder-friendly-ui` (app f0c80b9). Windows conda findsee, 1769 tests and
   6 subtests passed. E0 `20261216T161100Z_D_voice-ui`, synthetic browser input only. Team review pending.
   See `change_log/2026-12-16_14-25_part-d-elder-friendly-ui.md`.
+
+## 2026-12-16T17:08Z - Automatic GPU and responsive controls (Codex MAIN, part D)
+- (codex) Verified RTX 3060 selection and CPU fallback, fixed first-use OCR on Windows, and checked light/dark
+  themes, desktop panels, magnifier voice review, mobile help and reduced motion. Windows conda findsee,
+  1780 tests + 6 subtests passed. E0 [session](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+  Pushed to `part-d/elder-friendly-ui` for team review.

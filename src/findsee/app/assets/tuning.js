@@ -9,6 +9,19 @@ function bindTuning() {
     const arrow = element.querySelector("button");
     if (!panel || !gear || !done || !tab || !dock || !arrow) return false;
     gear.setAttribute("aria-controls", "mode2-tuning");
+    const page = panel.closest(".gradio-container");
+    let listeners = null; // Document listeners only exist while the settings sheet is open.
+    let inlineOpen = false; // Restore the main form when the floating preset picker closes.
+    let opener = arrow; // Keyboard focus returns to the gear or arrow that opened the sheet.
+
+    // Unlike the search card, these controls must always be usable. Only collapse spare vertical
+    // space while the magnifier scrolls. The two thresholds avoid bouncing when the usable height changes.
+    function followScroll() {
+        if (!dock.getClientRects().length) return;
+        if (page.scrollTop <= 2) page.toggleAttribute("data-compact-dock", false);
+        else if (page.scrollTop > 48) page.toggleAttribute("data-compact-dock", true);
+    }
+    page.addEventListener("scroll", followScroll, {passive: true});
     // The same gear owns all six controls. Folding them must never reset the picture settings.
     function setDetails(expanded) {
         panel.classList.toggle("details-open", expanded);
@@ -18,7 +31,7 @@ function bindTuning() {
     }
     setDetails(false);
     gear.addEventListener("click", () => {
-        // On desktop the preset row sits beside the action buttons. Open above them to preserve the dock.
+        // On desktop the preset group expands upwards from its own position beside the action buttons.
         if (!listeners && getComputedStyle(panel).position === "fixed") showPanel(true);
         else setDetails(!panel.classList.contains("details-open"));
     });
@@ -30,9 +43,9 @@ function bindTuning() {
     }
     // Reserve enough room for either group even at large print or 200% zoom. A floating
     // settings sheet is transient and must never shrink the scrolling image area to zero.
-    const page = panel.closest(".gradio-container");
     const sizeObserver = new ResizeObserver(() => {
         if (!dock.getClientRects().length) return;
+        followScroll(); // A tab switch can restore the scroll position without a new scroll event.
         const pinned = !listeners && getComputedStyle(panel).position === "fixed";
         const top = Math.min(dock.getBoundingClientRect().top, pinned ? panel.getBoundingClientRect().top : Infinity);
         page.style.setProperty("--measured-dock", Math.ceil(window.innerHeight - top + 12) + "px");
@@ -40,8 +53,6 @@ function bindTuning() {
     });
     sizeObserver.observe(dock);
     sizeObserver.observe(panel);
-    let listeners = null;
-    let inlineOpen = false; // Restore the main form when the floating preset picker closes.
     function dismiss(restoreFocus) {
         if (!listeners) return;
         listeners.abort();
@@ -52,10 +63,11 @@ function bindTuning() {
         panel.removeAttribute("aria-labelledby");
         arrow.setAttribute("aria-expanded", "false");
         arrow.setAttribute("aria-label", "展開影像設定");
-        if (restoreFocus) arrow.focus({preventScroll: true});
+        if (restoreFocus) opener.focus({preventScroll: true});
     }
     function showPanel(withDetails = false) {
         positionPanel();
+        opener = withDetails ? gear : arrow;
         inlineOpen = panel.classList.contains("details-open");
         setDetails(withDetails); // The arrow always opens a compact preset picker first.
         panel.classList.add("floating-details");
