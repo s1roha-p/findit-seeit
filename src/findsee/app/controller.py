@@ -97,6 +97,19 @@ _TAG_PADDING_PX: int = 4
 # ---------------------------------------------------------------------------------------------------------------
 
 
+def _swap_red_blue(image: np.ndarray) -> np.ndarray:
+    """Swap RGB and BGR in a fresh packed uint8 buffer, preserving the caller's pixels."""
+    # Validate both conversion directions before passing a three-channel frame to OpenCV.
+    _validate_image(image)
+    if image.flags.c_contiguous:
+        # OpenCV swaps bytes directly into a new destination. The operation is its own
+        # inverse, so the same conversion code handles uploads and display frames.
+        return cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    # OpenCV can pack unusual strides into a temporary frame before converting. Copy
+    # the reversed view directly instead, even when reversing makes it contiguous.
+    return np.array(image[..., ::-1], dtype=np.uint8, copy=True, order="C")
+
+
 def rgb_to_bgr(image: np.ndarray) -> np.ndarray:
     """Convert a validated RGB ``uint8`` image ``(H, W, 3)`` into a new contiguous BGR ``uint8`` copy.
 
@@ -109,10 +122,8 @@ def rgb_to_bgr(image: np.ndarray) -> np.ndarray:
     Raises:
         ValueError: ``image`` fails ``_validate_image`` (wrong type, dtype, rank, channel count, or size).
     """
-    # Validate shape (H, W, 3), dtype uint8, and minimum dimensions >= 8 px.
-    _validate_image(image)
-    # Reverse the last axis (R, G, B -> B, G, R) and force one fresh contiguous allocation (C1).
-    return np.array(image[..., ::-1], dtype=np.uint8, copy=True, order="C")
+    # Convert UI pixels to the backend's BGR channel order.
+    return _swap_red_blue(image)
 
 
 def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
@@ -127,10 +138,8 @@ def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
     Raises:
         ValueError: ``image`` fails ``_validate_image`` (wrong type, dtype, rank, channel count, or size).
     """
-    # Validate shape (H, W, 3), dtype uint8, and minimum dimensions >= 8 px.
-    _validate_image(image)
-    # Reverse the last axis (B, G, R -> R, G, B) and force one fresh contiguous allocation (C1).
-    return np.array(image[..., ::-1], dtype=np.uint8, copy=True, order="C")
+    # Convert backend pixels to the UI's RGB channel order.
+    return _swap_red_blue(image)
 
 
 def draw_sighting_box(image_bgr: np.ndarray, detection: Detection) -> np.ndarray:
@@ -881,7 +890,7 @@ class AppController:
             display: optional display mode override.
             denoise: optional denoiser override.
             blue_gain: optional blue-channel gain override (``float >= 1.0``).
-            run_ocr: whether to execute OCR on the enhanced image (``bool``, default ``False``).
+            run_ocr: whether to read the original center crop at the preset zoom (``bool``, default ``False``).
 
         Returns:
             Frozen ``Mode2Result`` with ``enhanced_bgr``, effective ``preset``, ``ocr_text`` (formatted

@@ -90,6 +90,21 @@ def test_channel_conversion_swaps_channels_and_copies(frame: np.ndarray, convert
 
 
 @pytest.mark.parametrize("converter", [rgb_to_bgr, bgr_to_rgb])
+def test_channel_conversion_readonly_packed_frame(frame: np.ndarray, converter) -> None:
+    """Verify direct conversion of packed, read-only RGB or BGR with an odd row width."""
+    # Pack 63 pixels per row to exercise the final bytes outside aligned vector blocks.
+    source = frame[:, :-1].copy()
+    source.flags.writeable = False  # An uploaded buffer may forbid in-place edits.
+    expected = source[..., ::-1].copy()  # Freeze the reference bytes before conversion.
+    converted = converter(source)
+    # Each output must be an independent, writable frame for downstream processing.
+    np.testing.assert_array_equal(converted, expected)
+    assert converted.flags.c_contiguous and converted.flags.writeable
+    assert not np.shares_memory(converted, source)
+    np.testing.assert_array_equal(source, expected[..., ::-1])
+
+
+@pytest.mark.parametrize("converter", [rgb_to_bgr, bgr_to_rgb])
 def test_channel_conversion_negative_stride_view_non_aliasing(frame: np.ndarray, converter) -> None:
     """Converting a negative-channel-stride view produces an independent contiguous copy."""
     original = frame.copy()
