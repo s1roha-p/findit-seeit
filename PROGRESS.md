@@ -239,3 +239,5 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   soft blur behind image settings. New OCR reads honor autoplay and give the warning
   first. Reduced search animation writes and sped up packed RGB/BGR conversion.
   Conda passed 1794 tests and 6 subtests. [Browser and E0 checks](work/codex-main/D-20261217T0417Z-codex-e4ec/SESSION.md).
+- (codex) Added desktop search, phone library and magnifier screenshots from the
+  finished interface to [English](README.md) and [Traditional Chinese](README.zh-TW.md).

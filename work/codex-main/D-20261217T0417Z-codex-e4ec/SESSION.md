@@ -95,3 +95,12 @@ the ASCII scan, Node syntax and both behavioral scripts passed, and
 nonexistent test path or a wildcard unsupported by PowerShell. Scoped file
 lookups replaced those searches. Servers were stopped with Ctrl+C, which
 produced the expected conda KeyboardInterrupt.
+
+## README captures
+
+A fresh incognito view of `ce34788` supplied three unedited PNG screenshots.
+The desktop start page used 1280 by 762 CSS pixels. The dark photo library
+and the magnifier with the built-in sample and preset sheet each used 412
+by 835 CSS pixels. The browser rendered the phone captures at 1.25 scale.
+No camera or microphone was opened. Both READMEs use the same files with
+localized text. No stored user content or browser chrome appears in them.

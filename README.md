@@ -3,6 +3,8 @@
 **A home assistant that helps older adults find their things and read small print.**
 [繁體中文](README.zh-TW.md) · [Developer guide](DEVELOPMENT.md)
 
+![FindSee on desktop with the search box, quick picks, voice input and live camera option](docs/images/findsee-desktop.png)
+
 FindSee is the final project of *Introduction to Multimedia Technology* (多媒體技術概論). It runs on an ordinary
 laptop and has two modes:
 
@@ -68,6 +70,10 @@ An uploaded photo moves to the top of the magnifier. Find **載入示範藥袋**
 On desktop, the buttons stay in pairs
 and the selected section opens below both buttons. On phones, the search box and magnifier safety
 notice appear directly below the tabs. The question mark opens the instructions.
+
+| Find photos and records in dark mode | Adjust the magnifier on a phone |
+| :---: | :---: |
+| ![The compact search button and six color-coded sections for photos and records](docs/images/findsee-library.png) | ![The built-in sample with the preset picker open above the enhance and OCR buttons](docs/images/findsee-magnifier.png) |
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
 Mode 1 then answers from built-in examples and has no upload.
