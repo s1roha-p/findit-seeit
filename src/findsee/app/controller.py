@@ -24,14 +24,12 @@ import cv2  # OpenCV drawing, decoding, and BGR image operations.
 import numpy as np  # Contiguous BGR/RGB uint8 image buffers.
 
 from findsee.config import ITEM_SYNONYMS, REPO_ROOT  # Canonical item aliases and repository root path.
-from findsee.mode2 import (  # Mode 2 enhancement, ROI handoff, presets, and medication safety helpers.
+from findsee.mode2 import (  # Mode 2 enhancement, ROI handoff and medication safety helpers.
     MEDICATION_DISCLAIMER,
-    PRESETS,
     crop_box,
     enhance,
     enhance_roi,
     format_ocr_output,
-    get_preset,
 )
 from findsee.mode2.cli import build_preset_from_args  # Unified preset + 6-override builder.
 from findsee.mode2.pipeline import MIN_SIDE, _crop_center, _validate_image  # Crop and size invariants.

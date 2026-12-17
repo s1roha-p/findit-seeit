@@ -337,9 +337,9 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert 'gear.setAttribute("aria-controls", "mode2-tuning")' in arrow.js_on_load
     assert 'gear.setAttribute("aria-label", gear.title)' in arrow.js_on_load
     assert "min-width: 960px" in app_main.RESPONSIVE_CSS and gear.min_width == 48
-    # The magnifier has its own scrolling viewport. Both groups stay fixed and retain full touch targets.
-    assert 'page.addEventListener("scroll", followScroll' in arrow.js_on_load
-    assert "page.scrollTop <= 2" in arrow.js_on_load and "page.scrollTop > 48" in arrow.js_on_load
+    # A single document scroll area keeps the phone preview the same width across tabs.
+    assert 'window.addEventListener("scroll", followScroll' in arrow.js_on_load
+    assert "window.scrollY <= 2" in arrow.js_on_load and "window.scrollY > 48" in arrow.js_on_load
     assert "data-compact-dock" in arrow.js_on_load and "--dock-button-height: 48px" in app_main.RESPONSIVE_CSS
     assert "--measured-dock" in arrow.js_on_load and "--preset-bottom" in app_main.RESPONSIVE_CSS
     assert 'classList.add("floating-details")' in arrow.js_on_load
@@ -348,8 +348,11 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     # keyboard focus into view without reserving a permanent empty strip below the canvas.
     css = app_main.RESPONSIVE_CSS
     viewport = css.split("--dock-space:", 1)[1].split("}", 1)[0]
-    assert "height: 100dvh;" in viewport and "margin-bottom:" not in viewport
-    assert "scroll-padding-bottom: var(--dock-space)" in viewport
+    assert "height: 100dvh;" not in viewport and "overflow-y: auto" not in viewport
+    assert "scroll-margin-bottom: var(--dock-space)" in css
+    assert "#mode2-settings.floating-details::before," in css
+    assert "#read-workspace { scroll-margin-top: 8px; }" in css
+    assert ".icon-button-wrapper.top-panel" in css and "border-bottom: 0 !important" in css
     assert "[role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space)" in css
     # Desktop retains its original tray. The compact container, including the simulated
     # phone layout, exposes the photo through the gaps between the three buttons.
@@ -386,13 +389,14 @@ def test_mode2_tuning_controls_share_a_row_with_the_preset(isolated_data: Path) 
     assert "change.onfinish = change.oncancel = finish" in arrow.js_on_load
     assert "setDetails(false)" in arrow.js_on_load.split("function restoreInline()", 1)[1].split("}", 1)[0]
 
-    # The sample loader sits alone in its own row, above the settings row in the same tab.
+    # Browsing and keyboard order both put the demo directly after the video option.
     sample = next(b for b in blocks if isinstance(b, gr.Button) and b.value == "\u8f09\u5165\u793a\u7bc4\u85e5\u888b")
     sample_row = sample.parent
     assert isinstance(sample_row, gr.Row) and sample_row.children == [sample]
     assert sample_row.parent is settings_row.parent
     siblings = settings_row.parent.children
-    assert siblings.index(sample_row) < siblings.index(settings_row)
+    assert isinstance(siblings[siblings.index(sample_row) - 1], gr.Accordion)
+    assert siblings[siblings.index(sample_row) - 1].label == "\u5f9e\u77ed\u5f71\u7247\u64f7\u53d6\u5f71\u50cf"
 
 
 def test_voice_transcript_label_is_distinct_from_ocr(isolated_data: Path) -> None:
@@ -484,18 +488,22 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
         assert 'querySelector("textarea")?.value.trim()' in jump.js
         reveal = jump.js.index('setAttribute("aria-expanded", "true")')
         assert reveal < jump.js.index("!result.getClientRects().length") < jump.js.index(".focus(")
+        # Do not let another click arm speech during the preceding callback's two paint frames.
+        assert jump.js.index("requestAnimationFrame") < jump.js.index("actions.inert = false")
+        assert 'task === "ocr" && target === text' in jump.js and "findsee-ocr-ready" in jump.js
     assert {jump.trigger_after for jump in jumps} == {
         event._id for name in ("_on_ocr_mode2", "_on_enhance_mode2") for event in _fn(demo, name)
     }
 
 
-def test_search_motion_and_recorder_focus() -> None:
-    """Run the two search scripts together without requiring a browser, audio or a model."""
+@pytest.mark.parametrize("script", ["search_motion.js", "ocr_playback.js"])
+def test_local_browser_interactions(script: str) -> None:
+    """Exercise the page scripts with synthetic controls, without a browser, voice or model."""
     node = shutil.which("node")
     if not node:
         pytest.skip("Node.js is optional for the local application")
     # Run a fixed local file, without shell interpolation or third-party npm modules.
-    subprocess.run([node, str(Path(__file__).with_name("search_motion.js"))], check=True, timeout=15)
+    subprocess.run([node, str(Path(__file__).with_name(script))], check=True, timeout=15)
 
 
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
@@ -522,6 +530,10 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     by_id = {b.elem_id: b for b in blocks if getattr(b, "elem_id", None)}
     # Both themes are available even without a local detector, ASR or browser storage.
     header = by_id["findsee-header"]
+    # Align the photo only after it loads. Both tabs use the same document and scrollbar.
+    assert 'page.addEventListener("load"' in header.js_on_load and "#read-source .image-frame img" in header.js_on_load
+    assert 'image.closest("#read-workspace")' in header.js_on_load
+    assert 'const root = document.scrollingElement' in header.js_on_load and 'scrollbarGutter = "stable"' in header.js_on_load
     assert 'name="findsee-theme" value="light" checked' in header.html_template
     assert 'name="findsee-theme" value="dark"' in header.html_template
     assert '["layout", "theme"]' in header.js_on_load and "choice.defaultChecked" in header.js_on_load
@@ -548,6 +560,7 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert by_id["find-query"].placeholder == "\u773c\u93e1\u5728\u54ea\u88e1\uff1f"
     # Restrict automatic closing to top-level search panels. Keep native clicks and their form state.
     search = by_id["find-title"].js_on_load
+    assert '--library-height' in search and 'trigger.dispatchEvent(new CustomEvent("findsee-scroll"' in search
     assert "#find-library > .gr-accordion > button.label-wrap.open" in search and "other.click()" in search
     # Motion is optional. Results follow the settled card and controls keep responding during a press.
     animated = css.split("@media (prefers-reduced-motion: no-preference)", 1)[1]

@@ -25,6 +25,9 @@ from tempfile import TemporaryDirectory  # Give each server its own disposable m
 import cv2  # Catch native video decoder errors at the Gradio boundary.
 import gradio as gr  # Gradio 6.32.0 Blocks UI framework.
 import numpy as np  # RGB image arrays exchanged across Gradio gr.Image callbacks.
+from starlette.requests import Request  # Only a font filename crosses the local asset boundary.
+from starlette.responses import FileResponse, Response  # Stream font bytes outside Gradio's UI configuration.
+from starlette.routing import Route  # Expose a single read-only route in the existing app.
 
 from findsee.app.controller import (  # UI-agnostic controller, result types, and channel converters.
     AppController,
@@ -87,6 +90,26 @@ RESPONSIVE_CSS: str = (_ASSETS / "findsee.css").read_text(encoding="utf-8")
 # Gradio 6's automatic CSS scoping drops @container rules. A static stylesheet in the document
 # head keeps native container queries intact, including the PC's simulated phone layout.
 PAGE_HEAD = f"<style id='findsee-style'>{RESPONSIVE_CSS}</style>"
+
+# Only these two local faces and their bundled license may be requested. A fixed
+# list keeps templates, caches and photos out of the public font route.
+_FONT_FILES = {"TaipeiSansTCBeta-Regular.woff2", "TaipeiSansTCBeta-Bold.woff2", "TaipeiSansTC-OFL.txt"}
+
+
+async def _font_asset(request: Request) -> Response:
+    """Serve a packaged typeface or its license without exposing local paths."""
+    name = request.path_params["name"]
+    if name not in _FONT_FILES:
+        return Response(status_code=404)
+    asset = _ASSETS / name
+    if asset.is_symlink() or not asset.is_file():
+        return Response(status_code=404)
+    # Keep repeat visits cheap and avoid inflating every page response with font data.
+    mime = "font/woff2" if name.endswith(".woff2") else "text/plain"
+    return FileResponse(asset, media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
+
+
+_FONT_ROUTE = Route("/findsee-fonts/{name}", _font_asset, methods=["GET"])
 
 
 # Default CLI host and port values for launching the Gradio HTTP server.
@@ -219,10 +242,10 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 if audio_enabled else "")
         header = header.replace("__READ_VOICE__", "<li>\u6309\u300c\u8a9e\u97f3\u8f38\u5165\u300d\u9304\u4e0b\u6307\u4ee4\uff0c\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u5728\u4e0a\u65b9\u78ba\u8a8d\u6587\u5b57\u5f8c\u6309\u300c\u57f7\u884c\u8a9e\u97f3\u6307\u4ee4\u300d\u6216\u300c\u53d6\u6d88\u300d\u3002\u53ea\u6703\u6717\u8b80\u64cd\u4f5c\u7d50\u679c\u3002</li>"
                                 if voice_controls else "")
-        # Manual reading is available only in the local voice UI, independent of autoplay.
+        # The local browser reader follows the same preference as voice replies.
         header = header.replace("__READ_ALOUD__", (
-            "<li>\u6309\u8fa8\u8b58\u7d50\u679c\u53f3\u5074\u7684\u5587\u53ed\u6717\u8b80\uff0c"
-            "\u518d\u6309\u4e00\u6b21\u505c\u6b62\u3002\u9700\u6709\u672c\u6a5f\u4e2d\u6587\u8a9e\u97f3\u3002</li>"
+            "<li>\u958b\u555f\u300c\u81ea\u52d5\u64ad\u653e\u8a9e\u97f3\u56de\u7b54\u300d\u5f8c\uff0c\u6309\u300c\u8fa8\u8b58\u6587\u5b57\u300d\u6703\u5148\u807d\u5230\u5b89\u5168\u63d0\u9192\uff0c\u518d\u807d\u5230\u7d50\u679c\u3002"
+            "\u6309\u7d50\u679c\u53f3\u5074\u7684\u5587\u53ed\u53ef\u505c\u6b62\u6216\u91cd\u64ad\u3002\u9700\u6709\u672c\u6a5f\u4e2d\u6587\u8a9e\u97f3\u3002</li>"
         ) if voice_controls else "")
         gr.HTML(html_template=header, js_on_load=(_ASSETS / "header.js").read_text(encoding="utf-8"),
                 elem_id="findsee-header", apply_default_css=False)
@@ -455,11 +478,6 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                             type="numpy", elem_id="read-source", height=264, placeholder="\u9ede\u9019\u88e1\u4e0a\u50b3\u7167\u7247",
                             image_mode="RGB",
                         )
-                        # Keep the sample loader with the source, in its own row before the preset.
-                        with gr.Row(elem_id="mode2-sample-row"):
-                            # One name for the sample everywhere it is mentioned (Gemini zh-TW review 5.3).
-                            mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
-
                         if voice_controls:
                             # The recorder stays visible even when the presets move into the desktop dock.
                             with gr.Column(min_width=240, elem_id="read-voice"):
@@ -583,7 +601,7 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                         # while fine-tuning, and all three disappear automatically when switching tabs.
                         with gr.Row(elem_id="read-actions"):
                             mode2_enhance_btn = gr.Button("\u589e\u5f37\u5f71\u50cf", variant="primary")
-                            mode2_ocr_btn = gr.Button("\u8fa8\u8b58\u6587\u5b57 (OCR)", variant="secondary")
+                            mode2_ocr_btn = gr.Button("\u8fa8\u8b58\u6587\u5b57 (OCR)", variant="secondary", elem_id="read-ocr-button")
                             gr.HTML(
                                 html_template=(
                                     '<button type="button" aria-controls="mode2-settings" aria-expanded="false" '
@@ -608,6 +626,11 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                         0, VIDEO_MAX_SECONDS, value=0, step=0.1, label="\u64f7\u53d6\u6642\u9593\uff08\u79d2\uff09",
                                     )
                                     grab = gr.Button("\u64f7\u53d6\u5f71\u50cf")
+
+                        # Offer the demo after the user's own photo and video options. DOM
+                        # order keeps the same sequence for keyboard and touch navigation.
+                        with gr.Row(elem_id="mode2-sample-row"):
+                            mode2_sample_btn = gr.Button("\u8f09\u5165\u793a\u7bc4\u85e5\u888b", scale=0, size="lg")
 
                     # The viewer comes first. Each action navigates to its own result after rendering.
                     with gr.Column(min_width=320, elem_id="mode2-result"):
@@ -647,9 +670,9 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                                 js_on_load=Path(__file__).with_name("viewer.js").read_text(encoding="utf-8"),
                             )
 
-                        # OCR stays a read-only textbox, separate from command replies and autoplay.
-                        # Only an explicit press can start the local browser reader. No Gradio event
-                        # sends recognized text back to a speech endpoint or creates cached audio.
+                        # OCR stays a read-only textbox. A successful, user-initiated OCR action
+                        # may start the local reader. Voice commands never initiate OCR, and no
+                        # recognized text goes to a speech endpoint or becomes cached audio.
                         with gr.Column(min_width=0, elem_id="read-ocr"):
                             mode2_ocr_output = gr.Textbox(
                                 label="\u6587\u5b57\u8fa8\u8b58\u7d50\u679c (OCR)",
@@ -1120,6 +1143,8 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
                 inputs=[mode2_source_image],
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
             )
+        # Browser navigation waits for the rendered image load in header.js.
+        # A server-side change handler would clear a completed Mode 1 handoff.
         # Opening the inline gear or floating panel is local to the page (assets/tuning.js).
         # Only manual selections need a reset. Voice preset commands return all six values together.
         mode2_preset_radio.input(
@@ -1226,11 +1251,20 @@ def build_app(controller: AppController | None = None, *, camera_preview: bool =
         finish = (_ASSETS / "show-result.js").read_text(encoding="utf-8")
         for button, task, handler in ((mode2_enhance_btn, "image", _on_enhance_mode2),
                                       (mode2_ocr_btn, "ocr", _on_ocr_mode2)):
-            button.click(
+            request = button.click(
                 fn=handler, inputs=mode2_inputs,
                 outputs=[mode2_enhanced_image, mode2_ocr_output, mode2_status],
                 js=begin.replace("__TASK__", task), trigger_mode="once", show_progress="hidden",
-            ).then(fn=None, js=finish, api_visibility="private", show_progress="hidden")
+            )
+            request.success(fn=None, js=finish, api_visibility="private", show_progress="hidden")
+            # A transport failure can leave a previous OCR result on screen. Restore
+            # the buttons and cancel speech without treating that text as a new success.
+            request.failure(fn=None, api_visibility="private", show_progress="hidden", js="""() => {
+                delete document.querySelector("#mode2-result").dataset.pending;
+                document.querySelector("#read-actions").inert = false;
+                document.dispatchEvent(new Event("findsee-stop-reading"));
+                return [];
+            }""")
 
     return demo
 
@@ -1443,7 +1477,7 @@ def main(argv: list[str] | None = None, *, controller: AppController | None = No
             # Deliver the local stylesheet as a single static head element (see PAGE_HEAD).
             # Omit Gradio's developer links and public run history from the end-user interface.
             demo.launch(server_name=args.host, server_port=args.port, share=args.share, head=PAGE_HEAD,
-                        footer_links=[], run_history=False)
+                        app_kwargs={"routes": [_FONT_ROUTE]}, footer_links=[], run_history=False)
         finally:
             # Restore the caller's environment even if construction or launch fails.
             if prior_gradio_tmp is None:

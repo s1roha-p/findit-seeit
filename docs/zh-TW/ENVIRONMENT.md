@@ -48,7 +48,9 @@ python start.py --port 8860
 
 只要已安裝以下套件與模型（`python start.py` 會自動安裝），`python -m findsee.app` 的「找東西」分頁就會多出麥克風、「語音辨識結果（你說的話）」與語音回答，模式二也能用語音下指令。缺少它們或加上 `--no-voice` 時，應用程式只用文字執行並顯示原因。逐步說明見 [Part B 語音找物](PART_B_VOICE.md)。Windows 10 筆電的 conda `findsee`（Python 3.11.18）已用 faster-whisper 1.2.1、CTranslate2 4.9.3 辨識瀏覽器上傳的合成 WAV，並以 Microsoft Hanhan Desktop（zh-TW）回答。使用者確認聽到聲音。尚未測試真人錄音。
 
-模式二可用語音調整控制項、載入示範藥袋或增強影像。按「語音輸入」，一次說一個指令，再按一次停止。在畫面上方確認或修改文字，按「執行語音指令」才會套用。按「取消」或 Esc 可放棄這次指令。語音指令不會啟動 OCR 或朗讀。按辨識結果右側的喇叭才會先念出「僅供參考，以藥師說明為準」，再朗讀辨識文字。再按一次或切換分頁會停止朗讀。
+模式二可用語音調整控制項、載入示範藥袋或增強影像。按「語音輸入」，一次說一個指令，再按一次停止。在畫面上方確認或修改文字，按「執行語音指令」才會套用。按「取消」或 Esc 可放棄這次指令。語音指令不會啟動 OCR 或朗讀。開啟自動播放時，按「辨識文字 (OCR)」後，瀏覽器會先念出「僅供參考，以藥師說明為準」，再朗讀當次辨識結果。按辨識結果右側的喇叭可停止或重播。切換分頁也會停止朗讀。
+
+介面內建[台北黑體 Taipei Sans TC Beta](https://drive.google.com/drive/u/0/folders/1OJOOly6jo9RID3EE2f7S3N7T-8ZWPv6N)的標準體和粗體，隨附 [SIL 開放字型授權](../../src/findsee/app/assets/TaipeiSansTC-OFL.txt)。兩個字重都由本機提供，無須另外安裝字型。
 
 開啟智慧放大鏡時，若 `.cache/paddlex/official_models/` 內已有 PaddleOCR 3.7.0 所需的五個完整模型，系統會在背景準備辨識引擎，不會送出圖片。若隨即按下「辨識文字」或模型不齊，第一次辨識仍需等待載入。
 在 Windows 上核對過 `chinese_cht` 預設的五個模型名稱，皆與預先載入的模型一致。兩種載入方式在一張合成範例上得到相同文字。[本機檢查紀錄](../../work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md)列出限制。更新 PaddleOCR 版本時應重新核對模型名稱。

@@ -87,9 +87,14 @@ Try 載入示範藥袋 (load sample),
 放大三倍 (3× zoom), then 看清楚 (enhance). Adjustments use the same steps and limits as the sliders.
 Increasing or decreasing yellow compensation also selects the color compensation display.
 **Voice control never runs OCR or reads image, medication or OCR text aloud.** It speaks only control
-confirmations and fixed prompts. Press the separate speaker beside the OCR result to read it aloud,
-starting with 「僅供參考，以藥師說明為準」. The browser must expose an installed local Mandarin voice.
-There is no remote speech fallback. A second press or leaving the tab stops reading.
+confirmations and fixed prompts. With automatic playback on (the default), tapping **辨識文字 (OCR)**
+reads the new visible result once, starting with 「僅供參考，以藥師說明為準」. The browser must expose
+an installed local Mandarin voice. There is no remote speech fallback. The speaker can stop or replay
+the result even if automatic playback is off. Switching tabs stops reading.
+
+The web UI includes the regular and bold faces from [Taipei Sans TC Beta](https://drive.google.com/drive/u/0/folders/1OJOOly6jo9RID3EE2f7S3N7T-8ZWPv6N)
+as WOFF2, with the [SIL Open Font License](../../src/findsee/app/assets/TaipeiSansTC-OFL.txt).
+The server and offline bundles supply the fonts locally. No desktop font installation is needed.
 
 Selecting the magnifier prepares PaddleOCR 3.7.0 on a worker only if the complete project cache is present
 in `.cache/paddlex/official_models/`. It uses the two PP-LCNet classifiers, UVDoc and PP-OCRv6 medium

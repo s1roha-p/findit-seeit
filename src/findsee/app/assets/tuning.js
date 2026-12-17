@@ -23,7 +23,8 @@ function bindTuning() {
     function moveSheet(opening) {
         const style = getComputedStyle(panel);
         const shut = {clipPath: "inset(98% 8% 0 round 20px)", opacity: 0};
-        const open = {clipPath: "inset(0% 0% 0 round 20px)", opacity: 1};
+        // Include the soft backdrop as the sheet opens instead of clipping it at the edges.
+        const open = {clipPath: "inset(-30px -26px round 20px)", opacity: 1};
         const current = sheetMotion?.playState === "running"
             ? {clipPath: style.clipPath, opacity: style.opacity} : (opening ? shut : open);
         sheetMotion?.cancel();
@@ -37,10 +38,10 @@ function bindTuning() {
     // space while the magnifier scrolls. The two thresholds avoid bouncing when the usable height changes.
     function followScroll() {
         if (!dock.getClientRects().length) return;
-        if (page.scrollTop <= 2) page.toggleAttribute("data-compact-dock", false);
-        else if (page.scrollTop > 48) page.toggleAttribute("data-compact-dock", true);
+        if (window.scrollY <= 2) page.toggleAttribute("data-compact-dock", false);
+        else if (window.scrollY > 48) page.toggleAttribute("data-compact-dock", true);
     }
-    page.addEventListener("scroll", followScroll, {passive: true});
+    window.addEventListener("scroll", followScroll, {passive: true});
     // The same gear owns all six controls. Folding them must never reset the picture settings.
     function setDetails(expanded) {
         panel.classList.toggle("details-open", expanded);
@@ -69,7 +70,8 @@ function bindTuning() {
     }
     // Reserve enough room for either group even at large print or 200% zoom. A floating
     // settings sheet is transient and must never shrink the scrolling image area to zero.
-    const sizeObserver = new ResizeObserver(() => {
+    function measureDock() {
+        measureFrame = 0;
         if (!dock.getClientRects().length) return;
         followScroll(); // A tab switch can restore the scroll position without a new scroll event.
         const pinned = !panel.classList.contains("floating-details") && getComputedStyle(panel).position === "fixed";
@@ -80,8 +82,17 @@ function bindTuning() {
             setDetails(false);
         }
         const top = Math.min(dock.getBoundingClientRect().top, pinned ? panel.getBoundingClientRect().top : Infinity);
-        page.style.setProperty("--measured-dock", Math.ceil(window.innerHeight - top + 12) + "px");
+        const reserve = Math.ceil(window.innerHeight - top + 12) + "px";
+        if (page.style.getPropertyValue("--measured-dock") !== reserve) {
+            page.style.setProperty("--measured-dock", reserve);
+        }
         if (listeners) positionPanel();
+    }
+    // Both trays can resize on the same frame. Updating their parent's padding
+    // inside ResizeObserver itself can re-enter layout while it is being delivered.
+    let measureFrame = 0;
+    const sizeObserver = new ResizeObserver(() => {
+        if (!measureFrame) measureFrame = requestAnimationFrame(measureDock);
     });
     sizeObserver.observe(dock);
     sizeObserver.observe(panel);

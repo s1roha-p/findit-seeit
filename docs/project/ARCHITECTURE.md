@@ -48,8 +48,12 @@ Only the scheduled capture or an explicit save creates a sighting. See [device s
 Both voice inputs transcribe locally on completion. The user can edit the words before submitting.
 Mode 1 displays a short summary and the recorded description. Only the summary is synthesized for a hit.
 Magnifier voice commands speak only fixed operation confirmations and prompts. They cannot initiate OCR playback.
-In the local voice UI a separate button reads the visible OCR result only after a user activation. The browser
-requires a local Mandarin voice and speaks the medication disclaimer first. No OCR audio is sent to the server.
+In the local voice UI, a trusted OCR tap with automatic playback enabled authorizes one reading of the
+visible result when it succeeds. Leaving the tab, replacing the source or disabling playback cancels it.
+The separate speaker still works with autoplay off. The browser uses only an installed Mandarin voice,
+speaks the medication disclaimer first and sends no OCR text or audio to a speech server.
+Both tabs scroll the document. A read-only route serves the two packaged Taipei Sans TC web fonts
+and their license, without adding binary assets to the Gradio configuration.
 Selecting the magnifier prepares the pinned reader if all five local models exist. No image is processed by
 that event. The first explicit OCR request can still initialize a reader if preparation was skipped.
 The same presets and adjustments are mounted once for inline and floating views.

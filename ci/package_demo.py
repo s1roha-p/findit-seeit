@@ -110,7 +110,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def _ui_assets(root: Path) -> list[Path]:
     """List required UI inputs and any additional templates relative to findsee/app."""
     # Keep mandatory names even if absent so a missing source fails before PyInstaller runs.
-    required = {"header.html", "header.js", "still-life.html", "findsee.css"}
+    # A frozen build cannot obtain missing fonts from the internet. Ship both
+    # weights and the upstream license next to the stylesheet that uses them.
+    required = {"header.html", "header.js", "still-life.html", "findsee.css",
+                "TaipeiSansTCBeta-Regular.woff2", "TaipeiSansTCBeta-Bold.woff2", "TaipeiSansTC-OFL.txt"}
     # Collect only visible direct UI files, in stable order for reproducible spec generation.
     directory = root / "src" / "findsee" / "app" / "assets"
     # Reject redirected directories before enumerating their contents.

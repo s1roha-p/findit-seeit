@@ -1,3 +1,17 @@
+/* The full Traditional Chinese faces ship with both offline builds. Allow the
+   system stack to paint immediately while the browser fills its local cache. */
+@font-face {
+    font-family: "Taipei Sans TC Beta";
+    src: url("./findsee-fonts/TaipeiSansTCBeta-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Taipei Sans TC Beta";
+    src: url("./findsee-fonts/TaipeiSansTCBeta-Bold.woff2") format("woff2");
+    font-weight: 700;
+    font-display: swap;
+}
 /* The browser preference applies to controls only. Leave the actual photos, video, enhancement
    and detection colors intact. Cover the gutters as well as the narrow phone preview. */
 gradio-app:has(#findsee-tabs), body:has(#findsee-tabs), .gradio-container:has(#findsee-tabs) {
@@ -40,7 +54,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     --teal-text: #125c60;
     --note: 18px;
     --action: 20px;
-    --font: "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+    --font: "Taipei Sans TC Beta", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
     --body-text-size: var(--note);
     --body-text-color: var(--ink);
     --body-text-color-subdued: var(--muted);
@@ -97,6 +111,20 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     padding: 0 clamp(10px, 10vw - 24px, 40px) 52px !important;
     color: var(--ink);
     font-family: var(--font);
+    /* Both tabs scroll the document. A second scrollbar here used to take
+       space away from the phone preview only when the magnifier was open. */
+    overflow: clip;
+}
+/* Use the tab typeface for native controls, Gradio labels and the help dialogs.
+   Leave symbol buttons and the artwork alone. No external font fetch is needed. */
+.gradio-container:has(#findsee-tabs) :is(.masthead, #findsee-tabs) :not(svg, svg *, #mode2-settings-toggle) {
+    font-family: var(--font) !important;
+}
+.gradio-container:has(#findsee-tabs) :is(.masthead, #findsee-tabs) :is(input, textarea, select, output, th, td, p, li) {
+    font-weight: 400;
+}
+:is(.masthead, #findsee-tabs) :is(button, label, button > span, label > span, [data-testid=block-label]) {
+    font-weight: 700;
 }
 .gradio-container.large-print:has(#findsee-tabs) { --note: 23px; --action: 25px; }
 /* Navy page and slate-blue reading surfaces. Keep warm warnings, section colors and photo
@@ -188,7 +216,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .wordmark {
     gap: 10px;
     color: var(--leaf);
-    font: 750 33px/1 system-ui, sans-serif;
+    font: 750 33px/1 var(--font);
     letter-spacing: -1.5px;
 }
 .masthead button { font-size: var(--note); border: 0; border-radius: 100px; min-height: 48px; }
@@ -290,7 +318,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     gap: 24px;
     background: var(--hero);
     --search-radius: 28px;
-    border-radius: calc(var(--search-radius) + (16px - var(--search-radius)) * var(--query-fold, 0));
+    border-radius: calc(var(--search-radius) + (32px - var(--search-radius)) * var(--query-fold, 0));
     padding: 32px 36px 32px 46px;
     border: 0;
 }
@@ -399,7 +427,12 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     transform: rotate(-90deg);
     margin-left: auto;
 }
-#find-library { gap: 14px; }
+#find-library { gap: 14px; align-content: start; }
+/* A short final panel still needs enough scroll range to bring its title
+   directly below the compact search button. Leave spare space at the end. */
+#find-library:has(> .gr-accordion > button.label-wrap.open) {
+    min-height: var(--library-height, 0px);
+}
 #library-intro { align-items: center; }
 #library-intro > .column { gap: 5px; align-items: flex-end; }
 #findsee-tabs #library-intro .prose p { color: var(--muted); }
@@ -490,6 +523,13 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #medicine-note { padding: 12px 18px !important; border-radius: 14px; background: var(--amber-panel) !important; }
 #medicine-note .prose strong { color: var(--amber-text); }
 #mode2-images { gap: 20px; align-items: start; }
+/* Even a short sample or a tall desktop viewport can scroll the source to
+   the top. Keep any spare height below the cards, never between them. */
+#mode2-images:has(#read-source img) {
+    min-height: calc(100dvh - var(--dock-space, 0px));
+    align-content: start;
+}
+#read-workspace { scroll-margin-top: 8px; }
 #read-workspace, #mode2-result, #mode2-viewer, #mode2-preset-column { min-width: 0 !important; }
 #read-source { border: 0; background: var(--field); }
 #mode2-enhanced, #mode2-tuning .form { border: 0; }
@@ -588,6 +628,13 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     text-align: left;
 }
 #findsee-tabs [data-testid=block-label] > span { display: none; }
+/* Keep the divider and focus outlines between the image controls, without
+   drawing an L-shaped border around the fullscreen and remove buttons. */
+#findsee-tabs .image-container .icon-button-wrapper.top-panel {
+    border-left: 0 !important;
+    border-bottom: 0 !important;
+    box-shadow: none !important;
+}
 #findsee-tabs .icon-button-wrapper button { min-width: 36px; min-height: 36px; }
 #findsee-tabs .icon-button-wrapper button svg { width: 20px; height: 20px; }
 
@@ -723,8 +770,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
         position: relative;
     }
     #find-form { gap: 12px; }
-    /* Start at the task on a phone. The safety notice lives outside the magnifier intro.
-       Keep the collapsed search toggle and the optional file source available. */
+    /* Start at the task on a phone. Keep the optional file source available.
+       The separate compact search button lives outside this heading. */
     #find-art, #read-title, #find-hero:not(.folded) #find-title h1, #find-title .query-hint,
     .gradio-container:not(.voice-files) #find-hero:not(.folded) #find-title,
     #find-hero:not(.folded) #find-title:not(:has([data-switch-audio])) { display: none; }
@@ -780,16 +827,12 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container:has([role=tabpanel]:not([style*="display: none"]) #read-actions) {
     /* Account for wrapped controls at browser zoom, including translations and large print. */
     --dock-space: max(var(--measured-dock, 0px), var(--dock-minimum, 104px) + env(safe-area-inset-bottom));
-    height: 100dvh;
-    min-height: 0 !important;
-    flex: none !important;
     padding-bottom: 0 !important;
-    scroll-padding-bottom: var(--dock-space);
-    overflow-y: auto;
-    overscroll-behavior: contain;
 }
-/* Gradio's outer flex wrapper stops at the viewport even when the tab continues beyond it.
-   The space must follow the actual tab content to be reachable on a long page. */
+/* Preserve a gap for keyboard navigation in the document's scroll container. */
+#findsee-tabs > [role=tabpanel]:has(#read-actions) :focus-visible {
+    scroll-margin-bottom: var(--dock-space);
+}
 #findsee-tabs > [role=tabpanel]:has(#read-actions) { padding-bottom: var(--dock-space); }
 /* Gradio positions its image labels and tools above the photo. Contain their stacking
    order so they pass under both groups without covering or intercepting the buttons. */
@@ -800,6 +843,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #find-hero:is([data-sizing], .folded)::before { content: ""; opacity: var(--query-fold, 1); }
 #findsee-tabs #find-hero[data-sizing]::before,
 #findsee-tabs #find-hero.folded::before,
+#findsee-tabs #mode2-settings.floating-details::before,
 #findsee-tabs #read-actions::before {
     position: absolute;
     inset: -30px -26px;
@@ -908,10 +952,22 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     position: fixed; z-index: 49; right: var(--preset-right, max(24px, 50% - 560px));
     bottom: var(--preset-bottom, var(--panel-bottom));
     max-height: calc(100dvh - var(--preset-bottom, var(--panel-bottom)) - 14px);
-    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow: hidden;
+    width: var(--preset-width, min(580px, 100% - 48px)); min-width: 0 !important; overflow: visible;
     flex-flow: column nowrap; gap: 0;
-    background: var(--surface); border: 0; border-radius: 20px;
+    background: transparent; border: 0; border-radius: 20px;
     padding: 0 18px 18px; box-shadow: 0 8px 44px #143a3440;
+}
+/* The same feathered backdrop as the dock extends beyond the sheet. A separate
+   translucent surface keeps every heading and slider sharp over busy photos. */
+#findsee-tabs #mode2-settings.floating-details::before { content: ""; }
+#findsee-tabs #mode2-settings.floating-details::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--dock-surface, var(--surface));
 }
 /* The header never overlaps the controls. Its sibling owns scrolling and clips the entire
    width, including the gutter beside a slider and the scrollbar on short screens. */
@@ -925,7 +981,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     scroll-padding-block: 12px;
 }
 #findsee-tabs #tuning-heading {
-    flex: none !important; background: var(--surface); padding-block: 10px;
+    flex: none !important; background: transparent; padding-block: 10px;
     display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line);
 }
 #tuning-heading h2 { color: var(--ink); font-size: var(--action); font-weight: bold; }
@@ -1162,7 +1218,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #findsee-tabs #find-hero.folded {
     grid-template-columns: minmax(0,1fr);
     padding: 0;
-    border-radius: 16px;
+    border-radius: 32px;
     background: transparent;
     box-shadow: 0 3px 12px #163c3218;
 }
@@ -1195,7 +1251,6 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
        retains that offset through the resize. Clip would reset it to the top. */
     #findsee-tabs #find-hero[data-sizing] { overflow: hidden; }
 }
-.gradio-container:has(#find-hero):not(:has([role=tabpanel]:not([style*="display: none"]) #read-actions)) { overflow: clip; }
 
 /* The microphones default to a single, explicit record action. Enabling uploads
    in global settings reveals only the audio file controls. */
@@ -1286,6 +1341,21 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 #findsee-tabs #scene-load:hover, #findsee-tabs #mode2-sample-row button:hover,
 #findsee-tabs #read-actions button.secondary:hover, #findsee-tabs #mode2-settings-toggle:hover { filter: brightness(.94); }
+
+/* Standalone actions use the same rounded ends as the header. Leave the six
+   library headings, text entry fields and grouped media tools in their panels.
+   A bounded radius also leaves room for a wrapped label in large print. */
+#findsee-tabs :is(button.lg, button.sm, .record-button, .stop-button, #find-quick .wrap-inner,
+    #camera-preview .camera-actions button, #mode2-preset-row label, #mode2-settings-toggle,
+    #tuning-heading button, #tuning-arrow button, .zoom-tools button, #find-examples button) {
+    border-radius: 36px;
+}
+/* Only the closed video control is a single action. Keep a flat join with
+   the clip chooser while the panel is open. */
+#findsee-tabs #read-workspace > .gr-accordion:not(:has(> button.open)),
+#findsee-tabs #read-workspace > .gr-accordion > button.label-wrap:not(.open) {
+    border-radius: 36px;
+}
 
 /* Give Gradio's nested form, media and dropdown components their panel's palette, including
    the inner removable choices. A stronger fill separates actions from the editable fields. */
