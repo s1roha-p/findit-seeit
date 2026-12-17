@@ -219,3 +219,16 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   restoration, navigation and cancelled animations. Verified the five OCR model names.
   The final local run passed 1789 tests and 6 subtests plus Ruff E9,F63,F7,F82.
   [Reproductions and limitations](work/codex-main/D-20261216T1622Z-codex-bde6/SESSION.md).
+
+## 2026-12-16T19:19Z - Search animation and compact controls (Codex MAIN, Part D)
+- (codex) Made search rows and 「重新查詢」 resize together during scroll and manual
+  actions. Shortened the phone caption to 「大」 and removed the Mode 2 status backgrounds.
+  Verified phone and desktop layouts, midway reversal, a short landscape viewport and
+  reduced motion. The conda suite passed 1789 tests and 6 subtests.
+  [Browser checks and limitations](work/codex-main/D-20261216T1856Z-codex-8417/SESSION.md).
+
+## 2026-12-17T02:35Z - Keyboard focus and voice controls during search motion (Codex MAIN, Part D)
+- (codex) Addressed two findings from Claude's review of [PR 15](https://github.com/s1roha-p/findit-seeit/pull/15).
+  Keyboard collapse now moves focus to 「重新查詢」 and transcription cannot unlock faded
+  rows. Added a test exercising both scripts with synthetic events. The full suite
+  passed 1790 tests and 6 subtests. [E0 checks](work/codex-main/D-20261216T1856Z-codex-8417/SESSION.md).

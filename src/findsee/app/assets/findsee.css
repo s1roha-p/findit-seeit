@@ -289,7 +289,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     align-items: center;
     gap: 24px;
     background: var(--hero);
-    border-radius: 28px;
+    --search-radius: 28px;
+    border-radius: calc(var(--search-radius) + (16px - var(--search-radius)) * var(--query-fold, 0));
     padding: 32px 36px 32px 46px;
     border: 0;
 }
@@ -704,9 +705,10 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 @container findsee (max-width: 700px) {
     .masthead { min-height: 76px; gap: 5px; }
-    /* Hide just the two captions in phone layouts, including a desktop's narrow phone preview. */
+    /* Keep the same large-print caption in the phone button and its help text. */
+    .masthead .size-suffix { display: none; }
     .masthead :is([data-guide], [data-settings]) span { display: none; }
-    .masthead .reading-controls button:is([data-guide], [data-settings]) { width: 44px; padding: 0; }
+    .masthead .reading-controls button:is([data-size], [data-guide], [data-settings]) { width: 44px; padding: 0; }
     .masthead .reading-controls [data-size] svg { display: none; }
     .wordmark { font-size: 23px; letter-spacing: -1px; gap: 5px; }
     .wordmark svg { width: 34px; height: 36px; }
@@ -717,7 +719,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     #find-hero {
         grid-template-columns: minmax(0, 1fr);
         padding: 18px;
-        border-radius: 22px;
+        --search-radius: 22px;
         position: relative;
     }
     #find-form { gap: 12px; }
@@ -756,7 +758,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     .masthead .reading-controls button { font-size: 15px; }
     .masthead .wordmark { font-size: 20px; }
     .masthead .wordmark svg { width: 26px; }
-    #find-hero { padding: 18px 12px 12px; }
+    #find-hero { padding: 15px 12px; }
     .wordmark { font-size: 22px; }
     .wordmark svg { width: 31px; }
     .masthead .reading-controls button { padding: 6px 9px; }
@@ -795,7 +797,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 /* The folded search and mobile buttons soften the background slightly beyond their edges. The transparent
    layer is behind the controls, so the labels stay sharp and gaps still pass clicks through.
    Fade the upper and lower edges rather than drawing a solid tray over the photo. */
-#findsee-tabs #find-hero.folded::before { content: ""; }
+#findsee-tabs #find-hero:is([data-sizing], .folded)::before { content: ""; opacity: var(--query-fold, 1); }
+#findsee-tabs #find-hero[data-sizing]::before,
 #findsee-tabs #find-hero.folded::before,
 #findsee-tabs #read-actions::before {
     position: absolute;
@@ -1089,13 +1092,22 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 /* Keep the final part of the scroll range available when a short page loses the form.
    Otherwise the browser can clamp the scroll offset mid-gesture and unfold it again. */
 #findsee-tabs [role=tabpanel]:has(#find-hero[data-sizing], #find-hero.folded) { min-height: calc(100dvh + 80px); }
+/* Let the original grid keep its intrinsic row sizes. The same progress drives
+   its height and the controls as they retract upwards, including mid-swipe reversals. */
 #findsee-tabs #find-hero[data-sizing] {
     height: var(--query-height);
     padding-block: var(--query-padding);
+    grid-template-rows: max-content;
+    align-content: start;
     overflow: clip;
-    align-items: start;
+    overflow-clip-margin: 30px;
 }
-#findsee-tabs #find-hero.folded[data-sizing] { align-items: center; }
+#find-hero[data-sizing] :is(#find-form > *, #find-art) {
+    transform-origin: top center;
+    /* Match the row's measured clearance in paintSearch, including the desktop artwork. */
+    transform: translateY(calc(-10px * (1 - var(--query-row)))) scale(calc(.4 + .6 * var(--query-row)));
+    opacity: var(--query-row);
+}
 #find-library :is(.block, .gr-accordion, button.label-wrap), #find-results { scroll-margin-top: 84px; }
 #findsee-tabs #find-hero {
     position: sticky;
@@ -1103,7 +1115,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     z-index: 51;
     box-shadow: 0 3px 12px #163c3210;
 }
-#find-title [data-find-toggle] {
+#find-title [data-find-toggle], #find-hero [data-find-reopen] {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1112,22 +1124,50 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     color: var(--ink);
     cursor: pointer;
 }
-#find-title [data-find-toggle]::after {
+#find-title [data-find-toggle]::after, #find-hero [data-find-reopen]::after {
     content: "";
     height: 28px;
     width: 28px;
     background: var(--chevron) center / contain no-repeat;
-    transform: rotate(180deg);
+}
+#find-title [data-find-toggle]::after { transform: rotate(180deg); }
+/* The compact button has a real, measurable touch target, but takes no space
+   in the expanded grid. Move it into place while the original controls recede. */
+#find-hero [data-find-reopen] {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    justify-content: center;
+    min-height: 56px;
+    border-radius: inherit;
+    font-size: var(--action);
+    font-weight: 750;
+    line-height: 1.3;
+    visibility: hidden;
+}
+#find-hero [data-find-reopen]::before {
+    content: "";
+    width: 24px;
+    height: 24px;
+    background: var(--search-icon);
+}
+#find-hero[data-sizing] [data-find-reopen] {
+    visibility: visible;
+    top: auto;
+    bottom: var(--query-lift);
+    opacity: var(--query-button);
+    transform: translateY(calc(12px * (1 - var(--query-button)))) scale(calc(.86 + .14 * var(--query-fold)));
 }
 #findsee-tabs #find-hero.folded {
     grid-template-columns: minmax(0,1fr);
-    padding: 6px 18px;
+    padding: 0;
     border-radius: 16px;
     background: transparent;
     box-shadow: 0 3px 12px #163c3218;
 }
 /* Paint the solid search card after its wider blur so even its rounded edge stays sharp. */
-#findsee-tabs #find-hero.folded::after {
+#findsee-tabs #find-hero:is([data-sizing], .folded)::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -1135,25 +1175,25 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     pointer-events: none;
     border-radius: inherit;
     background: var(--green-panel);
+    opacity: var(--query-fold, 1);
 }
-#find-hero.folded #find-art, #find-hero.folded #find-form > :not(#find-title),
-#find-hero.folded #find-title p, #find-results:not([data-pending]) #find-pending,
+#find-hero.folded #find-art, #find-hero.folded #find-form,
+#find-results:not([data-pending]) #find-pending,
 #find-results[data-pending] > :not(#find-pending) { display: none; }
-#find-hero.folded #find-title { margin: 0; }
-#findsee-tabs #find-hero.folded #find-title h1 { padding: 0; font-size: var(--action); }
-#find-hero.folded [data-find-toggle] { width: 100%; justify-content: center; }
-#find-hero.folded [data-find-toggle]::after { transform: none; }
-#find-hero.folded [data-find-toggle]::before { content: ""; width: 24px; height: 24px; background: var(--search-icon); }
+#find-hero.folded [data-find-reopen] { position: static; visibility: visible; }
 #findsee-tabs #find-results { scroll-margin-top: 82px; }
 #findsee-tabs #find-results[data-pending] { display: flex; min-height: 130px; justify-content: center; }
 #find-pending p { text-align: center; font-size: var(--action); }
 
 @container findsee (max-width: 700px) {
-    #find-title [data-find-toggle] { gap: 0; }
-    #find-title [data-find-toggle]::after { width: 21px; }
+    #find-title [data-find-toggle], #find-hero [data-find-reopen] { gap: 0; }
+    #find-title [data-find-toggle]::after, #find-hero [data-find-reopen]::after { width: 21px; }
 }
 @media (max-height: 530px) {
-    #findsee-tabs #find-hero:not(.folded) { max-height: 72dvh; overflow-y: auto; }
+    #findsee-tabs #find-hero:not(.folded):not([data-sizing]) { max-height: 72dvh; overflow-y: auto; }
+    /* A short landscape screen may already be scrolled inside the card. Hidden
+       retains that offset through the resize. Clip would reset it to the top. */
+    #findsee-tabs #find-hero[data-sizing] { overflow: hidden; }
 }
 .gradio-container:has(#find-hero):not(:has([role=tabpanel]:not([style*="display: none"]) #read-actions)) { overflow: clip; }
 
@@ -1326,16 +1366,22 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 }
 #read-status-panel:has(button[aria-expanded=true]) { grid-template-rows: auto 1fr; }
 #read-status-panel:has(button[aria-expanded=true]) > .form { visibility: visible; }
+/* Keep a full touch target and a visible keyboard focus ring. Reserve the colored
+   background for the recognized text, so the status reads as a short note. */
+#read-status-panel :is(.form, #read-status, #read-status textarea, #read-status-toggle button) {
+    background: transparent;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+}
+#read-status-panel #read-status textarea { color: var(--ink); resize: none; }
 #read-status-toggle button {
     display: inline-flex;
     gap: 10px;
     align-items: center;
     min-height: 44px;
-    padding: 6px 14px;
-    background: var(--violet-panel);
     color: var(--violet-text);
     font: 700 var(--note)/1.4 var(--font);
-    border-radius: 14px;
     cursor: pointer;
 }
 #read-status-toggle button span {
@@ -1379,12 +1425,12 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 #ocr-reader .waves { fill: none; stroke-width: 2; stroke-linecap: round; }
 #ocr-reader button[aria-pressed=false] .stop, #ocr-reader button[aria-pressed=true] .waves { display: none; }
 #ocr-reader p { padding: 0 14px 14px; color: var(--violet-text); font-size: var(--note); }
-#mode2-result .form:has(#read-text), #mode2-result :is(#read-text, #read-status) {
+#mode2-result .form:has(#read-text), #mode2-result #read-text {
     background: var(--violet-panel); border: 0; box-shadow: none;
     --block-label-text-color: var(--violet-text);
     --block-label-background-fill: var(--violet-panel);
 }
-#mode2-result :is(#read-text, #read-status) textarea {
+#mode2-result #read-text textarea {
     color: var(--ink); background: color-mix(in srgb, var(--violet-panel) 50%, var(--surface));
     border: 0; padding: 14px; box-shadow: none;
 }
@@ -1394,7 +1440,8 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
 .gradio-container[data-theme=dark] .wordmark > svg { filter: hue-rotate(51deg) brightness(2.3); }
 .gradio-container[data-theme=dark] .label-wrap .icon { filter: hue-rotate(51deg) brightness(2.4); }
 .gradio-container[data-theme=dark] #find-title [data-find-toggle]::after,
-.gradio-container[data-theme=dark] #find-title [data-find-toggle]::before { filter: hue-rotate(51deg) brightness(2.5); }
+.gradio-container[data-theme=dark] #find-hero [data-find-reopen]::after,
+.gradio-container[data-theme=dark] #find-hero [data-find-reopen]::before { filter: hue-rotate(51deg) brightness(2.5); }
 /* The microphone artwork is already blue. It only needs more luminance on navy. */
 .gradio-container[data-theme=dark] .record-button::before { filter: brightness(2.3); }
 .gradio-container[data-theme=dark] #find-query textarea { background-image: none; padding-left: 16px; }
@@ -1477,7 +1524,7 @@ body:has(.gradio-container[data-theme=dark] #findsee-tabs),
     #findsee-tabs .gr-accordion > button.label-wrap, #mode2-preset-row label {
         transition: background-color 150ms ease-out, color 150ms ease-out;
     }
-    #findsee-tabs #find-hero { transition: border-radius 190ms ease-out, box-shadow 190ms ease-out; }
+    #findsee-tabs #find-hero { transition: box-shadow 190ms ease-out; }
     /* Both bottom groups change their spacing together. Keep touch targets and hit testing live. */
     #findsee-tabs #read-actions, #findsee-tabs #read-actions button {
         transition: padding-block 170ms ease-out, min-height 170ms ease-out;

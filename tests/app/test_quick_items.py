@@ -7,6 +7,8 @@ or written. Source is pure ASCII; zh-TW item names are ``\\uXXXX`` escapes.
 from __future__ import annotations
 
 import json  # Write and read the settings file in its on-disk format.
+import shutil  # Detect an existing Node.js runtime for the client-side behavior test.
+import subprocess  # Execute the real JS assets with synthetic focus and scroll events.
 from pathlib import Path  # Temporary settings paths.
 
 import gradio as gr  # Inspect the constructed Blocks tree and component types.
@@ -443,6 +445,12 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     assert 'aria-expanded="false"' in toggle.html_template and 'aria-controls="read-status"' in toggle.html_template
     assert status.show_label is False and status.elem_id == "read-status"
     assert toggle.parent in _ancestors(status) and toggle.parent.elem_id == "read-status-panel"
+    # Keep the status as a text disclosure, separate from the colored OCR surface.
+    css = app_main.RESPONSIVE_CSS
+    status_style = css.split("#read-status-panel :is(", 1)[1].split("}", 1)[0]
+    assert "#read-status textarea" in status_style and "#read-status-toggle button" in status_style
+    assert "background: transparent" in status_style and "border: 0" in status_style
+    assert "#mode2-result #read-text textarea" in css and ":is(#read-text, #read-status) textarea" not in css
     for block in (enhanced, ocr_text, status):
         assert result in _ancestors(block)
     # Reading order inside the block: image (with zoom tools) first, then OCR text, then status.
@@ -481,6 +489,15 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     }
 
 
+def test_search_motion_and_recorder_focus() -> None:
+    """Run the two search scripts together without requiring a browser, audio or a model."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is optional for the local application")
+    # Run a fixed local file, without shell interpolation or third-party npm modules.
+    subprocess.run([node, str(Path(__file__).with_name("search_motion.js"))], check=True, timeout=15)
+
+
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     """One responsive layout: a phone media query in the launch CSS, and min_width on the key columns."""
     css = app_main.RESPONSIVE_CSS
@@ -515,6 +532,12 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     captions = ".masthead :is([data-guide], [data-settings]) span { display: none; }"
     assert captions in css.split("@container findsee (max-width: 700px) {", 1)[1]
     assert "[data-guide] svg { display: none" not in css
+    # The mobile caption and help lose only the second character. Screen readers
+    # and the wider desktop layout still identify the large-print control in full.
+    assert 'aria-label="\u5927\u5b57" data-size' in header.html_template
+    assert header.html_template.count('\u5927<span class="size-suffix">\u5b57</span>') == 2
+    desktop, mobile = css.split("@container findsee (max-width: 700px) {", 1)
+    assert ".size-suffix" not in desktop and ".masthead .size-suffix { display: none; }" in mobile
     for name, tint in (("size", "green"), ("guide", "amber"), ("settings", "blue")):
         rule = css.split(f".reading-controls [data-{name}] {{", 1)[1].split("}", 1)[0]
         assert f"background: var(--{tint}-panel)" in rule
@@ -537,20 +560,27 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert "tabVisibility.observe(searchTab" in search and "previousScroll <= 24" in search
     # An upwards movement to the answer is not a user request to unfold the query card.
     assert "page.dataset.navigating =" in header.js_on_load and "delete page.dataset.navigating" in header.js_on_load
-    assert 'searchPage.hasAttribute("data-navigating")' in search and 'resize?.playState === "running"' in search
+    assert 'searchPage.hasAttribute("data-navigating") || manual' in search
     assert 'addEventListener("focusin"' in search and 'input[name="findsee-layout"]' in search
     assert "change.onfinish = change.oncancel" in search and "else if (!resizing.has(body))" in search
     assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
-    assert "[data-resizing]" in css and "paddingBlock: getComputedStyle(card).paddingBlock" in search
+    assert "[data-resizing]" in css and "parseFloat(getComputedStyle(card).paddingTop)" in search
+    # The search form and its compact button must coexist during a gesture. Changing
+    # the title or hiding the whole form at a threshold used to cause a one-frame swap.
+    assert "reopen.dataset.findReopen" in search and "card.append(reopen)" in search
+    assert "showCompactLabel" not in search and "paintSearch(progress" in search
+    assert "opacity: var(--query-row)" in css and "opacity: var(--query-button)" in css
+    assert "row.node.inert" in search and "reopen.inert" in search
     assert "--solid: #116755" in css and "--solid: #8ecaff" in css.split("[data-theme=dark]", 1)[1]
     assert "allowMotion.matches" in header.js_on_load and "button.animate" in header.js_on_load
-    assert "await resize.finished" in search and "showAnswer(true)" in search
+    assert "await manual.finished" in search and "showAnswer(true)" in search
     assert "findsee-scroll" in search and "findsee-scroll" in header.js_on_load
     assert "cancelAnimationFrame(travelFrame)" in header.js_on_load and "if (!allowMotion.matches)" in header.js_on_load
     assert all("findsee-scroll" in event.js for event in demo.fns.values() if event.js and "#read-text" in event.js)
     # Automatic folding must not focus the search field and summon a phone keyboard.
     assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
-    assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load
+    assert "async function fold(collapsed, moveFocus = false)" in search
+    assert "if (!await action.finished || !moveFocus) return;" in search
     # Mode 2 settings columns and the result column wrap instead of squeezing.
     assert by_id["mode2-preset-column"].min_width and by_id["mode2-result"].min_width
     settings_columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is by_id["mode2-settings"]]
