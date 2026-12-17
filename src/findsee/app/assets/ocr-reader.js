@@ -1,11 +1,13 @@
-// This control is independent of the microphone and automatic voice replies. Never use
-// a remote or unspecified voice, create an audio file, or send OCR text to the server.
+// Speech is local to this browser. Only a tap on the speaker or the completion of a
+// user-requested OCR read may play text. Voice commands cannot start this reader.
 const panel = element.closest("#read-ocr");
 const button = element.querySelector("button");
 const hint = element.querySelector("p");
 const speech = window.speechSynthesis;
 const notice = "__NOTICE__";
-let current = null; // Only the utterance started by this specific button can be stopped here.
+const autoplay = document.querySelector("#auto-answer");
+let requested = false; // One trusted OCR tap can authorize at most one automatic reading.
+let current = null; // Only cancel speech started by this panel.
 let checkFrame = 0;
 
 // Voice lists often arrive asynchronously. Ask once at mount and recheck on each tap.
@@ -20,6 +22,7 @@ function pressed(active) {
     button.setAttribute("aria-label", button.title);
 }
 function stop() {
+    requested = false;
     if (!current) return;
     current = null;
     cancelAnimationFrame(checkFrame);
@@ -32,15 +35,28 @@ window.addEventListener("pagehide", stop);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
 document.addEventListener("findsee-stop-reading", stop);
 panel.closest(".gradio-container").addEventListener("click", event => {
-    if (event.target.closest("#mode2-command, #find-voice, #mode2-sample-row, #read-actions, [role=tab]")) {
+    if (event.target.closest("#mode2-command, #find-voice, #mode2-sample-row, #read-source, #read-actions, [role=tab]")) {
         stop();
         showHint("");
     }
+    // Do not speak an old or background result if the preference is enabled later.
+    if (event.isTrusted && event.target.closest("#read-ocr-button") && autoplay?.checked && !document.hidden) {
+        requested = true;
+    }
 }, true);
+panel.addEventListener("findsee-ocr-ready", () => {
+    const play = requested && autoplay?.checked && !document.hidden;
+    requested = false;
+    if (play && !current) readVisibleResult();
+});
 button.addEventListener("click", event => {
-    // Only a deliberate pointer, keyboard or assistive-technology activation starts speech.
+    // Replay and stop always work independently of the autoplay preference.
     if (!event.isTrusted) return;
+    requested = false;
     if (current) return stop();
+    readVisibleResult();
+});
+function readVisibleResult() {
     showHint("");
     const field = panel.querySelector("#read-text textarea");
     const visible = field?.value.trim();
@@ -66,7 +82,7 @@ button.addEventListener("click", event => {
         current = null;
         cancelAnimationFrame(checkFrame);
         pressed(false);
-        if (failed) showHint("無法播放，請確認本機中文語音設定。");
+        if (failed) showHint("無法播放，請按喇叭重試，或確認本機中文語音設定。");
     };
     utterance.onend = () => finish(false);
     utterance.onerror = () => finish(true);
@@ -81,4 +97,4 @@ button.addEventListener("click", event => {
     }
     checkResult();
     try { speech.speak(utterance); } catch { finish(true); }
-});
+}

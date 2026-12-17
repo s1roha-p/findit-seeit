@@ -38,18 +38,24 @@ function connectRecorder() {
         audio.classList.toggle("transcribing", busy);
         const progress = busy ? "正在辨識…" : "";
         if (pending.textContent !== progress) pending.textContent = progress;
-        audio.querySelector(".record-button")?.setAttribute("aria-label", "語音輸入");
-        stop?.setAttribute("aria-label", "錄音中，按一下停止");
+        // Playback and waveform updates can trigger many refreshes. Compare live
+        // properties so newly mounted Gradio controls still get labels and locks.
+        const record = audio.querySelector(".record-button");
+        if (record && record.getAttribute("aria-label") !== "語音輸入") record.setAttribute("aria-label", "語音輸入");
+        if (stop && stop.getAttribute("aria-label") !== "錄音中，按一下停止") {
+            stop.setAttribute("aria-label", "錄音中，按一下停止");
+        }
         // Protect edits during the handoff. Only the explicit submission button triggers a search or command.
-        if (toggle) toggle.disabled = active || busy;
+        const locked = active || busy;
+        if (toggle && toggle.disabled !== locked) toggle.disabled = locked;
         // Search motion owns the outer rows. Lock just the controls inside them
         // so finishing a transcription cannot reactivate a still-faded row.
         for (const control of region.querySelectorAll("#find-query, #find-submit, #find-quick, #command-text, #command-run")) {
-            control.inert = active || busy;
+            if (control.inert !== locked) control.inert = locked;
         }
         const label = audio.querySelector(".upload-container") ? "改用麥克風" : "上傳語音檔";
         if (switchAudio.textContent !== label) switchAudio.textContent = label;
-        switchAudio.disabled = active || busy;
+        if (switchAudio.disabled !== locked) switchAudio.disabled = locked;
         if (active && !audio.getClientRects().length) stop.click();
     }
     region.addEventListener("speech-start", () => { processing = true; reflect(); });

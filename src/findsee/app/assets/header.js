@@ -3,6 +3,10 @@ const page = element.closest(".gradio-container");
 const sizeButton = element.querySelector("[data-size]");
 const guide = element.querySelector('[aria-labelledby="guide-title"]');
 const settings = element.querySelector('[aria-labelledby="settings-title"]');
+// Keep the same width even when one tab is shorter than the viewport. The
+// browser owns the only page scrollbar, including in the narrow desktop preview.
+document.scrollingElement.style.scrollbarGutter = "stable";
+page.lang = "zh-TW";
 
 // Give mouse, touch and keyboard activation the same brief press and release. Capture before
 // Gradio disables a busy control, without delaying its action or reacting to scripted clicks.
@@ -39,8 +43,9 @@ page.addEventListener("findsee-scroll", event => {
         travelFrame = requestAnimationFrame(cancelTravel);
         return;
     }
-    // Search uses the document, while the magnifier scrolls within its full-height canvas.
-    const root = getComputedStyle(page).overflowY === "auto" ? page : document.scrollingElement;
+    // Both pages move in the same coordinate system. Only the settings sheet
+    // has an independent vertical scroll area for its detailed controls.
+    const root = document.scrollingElement;
     const from = root.scrollTop;
     const start = performance.now();
     const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
@@ -48,18 +53,33 @@ page.addEventListener("findsee-scroll", event => {
         // Another tab may be showing, or the result may already have replaced the spinner.
         if (!target.getClientRects().length) return cancelTravel();
         const box = target.getBoundingClientRect();
-        const top = root === page ? page.getBoundingClientRect().top : 0;
-        const reserve = parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0;
+        const reserve = Math.max(0, parseFloat(getComputedStyle(page).getPropertyValue("--measured-dock")) || 0);
         const inset = block === "center" ? (root.clientHeight - reserve - box.height) / 2 : margin;
         // Follow the final position as the search card folds and the bottom controls compact.
         const end = Math.max(0, Math.min(root.scrollHeight - root.clientHeight,
-            root.scrollTop + box.top - top - inset));
+            root.scrollTop + box.top - inset));
         const progress = Math.min(1, Math.max(0, (now - start) / 290));
         root.scrollTop = from + (end - from) * (1 - (1 - progress) ** 3);
         travelFrame = requestAnimationFrame(progress < 1 ? step : cancelTravel);
     }
     travelFrame = requestAnimationFrame(step);
 });
+
+// Gradio's change notification can precede creation of the image. Capture its
+// actual load, including a sample, file, camera still or a replacement photo.
+// No duplicate upload or server callback is needed to navigate the page.
+page.addEventListener("load", event => {
+    const image = event.target;
+    if (!image.matches?.("#read-source .image-frame img")) return;
+    document.dispatchEvent(new Event("findsee-stop-reading"));
+    const source = image.currentSrc;
+    requestAnimationFrame(() => {
+        // Leave a newer task, image or tab in control if it overtook rendering.
+        if (image.currentSrc !== source || !image.naturalWidth || !image.getClientRects().length ||
+            page.querySelector("#mode2-result[data-pending]")) return;
+        image.closest("#read-workspace")?.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true}));
+    });
+}, true);
 
 // One pressed state drives both the font scale and the accessible state of the toggle.
 sizeButton.addEventListener("click", () => {
@@ -100,6 +120,7 @@ autoplay.checked = recall("autoAnswer") !== "off";
 autoplay.addEventListener("change", () => {
     remember("autoAnswer", autoplay.checked ? "on" : "off");
     if (!autoplay.checked) {
+        document.dispatchEvent(new Event("findsee-stop-reading"));
         for (const button of page.querySelectorAll("[data-answer-play], [data-command-play]")) button.player?.pause();
     }
 });

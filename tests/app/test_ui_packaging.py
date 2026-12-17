@@ -9,7 +9,9 @@ from ci import package_demo  # Desktop spec and post-build validation.
 from ci.docker import context  # Tracked-file Docker staging.
 
 # Include a future template to exercise discovery independently of the current git index.
-ASSETS = ("header.html", "header.js", "still-life.html", "findsee.css", "ocr-reader.js", "extra.html")
+# Keep fonts and their license together in the executable and the Docker build context.
+FONTS = ("TaipeiSansTCBeta-Regular.woff2", "TaipeiSansTCBeta-Bold.woff2", "TaipeiSansTC-OFL.txt")
+ASSETS = ("header.html", "header.js", "still-life.html", "findsee.css", "ocr-reader.js", "extra.html", *FONTS)
 APP = "src/findsee/app"  # Git lists repository paths with forward slashes on every platform.
 
 
@@ -53,10 +55,11 @@ def test_docker_ui_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     # Keep the two Docker filters aligned without requiring a Docker daemon.
     rules = (context.ROOT / "ci/docker/Dockerfile.dockerignore").read_text(encoding="utf-8").splitlines()
     assert {"!src/**/*.js", f"!{APP}/assets/*.html", f"!{APP}/assets/*.css"} <= set(rules)
+    assert all(f"!{APP}/assets/{filename}" in rules for filename in FONTS)
     # Model the pending UI additions as tracked while keeping one local template unlisted.
     allowed = [f"{APP}/viewer.js", "eval/ocr.py", *(f"{APP}/assets/{name}" for name in ASSETS)]
     excluded = ["eval/report.html", "src/report.css", f"{APP}/assets/.draft.html",
-                f"{APP}/assets/sub/page.html", f"{APP}/assets/notes.txt"]
+                f"{APP}/assets/sub/page.html", f"{APP}/assets/notes.txt", f"{APP}/assets/unrelated.woff2"]
     _populate(tmp_path, [*context.FIXED, *allowed, *excluded, f"{APP}/assets/local.html"])
     # Simulate git's NUL-separated index output, leaving the real checkout untouched.
     listed = "\0".join([*allowed, *excluded, ""]).encode("utf-8")

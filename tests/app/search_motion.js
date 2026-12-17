@@ -12,16 +12,39 @@ const source = ["search.js", "recorder.js"].map(file =>
 // Only the search rows are measured. Keep their controls distinct so a voice
 // state change can be checked independently from a row fading out.
 const nodes = new Map();
+// Count calls across the DOM boundary, independent of CPU speed or browser timing.
+let styleWrites = 0;
+let repeatedStyles = 0;
+let lockWrites = 0;
 function node(selector, bottom = 0, height = 56) {
+    // Inline properties survive frame changes until the real script clears them.
+    const styles = new Map();
     const entry = Object.assign(new EventTarget(), {
-        id: selector.slice(1), dataset: {}, inert: false, isConnected: true, offsetHeight: height, scrollTop: 0,
-        style: {setProperty() {}, removeProperty() {}}, classList: {toggle() {}, remove() {}},
+        id: selector.slice(1), dataset: {}, isConnected: true, offsetHeight: height, scrollTop: 0,
+        style: {
+            setProperty(name, value) {
+                ++styleWrites;
+                if (styles.get(name) === value) ++repeatedStyles;
+                styles.set(name, value);
+            },
+            removeProperty(name) { styles.delete(name); },
+            getPropertyValue(name) { return styles.get(name) ?? ""; },
+        },
+        classList: {toggle() {}, remove() {}},
         append() {}, setAttribute() {}, hasAttribute: () => false, getClientRects: () => [1],
         getBoundingClientRect: () => ({top: bottom - height, bottom, height}),
         focus() { document.activeElement = this; }, select() {},
         querySelector: key => nodes.get(key), closest: key => nodes.get(key),
         querySelectorAll: keys => keys.split(", ").map(key => nodes.get(key)).filter(Boolean),
     });
+    // Browser controls expose boolean properties even before their first mutation.
+    for (const key of ["inert", "disabled"]) {
+        let state = false;
+        Object.defineProperty(entry, key, {
+            get() { return state; },
+            set(value) { ++lockWrites; state = value; },
+        });
+    }
     nodes.set(selector, entry);
     return entry;
 }
@@ -72,10 +95,24 @@ async function finish() {
 }
 
 async function checkSearch() {
-    // A partially collapsed row must stay unavailable even if ASR just finished.
+    // Start counting after mount, excluding the initial lock on the reopen button.
+    const beforeFold = lockWrites;
     window.scrollY = 144;
     window.dispatchEvent(new Event("scroll"));
     await finish();
+    // A 120/144 fold traverses twelve 30 ms ticks on the 420 ms timeline. Fading
+    // rows must still update throughout, while settled rows need no more writes.
+    assert.equal(now, 360);
+    assert.ok(styleWrites >= 24 && styleWrites < 12 * 9, "partial fold style calls = " + styleWrites);
+    assert.equal(repeatedStyles, 0);
+    assert.equal(lockWrites - beforeFold, 5, "only four rows and the reopen button should cross the threshold");
+    // A resize clears inline styles. A fresh measurement must restore all five
+    // card variables and four row opacities even at exactly the same progress.
+    const beforeResize = styleWrites;
+    window.dispatchEvent(new Event("resize"));
+    assert.equal(styleWrites - beforeResize, 9);
+    assert.equal(quick.style.getPropertyValue("--query-row"), "0");
+    // A partially collapsed row must stay unavailable even if ASR just finished.
     assert.ok(quick.inert && question.inert);
     card.dispatchEvent(new Event("speech-start"));
     card.dispatchEvent(new Event("speech-end"));
@@ -86,8 +123,28 @@ async function checkSearch() {
     assert.ok(!question.inert && !quick.inert);
     card.dispatchEvent(new Event("speech-start"));
     assert.ok(input.inert && picker.inert && submit.inert, "ASR must protect editing");
+    // A second recorder refresh must leave existing locks alone, while restoring
+    // one control that Gradio has reset since the previous render.
+    input.inert = false;
+    const beforeRefresh = lockWrites;
+    card.dispatchEvent(new Event("speech-start"));
+    assert.equal(lockWrites - beforeRefresh, 1);
+    assert.ok(input.inert && toggle.disabled);
     card.dispatchEvent(new Event("speech-end"));
     assert.ok(!input.inert && !picker.inert && !submit.inert);
+
+    // Reverse while both actions are on screen. Only the latest focus transfer
+    // should run, and every row must return to its natural layout.
+    toggle.focus();
+    toggle.dispatchEvent(new Event("click"));
+    for (let tick = 0; tick < 7; ++tick) step();
+    assert.ok(!reopen.inert && quick.inert);
+    reopen.dispatchEvent(new Event("click"));
+    await finish();
+    assert.equal(document.activeElement, input);
+    assert.ok(reopen.inert && !quick.inert);
+    assert.equal(quick.style.getPropertyValue("--query-row"), "");
+    assert.equal(card.style.getPropertyValue("--query-height"), "");
 
     // A browser drops focus to the document when the focused heading goes inert.
     toggle.focus();

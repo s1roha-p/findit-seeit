@@ -2,7 +2,7 @@
 
 Usage: ``python3 ci/docker/context.py DEST`` (DEST: an empty temporary folder). Copies the Dockerfile, its
 allow-list, the dependency lists, the two CI entry scripts, and every git-tracked ``.py``/``.js`` file under
-``src/`` and ``eval/``, plus HTML and CSS directly in the app assets folder (no hidden paths).
+``src/`` and ``eval/``, plus direct app HTML, CSS and the named font bundle (no hidden paths).
 Untracked files, data/, models/, work/, tests/ and anything secret
 therefore never enter the image, even if present in the checkout. Symlinks and missing files are refused.
 """
@@ -25,8 +25,12 @@ def stage(destination: Path) -> list[str]:
     listed = subprocess.check_output(["git", "ls-files", "-z", "--", "src", "eval"], cwd=ROOT).decode("utf-8")
     for name in listed.split("\0"):
         path = Path(name)
-        # Keep HTML and CSS local to the UI so tracked reports elsewhere stay out of the image.
-        ui_file = path.parent.as_posix() == "src/findsee/app/assets" and path.suffix in {".html", ".css"}
+        # Limit the additional binary and text files to the two packaged faces
+        # and their license. Do not broaden this to unrelated fonts or reports.
+        ui_file = path.parent.as_posix() == "src/findsee/app/assets" and (
+            path.suffix in {".html", ".css"} or
+            path.name in {"TaipeiSansTCBeta-Regular.woff2", "TaipeiSansTCBeta-Bold.woff2", "TaipeiSansTC-OFL.txt"}
+        )
         # Existing source rules include viewer.js and header.js. Reject hidden paths for both groups.
         if (ui_file or path.suffix in {".py", ".js"}) and not any(p.startswith(".") for p in path.parts):
             names.append(name)

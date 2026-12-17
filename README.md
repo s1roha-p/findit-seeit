@@ -3,6 +3,8 @@
 **A home assistant that helps older adults find their things and read small print.**
 [繁體中文](README.zh-TW.md) · [Developer guide](DEVELOPMENT.md)
 
+![FindSee on desktop with the search box, quick picks, voice input and live camera option](docs/images/findsee-desktop.png)
+
 FindSee is the final project of *Introduction to Multimedia Technology* (多媒體技術概論). It runs on an ordinary
 laptop and has two modes:
 
@@ -62,9 +64,16 @@ In **全域設定**, choose **淺色**
 (light, the default) or **深色** (navy blue). Short transitions follow your device's reduced-motion preference.
 Changing the interface theme leaves photos and their colors untouched. Choose automatic layout,
 desktop or a phone view that fits the window height. This browser remembers your choices.
-Opening a section in **照片與紀錄** closes the previous section. On desktop, the buttons stay in pairs
+Both tabs use the same scrollbar and include Taipei Sans TC for offline use. Opening a section in
+**照片與紀錄** closes the previous section and brings its heading just below **重新查詢**.
+An uploaded photo moves to the top of the magnifier. Find **載入示範藥袋** below the video option.
+On desktop, the buttons stay in pairs
 and the selected section opens below both buttons. On phones, the search box and magnifier safety
 notice appear directly below the tabs. The question mark opens the instructions.
+
+| Find photos and records in dark mode | Adjust the magnifier on a phone |
+| :---: | :---: |
+| ![The compact search button and six color-coded sections for photos and records](docs/images/findsee-library.png) | ![The built-in sample with the preset picker open above the enhance and OCR buttons](docs/images/findsee-magnifier.png) |
 
 **Light demo.** `python start.py --mode1 demo --port 8860` installs only a few packages and downloads no models.
 Mode 1 then answers from built-in examples and has no upload.
@@ -76,9 +85,10 @@ location summary. The dated sentence stays on screen. **播放語音回答** rep
 **全域設定** lets you disable automatic playback or enable audio file uploads, which are hidden by default.
 In the magnifier, press **語音輸入**, say “放大一點” and press again to stop.
 Review or edit the command at the top, then choose **執行語音指令** or **取消**.
-Commands speak only the operation confirmation. To hear OCR text, tap the speaker beside
-**文字辨識結果 (OCR)**. Tap again to stop. This needs an installed Mandarin browser voice.
-Playback always starts with the safety notice and never starts automatically. OCR can make mistakes.
+Commands speak only the operation confirmation. With automatic playback enabled (the default),
+pressing **辨識文字 (OCR)** reads the new result aloud after the safety notice. Switch this off in
+**全域設定** for manual playback. The speaker beside **文字辨識結果 (OCR)** stops or replays
+the reading. The browser needs an installed Mandarin voice. OCR can make mistakes.
 Always follow your pharmacist's instructions.
 Use `--no-voice` for text only. [Voice testing](docs/zh-TW/PART_B_VOICE.md) used synthetic input.
 

@@ -19,7 +19,7 @@
         if (button.player === audio) label.textContent = audio.paused ? "播放語音回答" : "停止播放";
     };
     const play = () => {
-        // A manual OCR reading must stop before a separate command or location reply begins.
+        // Stop any pending or active OCR reading before a command or location reply.
         document.dispatchEvent(new Event("findsee-stop-reading"));
         // Do not let a location and a command confirmation play over one another.
         document.querySelectorAll(".answer-heading button").forEach(other => {

@@ -80,18 +80,24 @@ searchTab.addEventListener("click", event => {
     for (const other of searchTab.querySelectorAll("#find-library > .gr-accordion > button.label-wrap.open")) {
         other.click();
     }
-    // A tall section above this one can collapse past the sticky search card. Once both
-    // sections settle, bring the chosen heading back only if it would be hidden.
+    // Make room for the selected section even when its heading was already visible.
+    // The microphone and its stop button must remain reachable during capture.
+    if (toggle.disabled) return;
+    fold(true);
+    const folding = manual?.finished;
     requestAnimationFrame(async () => {
         const library = trigger.closest("#find-library");
         if (!library) return;
         const bodies = library.querySelectorAll("[data-resizing]");
         await Promise.allSettled(Array.from(bodies, body => resizing.get(body)?.finished));
+        if (folding && !await folding) return;
         if (!trigger.classList.contains("open") || !trigger.getClientRects().length) return;
-        const bounds = trigger.getBoundingClientRect();
-        if (bounds.top < card.getBoundingClientRect().bottom || bounds.bottom > window.innerHeight) {
-            trigger.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true}));
-        }
+        // On long screens the final section may otherwise run out of scroll range.
+        // Only grow the end of the library. The paired desktop headings stay put.
+        const offset = trigger.getBoundingClientRect().top - library.getBoundingClientRect().top;
+        const margin = parseFloat(getComputedStyle(trigger).scrollMarginTop) || 0;
+        library.style.setProperty("--library-height", "calc(100dvh + " + offset + "px - " + margin + "px)");
+        trigger.dispatchEvent(new CustomEvent("findsee-scroll", {bubbles: true}));
     });
 }, true);
 
@@ -111,7 +117,7 @@ function clearMeasurements() {
     if (!sizes) return;
     for (const {node} of sizes.rows) {
         node.style.removeProperty("--query-row");
-        node.inert = false;
+        if (node.inert) node.inert = false;
     }
     sizes = null;
     delete card.dataset.sizing;
@@ -123,9 +129,12 @@ function settle(compact) {
     // Hand layout back to the grid at rest. The open dropdown needs visible overflow
     // and a newly enabled microphone or a wrapped large label can change its height.
     progress = target = compact ? 1 : 0;
+    // After an explicit reopen lower down, a complete fold restores the original
+    // threshold so scrolling up only expands the form near the page header.
+    if (compact) origin = 24;
     card.classList.toggle("folded", compact);
     clearMeasurements();
-    reopen.inert = !compact;
+    if (reopen.inert !== !compact) reopen.inert = !compact;
     toggle.setAttribute("aria-expanded", String(!compact));
     const action = manual;
     manual = null;
@@ -144,8 +153,15 @@ function measureSearch() {
             rows.push({node, bottom: row.bottom - box.top - padding, height: row.height});
         }
     }
-    sizes = {full: box.height, small: reopen.offsetHeight, padding, rows, offset: card.scrollTop};
+    sizes = {full: box.height, small: reopen.offsetHeight, padding, rows, offset: card.scrollTop, painted: {}};
     card.dataset.sizing = "";
+}
+// Keep the last numeric values with this measurement. A resize or new gesture
+// starts with a fresh cache, so every variable is restored before the next paint.
+function paintCardValue(name, value, unit = "") {
+    if (sizes.painted[name] === value) return;
+    sizes.painted[name] = value;
+    card.style.setProperty("--query-" + name, value + unit);
 }
 function paintSearch(ratio) {
     // Reserve space from the bottom up. The microphone and action row recede first,
@@ -156,13 +172,13 @@ function paintSearch(ratio) {
     const button = clamp((ratio - .30) / .25);
     const lift = (height - sizes.small) * .5 * clamp((ratio - .5) / .36);
     const room = height - padding - lift - sizes.small * clamp((ratio - .19) / .20);
-    card.style.setProperty("--query-height", height + "px");
-    card.style.setProperty("--query-padding", padding + "px");
+    paintCardValue("height", height, "px");
+    paintCardValue("padding", padding, "px");
     // Keep the button anchored to the visible bottom of a short landscape card
     // even when the user scrolled inside it to get to the microphone first.
-    card.style.setProperty("--query-lift", (lift - sizes.offset) + "px");
-    card.style.setProperty("--query-button", String(button));
-    card.style.setProperty("--query-fold", String(ratio));
+    paintCardValue("lift", lift - sizes.offset, "px");
+    paintCardValue("button", button);
+    paintCardValue("fold", ratio);
     // Every control stays usable until it fades. Hidden rows must not intercept a
     // touch intended for the compact label or receive keyboard focus under it.
     for (const row of sizes.rows) {
@@ -170,10 +186,14 @@ function paintSearch(ratio) {
         // first 60% of that shrink, including the illustration on a wide screen.
         const fit = clamp(1 + (room - row.bottom) / row.height);
         const visible = Math.min(clamp((1 - ratio) * 4), clamp((fit - .4) / .6));
+        // Fully shown or hidden rows often stay there for most of the gesture.
+        // In particular, avoid waking the recorder's style observer each tick.
+        if (row.visible === visible) continue;
+        row.visible = visible;
         row.node.style.setProperty("--query-row", String(visible));
-        row.node.inert = visible < .45;
+        if (row.node.inert !== (visible < .45)) row.node.inert = visible < .45;
     }
-    reopen.inert = button < .45;
+    if (reopen.inert !== (button < .45)) reopen.inert = button < .45;
 }
 function renderScrollSize(now) {
     frameId = 0;
@@ -186,9 +206,11 @@ function renderScrollSize(now) {
     const gap = target - progress;
     const step = elapsed / 420;
     progress = Math.abs(gap) <= step ? target : progress + Math.sign(gap) * step;
+    // The resting grid already draws the endpoint. Avoid setting every inline
+    // value only to clear it again before the browser has a chance to paint.
+    if (progress === target && (progress === 0 || progress === 1)) return settle(progress === 1);
     paintSearch(progress * progress * (3 - 2 * progress));
     if (progress !== target) frameId = requestAnimationFrame(renderScrollSize);
-    else if (progress === 0 || progress === 1) settle(progress === 1);
 }
 function moveCard() {
     // A user who requests reduced motion keeps the two resting layouts and no
@@ -237,10 +259,10 @@ function followScroll() {
     const position = window.scrollY;
     const delta = position - previousScroll;
     previousScroll = position;
-    if (!card.getClientRects().length || toggle.disabled || !delta) return;
+    if (toggle.disabled || !delta) return;
     // A deliberate trip to the answer may scroll upwards past the usual expansion
     // threshold. Track its position without treating it as a gesture to reopen.
-    if (searchPage.hasAttribute("data-navigating") || manual) return;
+    if (searchPage.hasAttribute("data-navigating") || manual || !card.getClientRects().length) return;
     if (card.querySelector('[role="combobox"][aria-expanded="true"], .recording')) return;
     if (delta < 0) origin = Math.max(24, Math.min(origin, position));
     const fraction = Math.min(1, Math.max(0, (position - origin) / 144));
@@ -263,9 +285,12 @@ function resetScrollSize() {
 }
 motion.addEventListener("change", moveCard);
 window.addEventListener("resize", resetScrollSize, {passive: true});
-searchPage.querySelector("[data-size]")?.addEventListener("click", resetScrollSize);
+// Measure after the header has applied its new font or optional file controls.
+searchPage.addEventListener("click", event => {
+    if (event.target.closest("[data-size]")) resetScrollSize();
+});
 searchPage.addEventListener("change", event => {
-    if (event.target.matches('input[name="findsee-layout"]')) resetScrollSize();
+    if (event.target.matches('input[name="findsee-layout"], #allow-voice-files')) resetScrollSize();
 });
 // Keep the recording and its stop control fully visible if the user paused mid-scroll.
 card.addEventListener("click", event => {
@@ -276,8 +301,8 @@ card.addEventListener("focusin", event => {
     if (sizes && event.target.closest("#find-form") && !event.target.closest("[data-find-toggle]")) fold(false);
 });
 window.addEventListener("scroll", followScroll, {passive: true});
-// Gradio can reset the document to the top while this tab is hidden. That scroll event
-// cannot measure the hidden form. Restore it on return without focusing the phone keyboard.
+// A tab change can reset the document while this form is hidden. Restore it
+// on return without opening the phone keyboard.
 const tabVisibility = new MutationObserver(() => {
     if (!searchTab.getClientRects().length) return;
     previousScroll = window.scrollY;

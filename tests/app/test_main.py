@@ -134,7 +134,7 @@ def test_cli_passes_host_port_and_share_to_gradio(
     # Preserve native container queries. Gradio's selector scoping otherwise drops the phone preview.
     assert "@container findsee" in app_main.PAGE_HEAD and app_main.RESPONSIVE_CSS in app_main.PAGE_HEAD
     launch.assert_called_once_with(server_name=host, server_port=port, share=share, head=app_main.PAGE_HEAD,
-                                   footer_links=[], run_history=False)
+                                   app_kwargs={"routes": [app_main._FONT_ROUTE]}, footer_links=[], run_history=False)
 
 
 def test_sample_file_uses_server_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -183,6 +183,26 @@ def test_module_entrypoint_propagates_main_exit_code(monkeypatch: pytest.MonkeyP
         runpy.run_module("findsee.app", run_name="__main__")
     assert error.value.code == 23
     main.assert_called_once_with()
+
+
+def test_local_font_route() -> None:
+    """Check the actual bundled files and reject unrelated assets without opening a port."""
+    from starlette.requests import Request  # Exercise the runtime route with a synthetic ASGI scope.
+
+    def request_file(name: str):
+        """Pass a single route parameter as Starlette does after resolving the request."""
+        scope = {"type": "http", "path_params": {"name": name}}
+        return asyncio.run(app_main._font_asset(Request(scope)))
+
+    for weight in ("Regular", "Bold"):
+        name = f"TaipeiSansTCBeta-{weight}.woff2"
+        response = request_file(name)
+        assert response.media_type == "font/woff2" and response.headers["cache-control"].startswith("public")
+        with response.path.open("rb") as font:
+            assert font.read(4) == b"wOF2"
+        assert f"./findsee-fonts/{name}" in app_main.PAGE_HEAD
+    assert "SIL OPEN FONT LICENSE" in request_file("TaipeiSansTC-OFL.txt").path.read_text(encoding="utf-8")
+    assert all(request_file(name).status_code == 404 for name in ("header.js", "../main.py", "unknown.woff2"))
 
 
 def test_source_image_reset_and_sample_load_clear_outputs_without_change_hook(

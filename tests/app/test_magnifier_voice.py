@@ -1,4 +1,4 @@
-"""Voice commands never read OCR. The separate manual reader uses only installed browser voices."""
+"""Voice commands never read OCR. The separate result reader uses only installed browser voices."""
 
 from types import SimpleNamespace  # Provide just the fields used at the controller boundary.
 from unittest.mock import Mock  # Keep tests independent of optional audio engines and local model files.
@@ -62,8 +62,8 @@ def test_voice_off_for_demo_and_text_only(tmp_path, monkeypatch):
         assert not any(getattr(block, "elem_id", None) == "ocr-reader" for block in demo.blocks.values())
 
 
-def test_ocr_reader_is_local_manual_and_separate_from_commands(voice_ui):
-    """OCR playback is opt-in per reading and never synthesizes a server-side audio file."""
+def test_ocr_reader_is_local_and_separate_from_commands(voice_ui):
+    """A trusted read or replay can use the installed voice without creating server audio."""
     from findsee.mode2.safety import MEDICATION_DISCLAIMER
 
     controller, _ = voice_ui
@@ -75,7 +75,10 @@ def test_ocr_reader_is_local_manual_and_separate_from_commands(voice_ui):
     assert "localService === true" in script and "utterance.voice = voice" in script
     assert MEDICATION_DISCLAIMER in script and "SpeechSynthesisUtterance(notice +" in script
     assert "speech.cancel()" in script and "visibilitychange" in script and "field.value.trim() !== visible" in script
-    assert not any(token in script for token in ("fetch(", "localStorage", "console.", "auto-answer"))
+    assert not any(token in script for token in ("fetch(", "localStorage", "console."))
+    assert 'event.isTrusted && event.target.closest("#read-ocr-button")' in script
+    assert 'const play = requested && autoplay?.checked && !document.hidden' in script
+    assert 'panel.addEventListener("findsee-ocr-ready"' in script
     assert not any(reader in f.inputs or reader in f.outputs for f in demo.fns.values())
     controller.backend.synthesize_audio.assert_not_called()
 

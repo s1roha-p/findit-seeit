@@ -14,6 +14,10 @@
 # Only direct app templates and styles pass the same boundary as context.py.
 !src/findsee/app/assets/*.html
 !src/findsee/app/assets/*.css
+# Include exactly the offline typefaces and their license.
+!src/findsee/app/assets/TaipeiSansTCBeta-Regular.woff2
+!src/findsee/app/assets/TaipeiSansTCBeta-Bold.woff2
+!src/findsee/app/assets/TaipeiSansTC-OFL.txt
 !eval/
 !eval/**/
 !eval/**/*.py

@@ -232,3 +232,12 @@ Newest entries at the end. Each entry: `## <UTC> - <title> (<Agent> MAIN, part <
   Keyboard collapse now moves focus to 「重新查詢」 and transcription cannot unlock faded
   rows. Added a test exercising both scripts with synthetic events. The full suite
   passed 1790 tests and 6 subtests. [E0 checks](work/codex-main/D-20261216T1856Z-codex-8417/SESSION.md).
+
+## 2026-12-17T04:53Z - Consistent navigation and spoken OCR (Codex MAIN, Part D)
+- (codex) Both modes share the document scrollbar. Library headings and new photos
+  scroll into view. Packaged Taipei Sans TC, rounded standalone actions and added
+  soft blur behind image settings. New OCR reads honor autoplay and give the warning
+  first. Reduced search animation writes and sped up packed RGB/BGR conversion.
+  Conda passed 1794 tests and 6 subtests. [Browser and E0 checks](work/codex-main/D-20261217T0417Z-codex-e4ec/SESSION.md).
+- (codex) Added desktop search, phone library and magnifier screenshots from the
+  finished interface to [English](README.md) and [Traditional Chinese](README.zh-TW.md).
