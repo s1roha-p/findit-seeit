@@ -60,3 +60,23 @@ These are browser viewport checks. No physical phone or external browser was tes
 - `node --check src/findsee/app/assets/search.js`, the ASCII Python check and
   `git diff --check` passed. PowerShell first split the Ruff selector at commas.
   Quoting `'--select=E9,F63,F7,F82,F401,F841'` fixed the invocation and Ruff passed.
+
+## PR 15 review follow-up, 2026-12-17
+
+**E0 record** D-20261216T1856Z-codex-8417-focus. Windows 10, conda `findsee` and Node.js 16.20.2.
+Baseline `4fc0478`, with the corrections in the commit containing this entry.
+No dataset split. The synthetic events include no audio or personal information.
+
+Claude approved the change and identified two regressions. After correcting the
+test fixture's connected state, `node tests/app/search_motion.js` failed first
+because a voice completion unlocked the faded rows, then because a keyboard
+collapse lost focus. Both failures passed after correcting the client scripts.
+The test also checks that transcription protects editing, a user who moves away
+keeps focus and reduced motion reaches both endpoints without requesting a frame.
+The Python suite runs the script when Node.js is installed. Its small DOM fixture
+simulates geometry and focus. It does not test browser paint or physical audio.
+
+With `FINDSEE_TEST_WORLD=1`, `HF_HUB_OFFLINE=1` and a separate test data directory,
+`python -m pytest -q --tb=short` passed 1790 tests and 6 subtests in 224.88 s.
+The existing TorchScript deprecation warning remained. Node syntax checks, Ruff
+E9,F63,F7,F82,F401,F841 on the changed Python file and the ASCII scan passed.

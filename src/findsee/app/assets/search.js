@@ -203,23 +203,30 @@ function moveCard() {
     previousTime = performance.now();
     frameId = requestAnimationFrame(renderScrollSize);
 }
-async function fold(collapsed, focusInput = false) {
+async function fold(collapsed, moveFocus = false) {
     // Cancel just the previous action's focus/navigation. Keep its on-screen size.
     manual?.finish(false);
+    const previousFocus = document.activeElement;
     const action = {};
     action.finished = new Promise(resolve => { action.finish = resolve; });
     manual = action;
     target = collapsed ? 1 : 0;
     origin = collapsed ? 24 : Math.max(24, window.scrollY);
     moveCard();
-    if (!await action.finished) return;
-    if (!collapsed && focusInput) {
+    if (!await action.finished || !moveFocus) return;
+    // Hiding the focused heading can leave focus on the document. Hand it to
+    // the other control unless the user already tabbed to another part of the app.
+    if (document.activeElement !== previousFocus && document.activeElement !== document.body) return;
+    if (collapsed) {
+        reopen.focus({preventScroll: true});
+    } else {
         const input = form.querySelector("textarea");
         input?.focus({preventScroll: true});
         input?.select();
     }
 }
-toggle.addEventListener("click", () => fold(true));
+// A camera launch can also trigger this button. Keep focus on the camera then.
+toggle.addEventListener("click", () => fold(true, document.activeElement === toggle));
 reopen.addEventListener("click", () => fold(false, true));
 let previousScroll = window.scrollY;
 function followScroll() {

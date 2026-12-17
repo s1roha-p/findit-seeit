@@ -42,8 +42,10 @@ function connectRecorder() {
         stop?.setAttribute("aria-label", "錄音中，按一下停止");
         // Protect edits during the handoff. Only the explicit submission button triggers a search or command.
         if (toggle) toggle.disabled = active || busy;
-        for (const row of region.querySelectorAll("#mode1-quick-row, #mode1-question-row, #command-text, #command-run")) {
-            row.inert = active || busy;
+        // Search motion owns the outer rows. Lock just the controls inside them
+        // so finishing a transcription cannot reactivate a still-faded row.
+        for (const control of region.querySelectorAll("#find-query, #find-submit, #find-quick, #command-text, #command-run")) {
+            control.inert = active || busy;
         }
         const label = audio.querySelector(".upload-container") ? "改用麥克風" : "上傳語音檔";
         if (switchAudio.textContent !== label) switchAudio.textContent = label;
@@ -64,8 +66,12 @@ function connectRecorder() {
     switchAudio.addEventListener("click", () => {
         audio.querySelector(".source-selection button:not(.selected)")?.click();
     });
-    const observer = new MutationObserver(reflect);
-    observer.observe(region, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"]});
+    // Gradio changes the stop button's display and inserts playback controls.
+    // Ignore the outer audio row's per-frame sizing styles when the mic is idle.
+    const observer = new MutationObserver(changes => {
+        if (active || changes.some(change => change.target !== audio || change.attributeName !== "style")) reflect();
+    });
+    observer.observe(audio, {childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"]});
     if (tab) observer.observe(tab, {attributes: true, attributeFilter: ["style", "hidden"]});
     // End capture when the user leaves the tab or hides the app.
     const close = () => {

@@ -7,6 +7,8 @@ or written. Source is pure ASCII; zh-TW item names are ``\\uXXXX`` escapes.
 from __future__ import annotations
 
 import json  # Write and read the settings file in its on-disk format.
+import shutil  # Detect an existing Node.js runtime for the client-side behavior test.
+import subprocess  # Execute the real JS assets with synthetic focus and scroll events.
 from pathlib import Path  # Temporary settings paths.
 
 import gradio as gr  # Inspect the constructed Blocks tree and component types.
@@ -487,6 +489,15 @@ def test_mode2_result_block_groups_image_ocr_and_status(isolated_data: Path) -> 
     }
 
 
+def test_search_motion_and_recorder_focus() -> None:
+    """Run the two search scripts together without requiring a browser, audio or a model."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is optional for the local application")
+    # Run a fixed local file, without shell interpolation or third-party npm modules.
+    subprocess.run([node, str(Path(__file__).with_name("search_motion.js"))], check=True, timeout=15)
+
+
 def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     """One responsive layout: a phone media query in the launch CSS, and min_width on the key columns."""
     css = app_main.RESPONSIVE_CSS
@@ -553,7 +564,7 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert 'addEventListener("focusin"' in search and 'input[name="findsee-layout"]' in search
     assert "change.onfinish = change.oncancel" in search and "else if (!resizing.has(body))" in search
     assert "resizeSection(trigger, opening)" in search and "resizing.get(body)?.cancel()" in search
-    assert "[data-resizing]" in css and "paddingTop: parseFloat(style.paddingTop)" in search
+    assert "[data-resizing]" in css and "parseFloat(getComputedStyle(card).paddingTop)" in search
     # The search form and its compact button must coexist during a gesture. Changing
     # the title or hiding the whole form at a threshold used to cause a one-frame swap.
     assert "reopen.dataset.findReopen" in search and "card.append(reopen)" in search
@@ -568,7 +579,8 @@ def test_responsive_css_and_min_widths(isolated_data: Path) -> None:
     assert all("findsee-scroll" in event.js for event in demo.fns.values() if event.js and "#read-text" in event.js)
     # Automatic folding must not focus the search field and summon a phone keyboard.
     assert 'addEventListener("scroll", followScroll' in by_id["find-title"].js_on_load
-    assert "if (!collapsed && focusInput)" in by_id["find-title"].js_on_load
+    assert "async function fold(collapsed, moveFocus = false)" in search
+    assert "if (!await action.finished || !moveFocus) return;" in search
     # Mode 2 settings columns and the result column wrap instead of squeezing.
     assert by_id["mode2-preset-column"].min_width and by_id["mode2-result"].min_width
     settings_columns = [b for b in blocks if isinstance(b, gr.Column) and b.parent is by_id["mode2-settings"]]
